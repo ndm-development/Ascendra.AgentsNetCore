@@ -14,9 +14,18 @@ public sealed class HeadcountImportReader
         var bytes = File.ReadAllBytes(path);
         using var stream = new MemoryStream(bytes);
         var workbook = WorkbookTable.Read(stream, fileName: Path.GetFileName(path));
+        return HeadcountDirectoryMapper.Map(workbook, Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(), "headcount.xlsx");
+    }
+}
+
+/// <summary>Convierte el contrato del padrón, sin depender de que llegue desde un archivo o PostgreSQL.</summary>
+public static class HeadcountDirectoryMapper
+{
+    public static HeadcountImport Map(WorkbookTable workbook, string fingerprint, string sourceName)
+    {
         var required = new[] { "id", "nombre", "a_paterno", "a_materno", "nombre_visible", "usuario", "estado", "rol" };
         var missing = required.Where(header => !workbook.HasHeader(header)).ToArray();
-        if (missing.Length > 0) throw new InvalidDataException($"headcount.xlsx no contiene: {string.Join(", ", missing)}.");
+        if (missing.Length > 0) throw new InvalidDataException($"{sourceName} no contiene: {string.Join(", ", missing)}.");
         var warnings = new List<string>();
         var directory = new List<AgentDirectoryRecord>();
         foreach (var row in workbook.Rows)
@@ -28,7 +37,7 @@ public sealed class HeadcountImportReader
             if (role is null)
             {
                 if (active && rawRole != "activo")
-                    throw new InvalidDataException("headcount.xlsx contiene un rol activo no reconocido.");
+                    throw new InvalidDataException($"{sourceName} contiene un rol activo no reconocido.");
                 role = "Agente";
                 warnings.Add("Se conservó como Agente un rol heredado no reconocido.");
             }
@@ -36,6 +45,6 @@ public sealed class HeadcountImportReader
                 row.Text("a_materno"), row.Text("nombre_visible"), row.Text("usuario"), role, active));
         }
         var validated = AgentDirectoryRules.Validate(directory, requireActiveUsers: true);
-        return new HeadcountImport(validated, Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(), warnings.AsReadOnly());
+        return new HeadcountImport(validated, fingerprint, warnings.AsReadOnly());
     }
 }

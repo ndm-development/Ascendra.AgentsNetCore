@@ -4,7 +4,7 @@ namespace Ascendra.Agents.Web.Infrastructure;
 
 public sealed class AgentDirectoryBootstrapService(
     IAgentDirectoryRepository repository, AgentDirectoryService directory,
-    HeadcountImportReader reader, OperationalDataPaths paths,
+    IHeadcountDirectorySource source,
     IOptions<AgentDirectoryOptions> options,
     ILogger<AgentDirectoryBootstrapService> logger) : IHostedService
 {
@@ -17,11 +17,11 @@ public sealed class AgentDirectoryBootstrapService(
             await directory.GetAsync(cancellationToken);
             return;
         }
-        var source = reader.Read(paths.Input("headcount.xlsx"));
-        var result = await directory.SeedIfEmptyAsync(source.Directory, source.Fingerprint, cancellationToken);
+        var import = await source.ReadAsync(cancellationToken);
+        var result = await directory.SeedIfEmptyAsync(import.Directory, import.Fingerprint, cancellationToken);
         logger.LogInformation("Padrón PostgreSQL listo: {People} personas, {Active} activas; importación inicial: {Imported}.",
             result.People, result.ActiveUsers, result.Imported);
-        foreach (var warning in source.Warnings) logger.LogWarning("{ImportWarning}", warning);
+        foreach (var warning in import.Warnings) logger.LogWarning("{ImportWarning}", warning);
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;

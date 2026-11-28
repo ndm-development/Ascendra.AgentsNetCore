@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Npgsql;
 
 namespace Ascendra.Agents.Tests;
 
@@ -19,12 +20,10 @@ public sealed class DirectoryAccessTests
     {
         await using var test = await TestDatabase.CreateAsync();
         using var host = new DirectoryTestHost(test.Service, postgres: true);
-        var paths = new OperationalDataPaths(host.DataOptions, host.Environment);
-        DirectoryRulesTests.WriteWorkbook(paths.Input("headcount.xlsx"));
-        var bootstrap = new AgentDirectoryBootstrapService(test.Repository, test.Service, new(), paths,
+        var source = new StaticHeadcountDirectorySource(new HeadcountImport(TestDatabase.Roster, "headcount-current", []));
+        var bootstrap = new AgentDirectoryBootstrapService(test.Repository, test.Service, source,
             host.DirectoryOptions, NullLogger<AgentDirectoryBootstrapService>.Instance);
         await bootstrap.StartAsync(default);
-        File.Delete(paths.Input("headcount.xlsx"));
         await bootstrap.StartAsync(default);
         await host.Snapshots.RefreshAsync();
         Assert.True(host.Snapshots.Health.IsReady);
@@ -40,6 +39,27 @@ public sealed class DirectoryAccessTests
         Assert.StartsWith("Nombre actualizado", Assert.Single(host.Snapshots.Current.Users).DisplayName);
         Assert.Equal(1, notifications);
         Assert.Equal(1, await test.CountAsync("crm_agent_directory_imports"));
+        Assert.Equal(1, source.Reads);
+    }
+
+    [PostgresFact]
+    public async Task PostgresHeadcountSourceReadsTheCurrentImportedLot()
+    {
+        await using var test = await TestDatabase.CreateAsync();
+        await using var dataSource = NpgsqlDataSource.Create(test.ConnectionString);
+        var columns = new[] { "id", "nombre", "a_paterno", "a_materno", "nombre_visible", "usuario", "estado", "rol" }
+            .Select(name => new ImportColumn(name, name, ImportValueType.Text)).ToArray();
+        var batch = new DataImportBatch("headcount_fuente", "headcount_fuente", "headcount.xlsx", "Hoja1", "headcount-db",
+            columns, [new ImportRow(2, ["M", "María", "Pérez", "López", "M. Pérez", "MPEREZ", "Activo", "Gerente"])]);
+        await new PostgresOperationalImportRepository(dataSource).ImportAsync(batch);
+
+        var import = await new PostgresHeadcountDirectorySource(test.Database).ReadAsync();
+
+        var manager = Assert.Single(import.Directory);
+        Assert.Equal("M", manager.Id);
+        Assert.Equal("mperez", manager.Username);
+        Assert.Equal("Gerente", manager.Role);
+        Assert.Equal("headcount-db", import.Fingerprint);
     }
 
     [PostgresFact]
@@ -78,7 +98,8 @@ public sealed class DirectoryAccessTests
         using var host = new DirectoryTestHost(service, postgres: false);
         var paths = new OperationalDataPaths(host.DataOptions, host.Environment);
         DirectoryRulesTests.WriteWorkbook(paths.Input("headcount.xlsx"));
-        var bootstrap = new AgentDirectoryBootstrapService(repository, service, new(), paths,
+        var bootstrap = new AgentDirectoryBootstrapService(repository, service,
+            new StaticHeadcountDirectorySource(new HeadcountImport(TestDatabase.Roster, "unused", [])),
             host.DirectoryOptions, NullLogger<AgentDirectoryBootstrapService>.Instance);
         await bootstrap.StartAsync(default);
         await host.Snapshots.RefreshAsync();
@@ -122,6 +143,17 @@ public sealed class DirectoryAccessTests
         }
         public Task<bool> SeedIfEmptyAsync(IReadOnlyList<AgentDirectoryRecord> directory, string fingerprint, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<AgentDirectoryRecord> SaveAsync(AgentDirectoryRecord agent, string editorId, long expectedRevision, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
+    private sealed class StaticHeadcountDirectorySource(HeadcountImport import) : IHeadcountDirectorySource
+    {
+        public int Reads { get; private set; }
+
+        public Task<HeadcountImport> ReadAsync(CancellationToken cancellationToken = default)
+        {
+            Reads++;
+            return Task.FromResult(import);
+        }
     }
 }
 

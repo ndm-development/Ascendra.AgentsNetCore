@@ -7,7 +7,7 @@ namespace Ascendra.Agents.Infrastructure;
 
 public sealed class WorkbookTable
 {
-    private WorkbookTable(IReadOnlyList<WorkbookRow> rows, IReadOnlySet<string> headers)
+    public WorkbookTable(IReadOnlyList<WorkbookRow> rows, IReadOnlySet<string> headers)
     {
         Rows = rows;
         Headers = headers;
