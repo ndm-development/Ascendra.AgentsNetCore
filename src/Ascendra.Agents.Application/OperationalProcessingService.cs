@@ -33,26 +33,36 @@ public interface IOperationalProcessingRepository
 /// </summary>
 public sealed class OperationalProcessingService(IOperationalProcessingRepository repository)
 {
+    // El worker y una carga manual comparten este caso de uso. Sin esta puerta
+    // ambos podían materializar el corte completo a la vez y duplicar el pico
+    // de memoria de una instancia pequeña.
+    private readonly SemaphoreSlim _processingGate = new(1, 1);
+
     public Task<OperationalProcessingRun?> GetCurrentAsync(CancellationToken cancellationToken = default) =>
         repository.ReadCurrentAsync(cancellationToken);
 
     public async Task<OperationalProcessingRun> ProcessAsync(DateOnly cutoff, CancellationToken cancellationToken = default)
     {
-        // El corte cambia Vigente/Incumplida aun cuando no llegue un archivo.
-        // Incorporar la fecha operativa evita que una promesa venza sólo al
-        // siguiente pago o carga de cartera.
-        var current = await repository.ReadCurrentAsync(cancellationToken);
-        var fingerprint = $"{await repository.ReadSourceFingerprintAsync(cancellationToken)}:{cutoff:yyyyMMdd}";
-        if (current is not null && current.SourceFingerprint == fingerprint)
-            return current;
+        await _processingGate.WaitAsync(cancellationToken);
+        try
+        {
+            // El corte cambia Vigente/Incumplida aun cuando no llegue un archivo.
+            // Incorporar la fecha operativa evita que una promesa venza sólo al
+            // siguiente pago o carga de cartera.
+            var current = await repository.ReadCurrentAsync(cancellationToken);
+            var fingerprint = $"{await repository.ReadSourceFingerprintAsync(cancellationToken)}:{cutoff:yyyyMMdd}";
+            if (current is not null && current.SourceFingerprint == fingerprint)
+                return current;
 
-        var input = await repository.ReadInputAsync(cancellationToken);
-        // La carga de fuentes es atómica, pero si un lote se publicó justo al
-        // leerlo, su propia huella conserva el corte coherente y el siguiente
-        // ciclo publicará el lote recién llegado.
-        fingerprint = $"{input.SourceFingerprint}:{cutoff:yyyyMMdd}";
-        var result = OperationalProcessingRules.Process(input.Payments, input.Promises, input.Portfolio,
-            input.References, input.ContactSeeds, input.Geography, input.Agents, cutoff);
-        return await repository.SaveAsync(fingerprint, result, cancellationToken);
+            var input = await repository.ReadInputAsync(cancellationToken);
+            // La carga de fuentes es atómica, pero si un lote se publicó justo al
+            // leerlo, su propia huella conserva el corte coherente y el siguiente
+            // ciclo publicará el lote recién llegado.
+            fingerprint = $"{input.SourceFingerprint}:{cutoff:yyyyMMdd}";
+            var result = OperationalProcessingRules.Process(input.Payments, input.Promises, input.Portfolio,
+                input.References, input.ContactSeeds, input.Geography, input.Agents, cutoff);
+            return await repository.SaveAsync(fingerprint, result, cancellationToken);
+        }
+        finally { _processingGate.Release(); }
     }
 }
