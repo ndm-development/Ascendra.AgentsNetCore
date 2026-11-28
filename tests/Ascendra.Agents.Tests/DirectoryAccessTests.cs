@@ -84,7 +84,7 @@ public sealed class DirectoryAccessTests
             host.DirectoryOptions, host.ProcessingOptions,
             new OperationalProcessingService(new EmptyOperationalProcessingRepository()),
             NullLogger<PromiseRegistrationService>.Instance);
-        await Assert.ThrowsAsync<InvalidOperationException>(async () => await promises.DeleteAsync(1,
+        await Assert.ThrowsAsync<InvalidOperationException>(() => promises.DeleteAsync(1,
             DirectoryRulesTests.Person("M", "Gerente").ToUser()));
         await test.Service.SaveAsync(manager with { IsActive = false }, "D", manager.Revision);
         Assert.Null(await host.Authenticator.AuthenticateAsync("m", "test-only"));

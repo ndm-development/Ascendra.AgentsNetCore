@@ -151,7 +151,7 @@ public sealed class PromiseRegistrationService(
                 idPromise, normalizedClientId, clientName, normalizedAgentName,
                 normalizedPhone, promiseDate.Value, initialAmount, weeklyAmount,
                 normalizedType, numberOfWeeks, createdAt, normalizedAgentId);
-            await RecalculateAfterPromiseChangeAsync("registrada", idPromise, cancellationToken);
+            QueueRecalculationAfterPromiseChange("registrada", idPromise);
             NotifyChanged();
             return entry;
         }
@@ -425,7 +425,7 @@ public sealed class PromiseRegistrationService(
                 updated = ReadDatabasePromiseEntry(reader);
             }
             await transaction.CommitAsync(cancellationToken);
-            await RecalculateAfterPromiseChangeAsync("actualizada", request.IdPromise, cancellationToken);
+            QueueRecalculationAfterPromiseChange("actualizada", request.IdPromise);
             NotifyChanged();
             return updated;
         }
@@ -437,7 +437,7 @@ public sealed class PromiseRegistrationService(
     }
 
     /// <summary>Elimina una promesa sin perder su evidencia administrativa.</summary>
-    public async Task<bool> DeleteAsync(
+    public async Task DeleteAsync(
         int idPromise,
         AgentUser editor,
         CancellationToken cancellationToken = default)
@@ -485,9 +485,8 @@ public sealed class PromiseRegistrationService(
                 }
             }
             await transaction.CommitAsync(cancellationToken);
-            var recalculated = await RecalculateAfterPromiseChangeAsync("eliminada", idPromise, cancellationToken);
+            QueueRecalculationAfterPromiseChange("eliminada", idPromise);
             NotifyChanged();
-            return recalculated;
         }
         catch (Exception exception) when (exception is PostgresException or NpgsqlException or TimeoutException)
         {
@@ -1048,36 +1047,32 @@ public sealed class PromiseRegistrationService(
 
     /// <summary>
     /// Una alta, modificación o baja cambia las candidatas del cruce aunque
-    /// los pagos no hayan cambiado. No se espera al sondeo del worker: el
-    /// corte y el snapshot se regeneran al confirmar la transacción.
-    /// Si la infraestructura falla, el cambio administrativo ya está
-    /// protegido y el worker periódico volverá a intentarlo.
+    /// los pagos no hayan cambiado. La petición de la pantalla no espera el
+    /// corte completo (que procesa toda la cobranza): lo agenda en segundo
+    /// plano y el snapshot notifica a las pantallas al terminar.
     /// </summary>
-    private async Task<bool> RecalculateAfterPromiseChangeAsync(string action, int idPromise,
-        CancellationToken cancellationToken)
+    private void QueueRecalculationAfterPromiseChange(string action, int idPromise)
     {
-        if (!_processingOptions.Value.UsePostgres) return false;
+        if (!_processingOptions.Value.UsePostgres) return;
+        _ = RecalculateAfterPromiseChangeInBackgroundAsync(action, idPromise);
+    }
+
+    private async Task RecalculateAfterPromiseChangeInBackgroundAsync(string action, int idPromise)
+    {
         try
         {
             var run = await _operationalProcessing.ProcessAsync(
-                OperationalClock.Date(DateTimeOffset.UtcNow), cancellationToken);
-            await _snapshots.RefreshAsync(cancellationToken);
+                OperationalClock.Date(DateTimeOffset.UtcNow), CancellationToken.None);
+            await _snapshots.RefreshAsync(CancellationToken.None);
             _logger.LogInformation(
-                "Promesa {PromiseId} {Action}; corte {Run} recalculado inmediatamente.",
+                "Promesa {PromiseId} {Action}; corte {Run} recalculado en segundo plano.",
                 idPromise, action, run.Id);
-            return true;
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception exception) when (exception is PostgresException or NpgsqlException
-            or TimeoutException or InvalidOperationException)
+        catch (Exception exception)
         {
             _logger.LogError(exception,
-                "La promesa {PromiseId} se {Action}, pero no se pudo recalcular el corte de inmediato; el worker lo reintentará.",
+                "La promesa {PromiseId} se {Action}, pero no se pudo recalcular el corte en segundo plano; el worker lo reintentará.",
                 idPromise, action);
-            return false;
         }
     }
 

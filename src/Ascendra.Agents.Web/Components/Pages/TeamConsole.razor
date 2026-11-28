@@ -307,7 +307,7 @@
         Error="@PromiseDeleteError"
         IsBusy="@IsDeletingPromise"
         ConfirmLabel="Eliminar promesa"
-        BusyLabel="Eliminando y recalculando…"
+        BusyLabel="Eliminando…"
         OnConfirm="DeletePromiseAsync"
         OnCancel="CancelPromiseDeletion" />
 </section>
@@ -652,12 +652,10 @@
         try
         {
             var promise = PromisePendingDeletion;
-            var recalculated = await PromiseRegistrations.DeleteAsync(promise.IdPromise, Session.User);
+            await PromiseRegistrations.DeleteAsync(promise.IdPromise, Session.User);
             await ReloadTeamPromisesAsync();
             PromisePendingDeletion = null;
-            PromiseEditNotice = recalculated
-                ? $"Promesa {promise.IdPromise:D2} eliminada y cruces recalculados. Se conservó su historial administrativo."
-                : $"Promesa {promise.IdPromise:D2} eliminada. El recálculo se reintentará automáticamente; se conservó su historial administrativo.";
+            PromiseEditNotice = $"Promesa {promise.IdPromise:D2} eliminada. Los cruces se actualizarán automáticamente en segundo plano; se conservó su historial administrativo.";
         }
         catch (InvalidOperationException exception)
         {
@@ -691,7 +689,7 @@
                 draft.AssignedAgentId), Session.User);
             await ReloadTeamPromisesAsync();
             EditingPromise = null;
-            PromiseEditNotice = $"Promesa {updated.IdPromise:D2} actualizada. El recálculo fue solicitado. Modificado por: {Session.User.DisplayName}.";
+            PromiseEditNotice = $"Promesa {updated.IdPromise:D2} actualizada. Los cruces se actualizarán automáticamente en segundo plano. Modificado por: {Session.User.DisplayName}.";
         }
         catch (InvalidOperationException exception)
         {
