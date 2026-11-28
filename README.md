@@ -1,13 +1,13 @@
 # Ascendra · Agentes .NET
 
-Migración progresiva de la interfaz Dash de Agentes a ASP.NET Core. Los Excel y el comportamiento de sus generadores Python se conservan sin depender de Dash.
+CRM de cobranza en ASP.NET Core. PostgreSQL es la fuente operativa para padrón, cartera, contactos/referencias, pagos, cruces y estatus de promesas. Los Excel externos siguen siendo una vía de importación, no la fuente que consume el CRM en producción.
 
 ## Estructura importante
 
 - `src/Ascendra.Agents.Web`: aplicación Blazor, seguridad, UI y gráficas.
 - `src/Ascendra.Agents.Domain`: identidades y reglas del padrón, sin dependencias de infraestructura.
 - `src/Ascendra.Agents.Application`: casos de uso y contrato del repositorio de personas.
-- `src/Ascendra.Agents.Infrastructure`: PostgreSQL, migraciones e importador inicial de headcount.
+- `src/Ascendra.Agents.Infrastructure`: PostgreSQL, migraciones, fuentes de lotes e implementación del proceso operativo.
 - `src/Ascendra.Agents.Import`: cargador de fuentes operativas a lotes PostgreSQL.
 - `tests/Ascendra.Agents.Tests`: reglas, compatibilidad y pruebas de integración PostgreSQL.
 - `data/input`: mismos Excel fuente que utiliza Dash.
@@ -18,8 +18,8 @@ Migración progresiva de la interfaz Dash de Agentes a ASP.NET Core. Los Excel y
 
 ## Ejecución local
 
-1. Copia los Excel a `data/input` y ejecuta `python3 scripts/generar_crm_referencias.py`.
-2. Configura `ASCENDRA_AGENT_CREDENTIALS_JSON` con el mismo secreto que utiliza la aplicación actual.
+1. Configura `ConnectionStrings__Ascendra` y `ASCENDRA_AGENT_CREDENTIALS_JSON`.
+2. Para probar datos nuevos, impórtalos como lote con `Ascendra.Agents.Import`; no ejecutes el notebook ni `generar_crm_referencias.py` para alimentar el CRM.
 3. Ejecuta:
 
 ```bash
@@ -40,17 +40,27 @@ Configura como secretos de Render:
 
 Consulta el procedimiento completo y seguro en [docs/RENDER.md](docs/RENDER.md). Antes del cambio de dominio, ejecuta Dash y esta aplicación contra el mismo corte y valida: totales, alcance por agente, promesas, referencias y exportaciones.
 
-## Migración del padrón a PostgreSQL
+## Padrón de agentes en PostgreSQL
 
-La primera etapa incorpora `crm_agent_directory`, su historial y el registro de importación. `AgentDirectory__UsePostgres` permanece en `false` por defecto; la nueva fuente se habilita explícitamente por entorno después de validarla. Cartera, contactos, pagos y conciliación todavía utilizan sus fuentes anteriores.
+`AgentDirectory__UsePostgres=true` es la modalidad publicada. El padrón fuente se carga como lote `headcount_fuente` y su vista vigente es `crm_headcount_fuente_vigentes`. Si `crm_agent_directory` está vacío, el primer arranque hace una siembra transaccional desde ese lote.
 
-Con `AgentDirectory__UsePostgres=true`, el primer arranque importa `Data__InputPath/headcount.xlsx` únicamente si el padrón está vacío y nunca se importó. La carga completa y su auditoría comparten transacción. Los siguientes arranques y accesos consultan PostgreSQL sin abrir ese Excel. Reponer un archivo antiguo no sobrescribe cambios ni reactiva personas.
+Después de esa siembra, altas, bajas, roles e historial viven en `crm_agent_directory`; un archivo antiguo ni un lote nuevo de headcount los sobrescriben. Los siguientes arranques y accesos consultan PostgreSQL sin abrir `headcount.xlsx`.
 
 Gerente y Director administran `/usuarios`: alta, nombre, alias, usuario, rol y estado. Las bajas conservan la persona y su historial. Cada edición exige la revisión que se leyó; una edición concurrente obliga a recargar. Los nombres completos se forman con nombre y apellidos; el nombre visible se conserva como alias histórico. Los IDs siguen siendo la llave.
 
 Las credenciales permanecen en el secreto de configuración existente. Dar de alta o cambiar un usuario requiere que su clave de acceso exista también en ese secreto. La comprobación de sesión y las escrituras consultan el estado vigente; los circuitos Blazor revalidan identidad y rol cada 15 segundos. Una falla de PostgreSQL no habilita el acceso con una copia anterior del padrón.
 
-Las migraciones de esquema se registran en `application_schema_migrations` al iniciar el servicio PostgreSQL, incluso con el selector del padrón desactivado. Son aditivas para este módulo. Cambiar el selector a `false` vuelve a leer el Excel: antes de una reversión después de operar en DB, concilia los cambios de personas para evitar recuperar accesos antiguos. Esta configuración no publica ni activa por sí sola el código en Render.
+Las migraciones de esquema se registran en `application_schema_migrations` al iniciar el servicio PostgreSQL. Son aditivas. No desactives el selector para volver al Excel sin conciliar antes los cambios de personas; hacerlo recuperaría accesos antiguos.
+
+## Proceso operativo desde PostgreSQL
+
+El flujo diario es:
+
+1. Importa la nueva cartera, pagos o referencias como lote. El importador conserva archivo, hoja, hash, semana/año de pagos y filas de origen; al terminar publica una única versión vigente en `crm_*_vigentes`.
+2. `OperationalProcessingWorker` detecta el nuevo lote o un cambio de promesas cada 15 segundos. Ejecuta las reglas C# y publica de forma transaccional un corte en `crm_proceso_*`.
+3. El CRM lee ese corte: clientes activos de la cartera vigente, contactos/referencias enriquecidos, saldos/productos/geografía, pagos atribuidos y estatus de promesas.
+
+No actualices directamente las filas de `crm_pagos`, `crm_cartera` ni las vistas `*_vigentes`: se perdería la procedencia y el worker no tendría una publicación de lote que detectar. La actualización correcta es importar una versión nueva; no requiere cruces manuales, notebook ni script de referencias.
 
 ## Pruebas de la migración
 
@@ -76,4 +86,4 @@ dotnet run --project src/Ascendra.Agents.Import -- --manifest /ruta/fuentes.json
 ASCENDRA_IMPORT_CONNECTION='...' dotnet run --project src/Ascendra.Agents.Import -- --manifest /ruta/fuentes.json --report /ruta/resultado.json --apply --expected /ruta/plan.json
 ```
 
-La carga inicial ya dejó lotes en PostgreSQL, pero Web continúa leyendo Excel. No habilitar una lectura desde `crm_*_vigentes` hasta completar los servicios y sus pruebas de paridad.
+La carga inicial ya dejó lotes en PostgreSQL y Web consume el corte `crm_proceso_*`. La comparación individual con el comportamiento legado todavía debe hacerse antes de retirar definitivamente los scripts históricos.
