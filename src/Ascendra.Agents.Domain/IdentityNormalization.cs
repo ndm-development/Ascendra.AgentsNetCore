@@ -24,6 +24,10 @@ public static class IdentityNormalization
     public static string AgentId(string? value)
     {
         var cleaned = (value ?? string.Empty).Trim();
+        // Algunas exportaciones históricas expresan un dato ausente como el
+        // texto literal "NULL". No es un identificador de agente y no debe
+        // impedir que una promesa conserve el nombre con el que fue capturada.
+        if (cleaned.Equals("NULL", StringComparison.OrdinalIgnoreCase)) return string.Empty;
         return cleaned.EndsWith(".0", StringComparison.Ordinal)
             && decimal.TryParse(cleaned, NumberStyles.Number, CultureInfo.InvariantCulture, out var number)
             ? decimal.Truncate(number).ToString(CultureInfo.InvariantCulture)

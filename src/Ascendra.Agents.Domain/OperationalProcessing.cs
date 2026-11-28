@@ -292,8 +292,7 @@ public static class OperationalProcessingRules
     private static string Clean(string? value) => (value ?? string.Empty).Replace('\u00a0', ' ').Trim();
     private static string AgentId(string? value)
     {
-        var cleaned = Clean(value);
-        return Regex.Replace(cleaned, @"^(\d+)\.0+$", "$1");
+        return IdentityNormalization.AgentId(value);
     }
     private static string FormatAgent(string? value)
     {

@@ -106,6 +106,18 @@ public sealed class OperationalProcessingRulesTests
     }
 
     [Fact]
+    public void LiteralNullAgentIdIsTreatedAsMissingAndKeepsCapturedName()
+    {
+        var promise = Promise(1, "ASC-000001", "001", "NULL", "2026-08-01 09:00", new(2026, 8, 3));
+
+        var result = OperationalProcessingRules.Process([], [promise], [], [], [], [], Agents, new(2026, 8, 10));
+
+        var processed = Assert.Single(result.Promises);
+        Assert.Equal("Alias", processed.Agent);
+        Assert.Equal(string.Empty, processed.AgentId);
+    }
+
+    [Fact]
     public void HistoricalContactsRemainWhenClientLeavesDailyPortfolioAndBecomeInactive()
     {
         var result = OperationalProcessingRules.Process([], [], [], [],
