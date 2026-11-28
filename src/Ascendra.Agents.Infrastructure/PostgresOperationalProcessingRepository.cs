@@ -63,7 +63,7 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
             """, connection);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken)) return null;
-        var id = reader.GetGuid(0); var fingerprint = reader.GetString(1); var completed = reader.GetFieldValue<DateTimeOffset>(2);
+        var id = reader.GetGuid(0); var fingerprint = reader.GetString(1); var completed = Timestamp(reader.GetValue(2));
         await reader.CloseAsync();
         return new OperationalProcessingRun(id, fingerprint, completed,
             new(await PortfolioAsync(connection, id, cancellationToken), await ContactsAsync(connection, id, cancellationToken), await PaymentsAsync(connection, id, cancellationToken),
@@ -103,7 +103,7 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
             insert.Parameters.AddWithValue("id", id);
             insert.Parameters.AddWithValue("fingerprint", sourceFingerprint);
             insert.Parameters.AddWithValue("rules", RuleVersion);
-            var completed = (DateTimeOffset)(await insert.ExecuteScalarAsync(cancellationToken))!;
+            var completed = Timestamp((await insert.ExecuteScalarAsync(cancellationToken))!);
             await CopyPortfolioAsync(connection, id, result.Portfolio, cancellationToken);
             await CopyContactsAsync(connection, id, result.Contacts, cancellationToken);
             await CopyPaymentsAsync(connection, id, result.Payments, cancellationToken);
@@ -447,5 +447,15 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
     private static int? NullableInt(NpgsqlDataReader reader, int index) => reader.IsDBNull(index) ? null : reader.GetInt32(index);
     private static decimal? NullableDecimal(NpgsqlDataReader reader, int index) => reader.IsDBNull(index) ? null : reader.GetDecimal(index);
     private static DateOnly? NullableDate(NpgsqlDataReader reader, int index) => reader.IsDBNull(index) ? null : reader.GetFieldValue<DateOnly>(index);
+    // Npgsql devuelve timestamptz como DateTime UTC en las versiones actuales,
+    // aunque instalaciones heredadas pueden entregar DateTimeOffset. El corte
+    // debe poder leer ambos sin depender de esa diferencia del proveedor.
+    private static DateTimeOffset Timestamp(object value) => value switch
+    {
+        DateTimeOffset offset => offset,
+        DateTime dateTime => new DateTimeOffset(dateTime.Kind == DateTimeKind.Unspecified
+            ? DateTime.SpecifyKind(dateTime, DateTimeKind.Utc) : dateTime),
+        _ => throw new InvalidOperationException($"Timestamp PostgreSQL inesperado: {value.GetType().Name}.")
+    };
     private sealed record RawRow(long Id, JsonElement Data);
 }
