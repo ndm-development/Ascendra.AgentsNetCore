@@ -32,6 +32,14 @@ public sealed record OperationalGeography(string? ClientId, string? Zone);
 
 public sealed record OperationalAgent(string? Id, string? Name);
 
+/// <summary>
+/// Último perfil conocido de un cliente que ya no necesariamente pertenece a
+/// la cartera vigente. Sirve para conservar contexto de referencias, pagos y
+/// promesas sin confundirlo con la cartera activa del día.
+/// </summary>
+public sealed record OperationalClientHistory(
+    string? ClientId, string? ClientName, string? Product, decimal? TotalBalance, string? Zone);
+
 public sealed record ProcessedContact(
     string ClientId, string Phone, string ReferenceName, string Relationship,
     string ClientName, string Product, decimal? TotalBalance, string Status, string Source);
@@ -65,6 +73,10 @@ public sealed record OperationalProcessingResult(
 /// </summary>
 public static class OperationalProcessingRules
 {
+    // Cambiar esta versión obliga a recalcular el corte aun cuando los lotes
+    // fuente no hayan cambiado: las salidas también dependen de las reglas.
+    public const string Version = "2026-11-28-client-history-v2";
+
     public static OperationalProcessingResult Process(
         IReadOnlyList<OperationalPayment> payments,
         IReadOnlyList<OperationalPromise> promises,
@@ -73,7 +85,8 @@ public static class OperationalProcessingRules
         IReadOnlyList<OperationalContactSeed> contactSeeds,
         IReadOnlyList<OperationalGeography> geography,
         IReadOnlyList<OperationalAgent> agents,
-        DateOnly cutoff)
+        DateOnly cutoff,
+        IReadOnlyList<OperationalClientHistory>? clientHistory = null)
     {
         var canonicalAgents = agents
             .Select(agent => (Id: AgentId(agent.Id), Name: FormatAgent(agent.Name)))
@@ -184,31 +197,40 @@ public static class OperationalProcessingRules
             .Where(row => row.ClientId.Length > 0)
             .GroupBy(row => row.ClientId, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(group => group.Key, group => group.OrderBy(row => row.Position).First().Row, StringComparer.OrdinalIgnoreCase);
-        var contacts = BuildContacts(effectivePortfolio, references, contactSeeds, currentPortfolio);
+        var historicalClients = (clientHistory ?? [])
+            .Select(row => new { Row = row, ClientId = Clean(row.ClientId) })
+            .Where(row => row.ClientId.Length > 0)
+            .GroupBy(row => row.ClientId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.First().Row, StringComparer.OrdinalIgnoreCase);
+        var contacts = BuildContacts(effectivePortfolio, references, contactSeeds, currentPortfolio, historicalClients);
         var outputPayments = payments.Select(payment =>
         {
             var clientId = Clean(payment.ClientId);
             assignments.TryGetValue(payment.SourceId, out var assignment);
             currentPortfolio.TryGetValue(clientId, out var client);
+            historicalClients.TryGetValue(clientId, out var historicalClient);
             var receivedOn = payment.ReceivedOn;
             return new ProcessedPayment(payment.SourceId, clientId, receivedOn, payment.Recovery, payment.Week,
                 Clean(payment.Product), Clean(payment.Concept), Clean(payment.PaymentPlan),
-                Clean(payment.Zone).Length > 0 ? Clean(payment.Zone) : client is null ? string.Empty : Clean(client.Zone),
+                Clean(payment.Zone).Length > 0 ? Clean(payment.Zone)
+                    : client is not null ? Clean(client.Zone) : historicalClient is null ? string.Empty : Clean(historicalClient.Zone),
                 assignment?.Promise.AgentName ?? "Orgánico", assignment?.Promise.AgentId ?? string.Empty,
-                client is null ? string.Empty : Clean(client.ClientName), DayName(receivedOn),
+                client is not null ? Clean(client.ClientName) : historicalClient is null ? string.Empty : Clean(historicalClient.ClientName), DayName(receivedOn),
                 assignment?.Promise.Source.VisibleId ?? string.Empty, assignment?.Promise.Source.DatabasePromiseId,
                 assignment?.Type ?? "Orgánico");
         }).OrderBy(payment => payment.SourceId).ToArray();
         var outputPromises = normalizedPromises.Select(promise =>
         {
             currentPortfolio.TryGetValue(promise.ClientId, out var client);
+            historicalClients.TryGetValue(promise.ClientId, out var historicalClient);
             var status = promise.Robbed ? "Robada"
                 : promise.Duplicated ? "Duplicada"
                 : promise.Active ? "Activa"
                 : IsWindowValid(promise) && cutoff >= promise.Start!.Value && cutoff < promise.EndExclusive!.Value ? "Vigente"
                 : "Incumplida";
             return new ProcessedPromise(promise.Source.DatabasePromiseId, promise.Source.VisibleId,
-                promise.Source.AscendraRegistrationId, promise.ClientId, client is null ? string.Empty : Clean(client.ClientName),
+                promise.Source.AscendraRegistrationId, promise.ClientId,
+                client is not null ? Clean(client.ClientName) : historicalClient is null ? string.Empty : Clean(historicalClient.ClientName),
                 Clean(promise.Source.ClientNumber), promise.AgentName, promise.AgentId, promise.Source.PromiseDate,
                 promise.Source.InitialAmount, promise.Source.WeeklyAmount, Clean(promise.Source.PromiseType),
                 promise.Source.NumberOfWeeks, promise.Source.CreatedAt, status);
@@ -223,7 +245,8 @@ public static class OperationalProcessingRules
     private static IReadOnlyList<ProcessedContact> BuildContacts(IReadOnlyList<OperationalPortfolio> portfolio,
         IReadOnlyList<OperationalReference> references,
         IReadOnlyList<OperationalContactSeed> contactSeeds,
-        IReadOnlyDictionary<string, OperationalPortfolio> currentPortfolio)
+        IReadOnlyDictionary<string, OperationalPortfolio> currentPortfolio,
+        IReadOnlyDictionary<string, OperationalClientHistory> historicalClients)
     {
         var portfolioPairs = new HashSet<(string ClientId, string Phone)>();
         foreach (var row in portfolio)
@@ -261,16 +284,20 @@ public static class OperationalProcessingRules
         foreach (var reference in referenceRecords)
         {
             currentPortfolio.TryGetValue(reference.ClientId, out var client);
+            historicalClients.TryGetValue(reference.ClientId, out var historicalClient);
             contacts.Add(new(reference.ClientId, reference.Phone, reference.Name, reference.Relationship,
-                client is null ? string.Empty : Clean(client.ClientName), client is null ? string.Empty : Clean(client.Product),
-                client?.TotalBalance, client is null ? "Inactivo" : "Activo", "Referencia"));
+                client is not null ? Clean(client.ClientName) : historicalClient is null ? string.Empty : Clean(historicalClient.ClientName),
+                client is not null ? Clean(client.Product) : historicalClient is null ? string.Empty : Clean(historicalClient.Product),
+                client?.TotalBalance ?? historicalClient?.TotalBalance, client is null ? "Inactivo" : "Activo", "Referencia"));
         }
         foreach (var pair in portfolioPairs.Except(referencePairs))
         {
             currentPortfolio.TryGetValue(pair.ClientId, out var client);
+            historicalClients.TryGetValue(pair.ClientId, out var historicalClient);
             contacts.Add(new(pair.ClientId, pair.Phone, string.Empty, string.Empty,
-                client is null ? string.Empty : Clean(client.ClientName), client is null ? string.Empty : Clean(client.Product),
-                client?.TotalBalance, client is null ? "Inactivo" : "Activo", "Cartera"));
+                client is not null ? Clean(client.ClientName) : historicalClient is null ? string.Empty : Clean(historicalClient.ClientName),
+                client is not null ? Clean(client.Product) : historicalClient is null ? string.Empty : Clean(historicalClient.Product),
+                client?.TotalBalance ?? historicalClient?.TotalBalance, client is null ? "Inactivo" : "Activo", "Cartera"));
         }
         return contacts.OrderBy(row => row.ClientId, StringComparer.Ordinal)
             .ThenBy(row => row.Phone, StringComparer.Ordinal).ThenBy(row => row.Source, StringComparer.Ordinal)

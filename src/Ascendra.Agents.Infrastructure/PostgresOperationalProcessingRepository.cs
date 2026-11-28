@@ -13,7 +13,7 @@ namespace Ascendra.Agents.Infrastructure;
 /// </summary>
 public sealed class PostgresOperationalProcessingRepository(PostgresDatabase database) : IOperationalProcessingRepository
 {
-    private const string RuleVersion = "2026-11-27-csharp-v1";
+    private const string RuleVersion = OperationalProcessingRules.Version;
 
     public async Task<string> ReadSourceFingerprintAsync(CancellationToken cancellationToken = default)
     {
@@ -49,7 +49,9 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
         var agents = (await RawRowsAsync(connection, "crm_catalogo_agentes_vigentes", cancellationToken)).Select(row => new OperationalAgent(
             Text(row.Data, "agente_id", "id_agente", "id"), Text(row.Data, "agente", "nombre"))).ToArray();
         var promises = await PromisesAsync(connection, cancellationToken);
-        return new(await SourceFingerprintAsync(connection, cancellationToken), payments, promises, portfolio, references, seeds, geography, agents);
+        var clientHistory = await ClientHistoryAsync(connection, cancellationToken);
+        return new(await SourceFingerprintAsync(connection, cancellationToken), payments, promises, portfolio, references, seeds, geography, agents,
+            clientHistory);
     }
 
     public async Task<OperationalProcessingRun?> ReadCurrentAsync(CancellationToken cancellationToken = default)
@@ -188,21 +190,36 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
         catch (InvalidOperationException exception) when (exception.InnerException is PostgresException { SqlState: "42P01" }) { return []; }
     }
 
+    /// <summary>
+    /// Perfil que sobrevivió a cortes diarios anteriores. No decide si un
+    /// cliente sigue activo: sólo evita perder su contexto cuando ya no viene
+    /// en la cartera vigente.
+    /// </summary>
+    private static async Task<IReadOnlyList<OperationalClientHistory>> ClientHistoryAsync(NpgsqlConnection connection,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand("""
+            SELECT cliente_unico, nombre_cliente_ultimo, producto_ultimo, saldo_total_ultimo, zona_geografica_ultima
+            FROM crm_clientes_operativos
+            WHERE nullif(btrim(cliente_unico), '') IS NOT NULL;
+            """, connection);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var rows = new List<OperationalClientHistory>();
+        while (await reader.ReadAsync(cancellationToken)) rows.Add(new(NullableText(reader, 0), NullableText(reader, 1),
+            NullableText(reader, 2), NullableDecimal(reader, 3), NullableText(reader, 4)));
+        return rows;
+    }
+
     private static async Task<IReadOnlyList<ProcessedContact>> ContactsAsync(NpgsqlConnection connection, Guid id, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand("""
             SELECT contacto.cliente_unico, contacto.telefono, contacto.nombre_referencia, contacto.parentesco,
-                   CASE WHEN cliente.activo THEN COALESCE(cartera.nombre_cliente, '') ELSE '' END,
-                   CASE WHEN cliente.activo THEN COALESCE(cartera.producto, '') ELSE '' END,
-                   CASE WHEN cliente.activo THEN cartera.saldo_total ELSE NULL END,
+                   COALESCE(cliente.nombre_cliente_ultimo, ''),
+                   COALESCE(cliente.producto_ultimo, ''),
+                   cliente.saldo_total_ultimo,
                    CASE WHEN cliente.activo THEN 'Activo' ELSE 'Inactivo' END, contacto.origen
             FROM crm_contactos_operativos contacto
             JOIN crm_clientes_operativos cliente ON cliente.cliente_unico=contacto.cliente_unico
-            LEFT JOIN LATERAL (
-                SELECT nombre_cliente, producto, saldo_total FROM crm_proceso_cartera
-                WHERE id_ejecucion=cliente.id_ejecucion_actual AND cliente_unico=contacto.cliente_unico
-                ORDER BY posicion LIMIT 1
-            ) cartera ON true
             ORDER BY contacto.cliente_unico, contacto.telefono, contacto.origen, contacto.nombre_referencia, contacto.parentesco;
             """, connection);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
@@ -364,17 +381,30 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
         Guid id, CancellationToken cancellationToken)
     {
         await ExecuteAsync(connection, transaction, """
-            UPDATE crm_clientes_operativos SET activo=false, id_ejecucion_actual=@id, actualizado_en=now();
+            -- La ausencia en la cartera diaria desactiva, pero nunca borra ni
+            -- desplaza el último perfil conocido de ese cliente.
+            UPDATE crm_clientes_operativos SET activo=false, actualizado_en=now();
 
             INSERT INTO crm_clientes_operativos (cliente_unico, activo, id_ejecucion_actual, primera_visto_en, actualizado_en)
             SELECT DISTINCT cliente_unico, false, @id, now(), now()
             FROM crm_proceso_contactos WHERE id_ejecucion=@id AND nullif(btrim(cliente_unico), '') IS NOT NULL
-            ON CONFLICT (cliente_unico) DO UPDATE SET id_ejecucion_actual=excluded.id_ejecucion_actual, actualizado_en=excluded.actualizado_en;
+            ON CONFLICT (cliente_unico) DO UPDATE SET actualizado_en=excluded.actualizado_en;
 
-            INSERT INTO crm_clientes_operativos (cliente_unico, activo, id_ejecucion_actual, primera_visto_en, actualizado_en)
-            SELECT DISTINCT cliente_unico, true, @id, now(), now()
-            FROM crm_proceso_cartera WHERE id_ejecucion=@id AND nullif(btrim(cliente_unico), '') IS NOT NULL
-            ON CONFLICT (cliente_unico) DO UPDATE SET activo=true, id_ejecucion_actual=excluded.id_ejecucion_actual,
+            INSERT INTO crm_clientes_operativos (
+                cliente_unico, activo, id_ejecucion_actual, nombre_cliente_ultimo, producto_ultimo,
+                saldo_total_ultimo, zona_geografica_ultima, primera_visto_en, actualizado_en)
+            SELECT DISTINCT ON (cliente_unico)
+                cliente_unico, true, @id, nombre_cliente, producto, saldo_total, zona_geografica, now(), now()
+            FROM crm_proceso_cartera
+            WHERE id_ejecucion=@id AND nullif(btrim(cliente_unico), '') IS NOT NULL
+            ORDER BY cliente_unico, posicion
+            ON CONFLICT (cliente_unico) DO UPDATE SET
+                activo=true,
+                id_ejecucion_actual=excluded.id_ejecucion_actual,
+                nombre_cliente_ultimo=COALESCE(NULLIF(btrim(excluded.nombre_cliente_ultimo), ''), crm_clientes_operativos.nombre_cliente_ultimo),
+                producto_ultimo=COALESCE(NULLIF(btrim(excluded.producto_ultimo), ''), crm_clientes_operativos.producto_ultimo),
+                saldo_total_ultimo=COALESCE(excluded.saldo_total_ultimo, crm_clientes_operativos.saldo_total_ultimo),
+                zona_geografica_ultima=COALESCE(NULLIF(btrim(excluded.zona_geografica_ultima), ''), crm_clientes_operativos.zona_geografica_ultima),
                 actualizado_en=excluded.actualizado_en;
 
             INSERT INTO crm_contactos_operativos (

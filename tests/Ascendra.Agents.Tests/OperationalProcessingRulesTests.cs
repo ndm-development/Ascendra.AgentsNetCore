@@ -73,7 +73,7 @@ public sealed class OperationalProcessingRulesTests
     }
 
     [Fact]
-    public void CurrentPortfolioIsTheOnlyClientNameSource()
+    public void ClientNameIsEmptyWhenItWasNeverInPortfolioHistory()
     {
         var result = OperationalProcessingRules.Process(
             [Payment(10, "999", new(2026, 8, 3), 50m)],
@@ -82,6 +82,25 @@ public sealed class OperationalProcessingRulesTests
 
         Assert.Equal(string.Empty, Assert.Single(result.Payments).ClientName);
         Assert.Equal(string.Empty, Assert.Single(result.Promises).ClientName);
+    }
+
+    [Fact]
+    public void HistoricalPortfolioPreservesContextForInactiveContactsPaymentsAndPromises()
+    {
+        var result = OperationalProcessingRules.Process(
+            [Payment(10, "999", new(2026, 8, 3), 50m) with { Zone = null }],
+            [Promise(1, "ASC-000001", "999", "10", "2026-08-01 09:00", new(2026, 8, 3))],
+            [], [new("999", "55 5555 5555", "Ana", "Hermana")], [], [], Agents, new(2026, 8, 10),
+            [new("999", "Cliente histórico", "Producto histórico", 42m, "Zona histórica")]);
+
+        var contact = Assert.Single(result.Contacts);
+        Assert.Equal("Inactivo", contact.Status);
+        Assert.Equal("Cliente histórico", contact.ClientName);
+        Assert.Equal("Producto histórico", contact.Product);
+        Assert.Equal(42m, contact.TotalBalance);
+        Assert.Equal("Cliente histórico", Assert.Single(result.Payments).ClientName);
+        Assert.Equal("Zona histórica", Assert.Single(result.Payments).Zone);
+        Assert.Equal("Cliente histórico", Assert.Single(result.Promises).ClientName);
     }
 
     [Fact]

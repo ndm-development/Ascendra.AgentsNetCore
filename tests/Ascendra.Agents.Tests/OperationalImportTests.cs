@@ -211,10 +211,14 @@ public sealed class OperationalImportTests
              new("producto", "PRODUCTO", ImportValueType.Text), new("saldo_total", "SALDO_TOTAL", ImportValueType.Decimal),
              new("telefono1", "TELEFONO1", ImportValueType.Text)],
             [new(2, ["002", "Cliente nuevo", "Producto nuevo", 77m, "5544444444"]) ]));
-        await processing.ProcessAsync(new(2026, 8, 10));
+        var afterPortfolioChange = await processing.ProcessAsync(new(2026, 8, 10));
         Assert.False((bool)(await Scalar(source, "SELECT activo FROM crm_clientes_operativos WHERE cliente_unico='001'"))!);
         Assert.Equal(2L, await Scalar(source, "SELECT count(*) FROM crm_contactos_operativos WHERE cliente_unico='001'"));
         Assert.Equal(1L, await Scalar(source, "SELECT count(*) FROM crm_proceso_cartera WHERE cliente_unico='001'"));
+        Assert.Equal("Cliente DB", await Scalar(source, "SELECT nombre_cliente_ultimo FROM crm_clientes_operativos WHERE cliente_unico='001'"));
+        Assert.All(afterPortfolioChange.Result.Contacts.Where(contact => contact.ClientId == "001"),
+            contact => Assert.Equal("Cliente DB", contact.ClientName));
+        Assert.Equal("Cliente DB", Assert.Single(afterPortfolioChange.Result.Promises).ClientName);
     }
 
     private static DataImportBatch Batch() => new("pagos", "pagos/2026/semana-48", "Semana48.xlsx", "Segmento", "source-hash",

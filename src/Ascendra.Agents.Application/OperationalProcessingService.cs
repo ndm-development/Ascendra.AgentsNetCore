@@ -11,7 +11,8 @@ public sealed record OperationalProcessingInput(
     IReadOnlyList<OperationalReference> References,
     IReadOnlyList<OperationalContactSeed> ContactSeeds,
     IReadOnlyList<OperationalGeography> Geography,
-    IReadOnlyList<OperationalAgent> Agents);
+    IReadOnlyList<OperationalAgent> Agents,
+    IReadOnlyList<OperationalClientHistory>? ClientHistory = null);
 
 public sealed record OperationalProcessingRun(
     Guid Id, string SourceFingerprint, DateTimeOffset CompletedAt,
@@ -50,7 +51,7 @@ public sealed class OperationalProcessingService(IOperationalProcessingRepositor
             // Incorporar la fecha operativa evita que una promesa venza sólo al
             // siguiente pago o carga de cartera.
             var current = await repository.ReadCurrentAsync(cancellationToken);
-            var fingerprint = $"{await repository.ReadSourceFingerprintAsync(cancellationToken)}:{cutoff:yyyyMMdd}";
+            var fingerprint = $"{await repository.ReadSourceFingerprintAsync(cancellationToken)}:{OperationalProcessingRules.Version}:{cutoff:yyyyMMdd}";
             if (current is not null && current.SourceFingerprint == fingerprint)
                 return current;
 
@@ -58,9 +59,9 @@ public sealed class OperationalProcessingService(IOperationalProcessingRepositor
             // La carga de fuentes es atómica, pero si un lote se publicó justo al
             // leerlo, su propia huella conserva el corte coherente y el siguiente
             // ciclo publicará el lote recién llegado.
-            fingerprint = $"{input.SourceFingerprint}:{cutoff:yyyyMMdd}";
+            fingerprint = $"{input.SourceFingerprint}:{OperationalProcessingRules.Version}:{cutoff:yyyyMMdd}";
             var result = OperationalProcessingRules.Process(input.Payments, input.Promises, input.Portfolio,
-                input.References, input.ContactSeeds, input.Geography, input.Agents, cutoff);
+                input.References, input.ContactSeeds, input.Geography, input.Agents, cutoff, input.ClientHistory);
             return await repository.SaveAsync(fingerprint, result, cancellationToken);
         }
         finally { _processingGate.Release(); }

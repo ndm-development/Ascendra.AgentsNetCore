@@ -224,5 +224,35 @@ public static class DatabaseMigrations
             ALTER TABLE IF EXISTS crm_import_lotes
                 ADD COLUMN IF NOT EXISTS cargado_por text NULL;
             """),
+        new("2026-11-28-06-operational-client-history", """
+            -- Perfil acumulado independiente del corte diario: conserva el
+            -- último dato conocido aunque el cliente deje la cartera vigente.
+            ALTER TABLE crm_clientes_operativos
+                ADD COLUMN IF NOT EXISTS nombre_cliente_ultimo text NULL,
+                ADD COLUMN IF NOT EXISTS producto_ultimo text NULL,
+                ADD COLUMN IF NOT EXISTS saldo_total_ultimo numeric NULL,
+                ADD COLUMN IF NOT EXISTS zona_geografica_ultima text NULL;
+
+            -- Reconstruye el perfil de los clientes ya procesados antes de
+            -- introducir las columnas acumulativas. Se toma el último corte
+            -- que trajo un nombre no vacío, nunca la cartera vigente a ciegas.
+            WITH ultimo_perfil AS (
+                SELECT DISTINCT ON (cartera.cliente_unico)
+                    cartera.cliente_unico, cartera.nombre_cliente, cartera.producto,
+                    cartera.saldo_total, cartera.zona_geografica
+                FROM crm_proceso_cartera cartera
+                JOIN crm_proceso_ejecuciones ejecucion ON ejecucion.id_ejecucion=cartera.id_ejecucion
+                WHERE nullif(btrim(cartera.cliente_unico), '') IS NOT NULL
+                  AND nullif(btrim(cartera.nombre_cliente), '') IS NOT NULL
+                ORDER BY cartera.cliente_unico, ejecucion.terminado_en DESC, cartera.posicion
+            )
+            UPDATE crm_clientes_operativos cliente
+            SET nombre_cliente_ultimo=COALESCE(NULLIF(btrim(cliente.nombre_cliente_ultimo), ''), perfil.nombre_cliente),
+                producto_ultimo=COALESCE(NULLIF(btrim(cliente.producto_ultimo), ''), perfil.producto),
+                saldo_total_ultimo=COALESCE(cliente.saldo_total_ultimo, perfil.saldo_total),
+                zona_geografica_ultima=COALESCE(NULLIF(btrim(cliente.zona_geografica_ultima), ''), perfil.zona_geografica)
+            FROM ultimo_perfil perfil
+            WHERE cliente.cliente_unico=perfil.cliente_unico;
+            """),
     ];
 }
