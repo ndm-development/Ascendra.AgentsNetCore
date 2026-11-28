@@ -174,11 +174,11 @@ public static class DatabaseMigrations
             CREATE TABLE IF NOT EXISTS crm_contactos_operativos (
                 id_contacto bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
                 clave_contacto text NOT NULL UNIQUE,
-                cliente_unico text NOT NULL,
-                telefono text NOT NULL,
-                nombre_referencia text NOT NULL DEFAULT '',
-                parentesco text NOT NULL DEFAULT '',
-                origen text NOT NULL,
+                cliente_unico text NULL,
+                telefono text NULL,
+                nombre_referencia text NULL,
+                parentesco text NULL,
+                origen text NULL,
                 primera_ejecucion uuid NOT NULL REFERENCES crm_proceso_ejecuciones(id_ejecucion),
                 ultima_ejecucion uuid NOT NULL REFERENCES crm_proceso_ejecuciones(id_ejecucion),
                 primera_visto_en timestamptz NOT NULL DEFAULT now(),
@@ -208,6 +208,17 @@ public static class DatabaseMigrations
             CREATE OR REPLACE VIEW crm_proceso_promesas_vigentes AS
                 SELECT fila.* FROM crm_proceso_promesas fila
                 JOIN crm_proceso_actual actual ON actual.id_ejecucion = fila.id_ejecucion;
+            """),
+        new("2026-11-28-04-operational-nullable-contacts", """
+            -- Las columnas de negocio de las tablas nuevas admiten ausencia de
+            -- dato. Las llaves y la trazabilidad técnica siguen siendo la única
+            -- parte obligatoria del historial acumulativo.
+            ALTER TABLE crm_contactos_operativos
+                ALTER COLUMN cliente_unico DROP NOT NULL,
+                ALTER COLUMN telefono DROP NOT NULL,
+                ALTER COLUMN nombre_referencia DROP NOT NULL,
+                ALTER COLUMN parentesco DROP NOT NULL,
+                ALTER COLUMN origen DROP NOT NULL;
             """),
     ];
 }
