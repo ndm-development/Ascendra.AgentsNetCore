@@ -91,6 +91,7 @@ builder.Services.AddHostedService(provider => provider.GetRequiredService<Postgr
 builder.Services.AddSingleton<IOperationalProcessingRepository, PostgresOperationalProcessingRepository>();
 builder.Services.AddSingleton<OperationalProcessingService>();
 builder.Services.AddHostedService<OperationalProcessingWorker>();
+builder.Services.AddSingleton<PromiseOperationalRecalculationScheduler>();
 builder.Services.AddSingleton<IOperationalImportRepository>(provider =>
     new PostgresOperationalImportRepository(provider.GetRequiredService<PostgresDatabase>()));
 builder.Services.AddSingleton<OperationalImportService>();

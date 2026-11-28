@@ -17,7 +17,7 @@ public sealed class PromiseRegistrationService(
     AgentDirectoryService agentDirectory,
     IOptions<AgentDirectoryOptions> directoryOptions,
     IOptions<OperationalProcessingOptions> processingOptions,
-    OperationalProcessingService operationalProcessing,
+    PromiseOperationalRecalculationScheduler recalculationScheduler,
     ILogger<PromiseRegistrationService> logger)
 {
     private static readonly IReadOnlyList<string> AvailablePromiseTypes =
@@ -27,7 +27,7 @@ public sealed class PromiseRegistrationService(
     private readonly PostgresDatabase _database = database;
     private readonly ILogger<PromiseRegistrationService> _logger = logger;
     private readonly IOptions<OperationalProcessingOptions> _processingOptions = processingOptions;
-    private readonly OperationalProcessingService _operationalProcessing = operationalProcessing;
+    private readonly PromiseOperationalRecalculationScheduler _recalculationScheduler = recalculationScheduler;
     private readonly SemaphoreSlim _reconciliationSyncGate = new(1, 1);
     private string? _lastReconciledSnapshotVersion;
 
@@ -1053,27 +1053,7 @@ public sealed class PromiseRegistrationService(
     /// </summary>
     private void QueueRecalculationAfterPromiseChange(string action, int idPromise)
     {
-        if (!_processingOptions.Value.UsePostgres) return;
-        _ = RecalculateAfterPromiseChangeInBackgroundAsync(action, idPromise);
-    }
-
-    private async Task RecalculateAfterPromiseChangeInBackgroundAsync(string action, int idPromise)
-    {
-        try
-        {
-            var run = await _operationalProcessing.ProcessAsync(
-                OperationalClock.Date(DateTimeOffset.UtcNow), CancellationToken.None);
-            await _snapshots.RefreshAsync(CancellationToken.None);
-            _logger.LogInformation(
-                "Promesa {PromiseId} {Action}; corte {Run} recalculado en segundo plano.",
-                idPromise, action, run.Id);
-        }
-        catch (Exception exception)
-        {
-            _logger.LogError(exception,
-                "La promesa {PromiseId} se {Action}, pero no se pudo recalcular el corte en segundo plano; el worker lo reintentará.",
-                idPromise, action);
-        }
+        _recalculationScheduler.Request(action, idPromise);
     }
 
     private void NotifyChanged()
