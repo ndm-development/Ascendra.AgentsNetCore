@@ -81,7 +81,9 @@ public sealed class DirectoryAccessTests
         Assert.Equal("Agente", (await host.Authenticator.AuthenticateAsync("m", "test-only"))!.Role);
         Assert.Equal("Gerente", host.Snapshots.Current.Users.Single(row => row.Id == "M").Role);
         var promises = new PromiseRegistrationService(host.Snapshots, test.Database, test.Service,
-            host.DirectoryOptions, host.ProcessingOptions, NullLogger<PromiseRegistrationService>.Instance);
+            host.DirectoryOptions, host.ProcessingOptions,
+            new OperationalProcessingService(new EmptyOperationalProcessingRepository()),
+            NullLogger<PromiseRegistrationService>.Instance);
         await Assert.ThrowsAsync<InvalidOperationException>(() => promises.DeleteAsync(1,
             DirectoryRulesTests.Person("M", "Gerente").ToUser()));
         await test.Service.SaveAsync(manager with { IsActive = false }, "D", manager.Revision);

@@ -17,6 +17,7 @@ public sealed class PromiseRegistrationService(
     AgentDirectoryService agentDirectory,
     IOptions<AgentDirectoryOptions> directoryOptions,
     IOptions<OperationalProcessingOptions> processingOptions,
+    OperationalProcessingService operationalProcessing,
     ILogger<PromiseRegistrationService> logger)
 {
     private static readonly IReadOnlyList<string> AvailablePromiseTypes =
@@ -25,6 +26,8 @@ public sealed class PromiseRegistrationService(
     private readonly ExcelSnapshotStore _snapshots = snapshots;
     private readonly PostgresDatabase _database = database;
     private readonly ILogger<PromiseRegistrationService> _logger = logger;
+    private readonly IOptions<OperationalProcessingOptions> _processingOptions = processingOptions;
+    private readonly OperationalProcessingService _operationalProcessing = operationalProcessing;
     private readonly SemaphoreSlim _reconciliationSyncGate = new(1, 1);
     private string? _lastReconciledSnapshotVersion;
 
@@ -148,6 +151,7 @@ public sealed class PromiseRegistrationService(
                 idPromise, normalizedClientId, clientName, normalizedAgentName,
                 normalizedPhone, promiseDate.Value, initialAmount, weeklyAmount,
                 normalizedType, numberOfWeeks, createdAt, normalizedAgentId);
+            await RecalculateAfterPromiseChangeAsync("registrada", idPromise, cancellationToken);
             NotifyChanged();
             return entry;
         }
@@ -218,7 +222,7 @@ public sealed class PromiseRegistrationService(
     public async Task SynchronizeReconciledStatusesAsync(
         CancellationToken cancellationToken = default)
     {
-        if (processingOptions.Value.UsePostgres) return;
+        if (_processingOptions.Value.UsePostgres) return;
         var snapshot = _snapshots.Current;
         if (snapshot == AgentDataSnapshot.Empty
             || string.Equals(Volatile.Read(ref _lastReconciledSnapshotVersion), snapshot.Version, StringComparison.Ordinal))
@@ -421,6 +425,7 @@ public sealed class PromiseRegistrationService(
                 updated = ReadDatabasePromiseEntry(reader);
             }
             await transaction.CommitAsync(cancellationToken);
+            await RecalculateAfterPromiseChangeAsync("actualizada", request.IdPromise, cancellationToken);
             NotifyChanged();
             return updated;
         }
@@ -480,6 +485,7 @@ public sealed class PromiseRegistrationService(
                 }
             }
             await transaction.CommitAsync(cancellationToken);
+            await RecalculateAfterPromiseChangeAsync("eliminada", idPromise, cancellationToken);
             NotifyChanged();
         }
         catch (Exception exception) when (exception is PostgresException or NpgsqlException or TimeoutException)
@@ -1038,6 +1044,39 @@ public sealed class PromiseRegistrationService(
         string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
     private static InvalidOperationException ActivePromiseException(PromiseActiveLock activePromise) =>
         new($"Este cliente ya tiene una promesa vigente ({activePromise.PromiseId}) para el {activePromise.PromiseDate:dd/MM/yyyy}.");
+
+    /// <summary>
+    /// Una alta, modificación o baja cambia las candidatas del cruce aunque
+    /// los pagos no hayan cambiado. No se espera al sondeo del worker: el
+    /// corte y el snapshot se regeneran al confirmar la transacción.
+    /// Si la infraestructura falla, el cambio administrativo ya está
+    /// protegido y el worker periódico volverá a intentarlo.
+    /// </summary>
+    private async Task RecalculateAfterPromiseChangeAsync(string action, int idPromise,
+        CancellationToken cancellationToken)
+    {
+        if (!_processingOptions.Value.UsePostgres) return;
+        try
+        {
+            var run = await _operationalProcessing.ProcessAsync(
+                OperationalClock.Date(DateTimeOffset.UtcNow), cancellationToken);
+            await _snapshots.RefreshAsync(cancellationToken);
+            _logger.LogInformation(
+                "Promesa {PromiseId} {Action}; corte {Run} recalculado inmediatamente.",
+                idPromise, action, run.Id);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception) when (exception is PostgresException or NpgsqlException
+            or TimeoutException or InvalidOperationException)
+        {
+            _logger.LogError(exception,
+                "La promesa {PromiseId} se {Action}, pero no se pudo recalcular el corte de inmediato; el worker lo reintentará.",
+                idPromise, action);
+        }
+    }
 
     private void NotifyChanged()
     {
