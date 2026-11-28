@@ -91,6 +91,11 @@ builder.Services.AddHostedService(provider => provider.GetRequiredService<Postgr
 builder.Services.AddSingleton<IOperationalProcessingRepository, PostgresOperationalProcessingRepository>();
 builder.Services.AddSingleton<OperationalProcessingService>();
 builder.Services.AddHostedService<OperationalProcessingWorker>();
+builder.Services.AddSingleton<IOperationalImportRepository>(provider =>
+    new PostgresOperationalImportRepository(provider.GetRequiredService<PostgresDatabase>()));
+builder.Services.AddSingleton<OperationalImportService>();
+builder.Services.AddSingleton<OperationalWorkbookReader>();
+builder.Services.AddSingleton<OperationalUploadService>();
 builder.Services.AddSingleton<IAgentDirectoryRepository, PostgresAgentDirectoryRepository>();
 builder.Services.AddSingleton<AgentDirectoryService>();
 builder.Services.AddSingleton<IHeadcountDirectorySource, PostgresHeadcountDirectorySource>();

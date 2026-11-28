@@ -15,8 +15,10 @@ public static class OperationalImportSchema
             filas integer NULL,
             columnas jsonb NULL,
             vigente boolean NULL,
-            cargado_en timestamptz NULL
+            cargado_en timestamptz NULL,
+            cargado_por text NULL
         );
+        ALTER TABLE crm_import_lotes ADD COLUMN IF NOT EXISTS cargado_por text NULL;
         CREATE UNIQUE INDEX IF NOT EXISTS ux_crm_import_lotes_huella
             ON crm_import_lotes (conjunto, clave_origen, sha256, version_lector);
         CREATE UNIQUE INDEX IF NOT EXISTS ux_crm_import_lotes_vigente

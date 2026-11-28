@@ -21,6 +21,21 @@ public sealed class OperationalWorkbookReader
     {
         OperationalDatasets.Table(dataset);
         var bytes = File.ReadAllBytes(path);
+        return ReadBytes(dataset, bytes, Path.GetFileName(path), sheetName, sourceKey);
+    }
+
+    /// <summary>Lee un Excel recibido por la aplicación sin persistirlo en el disco del servidor.</summary>
+    public async Task<IReadOnlyList<DataImportBatch>> ReadAsync(string dataset, Stream source, string fileName,
+        string? sheetName = null, string? sourceKey = null, CancellationToken cancellationToken = default)
+    {
+        OperationalDatasets.Table(dataset);
+        await using var bytes = new MemoryStream();
+        await source.CopyToAsync(bytes, cancellationToken);
+        return ReadBytes(dataset, bytes.ToArray(), Path.GetFileName(fileName), sheetName, sourceKey);
+    }
+
+    private IReadOnlyList<DataImportBatch> ReadBytes(string dataset, byte[] bytes, string fileName, string? sheetName, string? sourceKey)
+    {
         var fingerprint = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         using var stream = new MemoryStream(bytes);
@@ -28,7 +43,7 @@ public sealed class OperationalWorkbookReader
         if (sheetName is not null)
         {
             while (!reader.Name.Equals(sheetName, StringComparison.OrdinalIgnoreCase))
-                if (!reader.NextResult()) throw new InvalidDataException($"No se encontró la hoja {sheetName} en {Path.GetFileName(path)}.");
+                if (!reader.NextResult()) throw new InvalidDataException($"No se encontró la hoja {sheetName} en {fileName}.");
         }
         var selectedSheet = reader.Name;
         if (!reader.Read()) throw new InvalidDataException("La hoja no contiene encabezados.");
@@ -47,7 +62,7 @@ public sealed class OperationalWorkbookReader
         int? fileWeek = null;
         if (dataset == "pagos")
         {
-            var match = Regex.Match(Path.GetFileNameWithoutExtension(path), @"^Semana[ _-]*(\d{1,2})$", RegexOptions.IgnoreCase);
+            var match = Regex.Match(Path.GetFileNameWithoutExtension(fileName), @"^Semana[ _-]*(\d{1,2})$", RegexOptions.IgnoreCase);
             if (match.Success) fileWeek = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
             foreach (var name in new[] { "anio", "semana", "semana_archivo", "anio_iso", "semana_iso" })
                 if (used.Add(name)) columns.Add(new(name, "Derivada de la procedencia/fecha", ImportValueType.Integer));
@@ -85,7 +100,7 @@ public sealed class OperationalWorkbookReader
             rows.Add(new(rowNumber, values, issues.Count == 0 ? null : JsonSerializer.Serialize(issues)));
         }
         if (dataset != "pagos")
-            return [new(dataset, sourceKey ?? dataset, Path.GetFileName(path), selectedSheet, fingerprint, columns, rows)];
+            return [new(dataset, sourceKey ?? dataset, fileName, selectedSheet, fingerprint, columns, rows)];
 
         // La misma semana de otro año es otra fuente. No se reemplaza el año anterior.
         var yearIndex = columns.FindIndex(column => column.Name == "anio");
@@ -93,7 +108,7 @@ public sealed class OperationalWorkbookReader
         return rows.GroupBy(row => new { Year = row.Values[yearIndex], Week = fileWeek ?? row.Values[weekIndex] })
             .Select(group => new DataImportBatch(dataset,
                 $"pagos/{group.Key.Year ?? "sin-anio"}/semana-{group.Key.Week ?? "sin-semana"}",
-                Path.GetFileName(path), selectedSheet, fingerprint, columns, group.ToArray())).ToArray();
+                fileName, selectedSheet, fingerprint, columns, group.ToArray())).ToArray();
     }
 
     private static string ColumnName(string source, int index)

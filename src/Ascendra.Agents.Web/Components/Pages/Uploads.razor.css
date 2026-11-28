@@ -1,0 +1,26 @@
+.uploads-page { display:grid; gap:16px; max-width:980px; margin:0 auto; }
+.uploads-heading,.uploads-panel,.uploads-preview { padding:22px; }
+.uploads-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:18px; }
+.uploads-heading h1,.uploads-preview h2 { margin:3px 0 7px; }
+.uploads-heading p:last-child { max-width:680px; margin:0; color:var(--ink-muted); }
+.uploads-panel { display:grid; gap:12px; }
+.uploads-panel .field { max-width:460px; }
+.uploads-help,.uploads-limits,.uploads-warning { margin:0; color:var(--ink-muted); }
+.uploads-help { font-weight:650; }
+.uploads-limits { font-size:12px; }
+.uploads-file-picker { display:flex; align-items:center; justify-content:space-between; gap:15px; min-height:58px; padding:10px 14px; border:1px dashed color-mix(in srgb,var(--accent) 58%,var(--line)); border-radius:14px; color:var(--accent-strong); background:color-mix(in srgb,var(--accent-soft) 25%,transparent); font-weight:760; cursor:pointer; }
+.uploads-file-picker input { max-width:330px; color:var(--ink); font-weight:600; }
+.uploads-file-picker--disabled { opacity:.65; cursor:wait; }
+.uploads-preview { display:grid; gap:15px; }
+.uploads-preview__heading { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; }
+.uploads-preview__heading .eyebrow { margin:0; }
+.uploads-summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:11px; }
+.uploads-summary article { display:grid; gap:4px; padding:13px; border:1px solid color-mix(in srgb,var(--line) 82%,transparent); border-radius:13px; background:color-mix(in srgb,var(--glass-control) 52%,transparent); }
+.uploads-summary span,.uploads-summary small { color:var(--ink-muted); font-size:12px; }
+.uploads-summary strong { font-size:17px; }
+.uploads-summary em { color:var(--accent-strong); font-style:normal; font-weight:780; }
+.uploads-warning { padding:11px 13px; border-radius:11px; background:color-mix(in srgb,#e5a332 13%,transparent); font-size:13px; }
+.uploads-notice { display:grid; gap:4px; margin:0; padding:14px 17px; }
+.uploads-notice--error { color:#a23a32; border-color:color-mix(in srgb,#c94b42 42%,var(--line)); }
+.uploads-notice--success { color:#146f54; border-color:color-mix(in srgb,#17845f 38%,var(--line)); }
+@media (max-width:640px) { .uploads-heading,.uploads-preview__heading,.uploads-file-picker { align-items:stretch; flex-direction:column; } .uploads-file-picker input { max-width:100%; } }

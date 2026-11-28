@@ -4,7 +4,7 @@ public enum ImportValueType { Text, Integer, Decimal, Timestamp }
 public sealed record ImportColumn(string Name, string OriginalHeader, ImportValueType Type);
 public sealed record ImportRow(int SourceRow, IReadOnlyList<object?> Values, string? Issues = null);
 public sealed record DataImportBatch(string Dataset, string SourceKey, string FileName, string SheetName,
-    string Fingerprint, IReadOnlyList<ImportColumn> Columns, IReadOnlyList<ImportRow> Rows);
+    string Fingerprint, IReadOnlyList<ImportColumn> Columns, IReadOnlyList<ImportRow> Rows, string? UploadedBy = null);
 public sealed record DataImportResult(string Dataset, string SourceKey, int Rows, bool Imported, bool Current);
 
 public static class OperationalDatasets

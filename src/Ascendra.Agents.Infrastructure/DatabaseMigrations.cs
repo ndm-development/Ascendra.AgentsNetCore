@@ -220,5 +220,9 @@ public static class DatabaseMigrations
                 ALTER COLUMN parentesco DROP NOT NULL,
                 ALTER COLUMN origen DROP NOT NULL;
             """),
+        new("2026-11-28-05-operational-import-uploader", """
+            ALTER TABLE IF EXISTS crm_import_lotes
+                ADD COLUMN IF NOT EXISTS cargado_por text NULL;
+            """),
     ];
 }

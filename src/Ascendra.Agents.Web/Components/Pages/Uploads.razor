@@ -1,0 +1,153 @@
+@page "/cargas"
+@attribute [Authorize(Roles = OperationalPermissions.DirectoryManagementRoles)]
+@inject OperationalUploadService UploadService
+@inject ExcelSnapshotStore Snapshots
+@inject AuthenticationStateProvider Authentication
+
+<section class="uploads-page" aria-label="Cargas operativas">
+    <header class="glass-card uploads-heading">
+        <div>
+            <p class="eyebrow">CARGAS OPERATIVAS</p>
+            <h1>Actualizar datos</h1>
+            <p>Elige un Excel, revisa su contenido y publícalo. Ascendra conserva el historial y recalcula el corte automáticamente.</p>
+        </div>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(Error))
+    {
+        <p class="glass-card uploads-notice uploads-notice--error" role="alert">@Error</p>
+    }
+    @if (Receipt is not null)
+    {
+        <section class="glass-card uploads-notice uploads-notice--success" role="status">
+            <strong>@SuccessTitle</strong>
+            <span>El corte se actualizó con @Receipt.PortfolioRows clientes, @Receipt.ContactRows contactos, @Receipt.PaymentRows pagos y @Receipt.PromiseRows promesas.</span>
+        </section>
+    }
+
+    <section class="glass-card uploads-panel">
+        <div class="field">
+            <label for="upload-type">¿Qué deseas actualizar?</label>
+            <select id="upload-type" @bind="Kind" @bind:after="ResetSelection" disabled="@Busy">
+                <option value="@OperationalUploadKind.Portfolio">Cartera del día</option>
+                <option value="@OperationalUploadKind.Payments">Pagos de una semana</option>
+                <option value="@OperationalUploadKind.References">Referencias</option>
+            </select>
+        </div>
+        <p class="uploads-help">@Instructions</p>
+        <label class="uploads-file-picker @(Busy ? "uploads-file-picker--disabled" : string.Empty)">
+            <span>Elegir archivo Excel</span>
+            <InputFile @key="FileInputKey" OnChange="SelectFileAsync" accept=".xlsx,.xls" disabled="@Busy" aria-label="Selecciona el archivo Excel" />
+        </label>
+        <p class="uploads-limits">Máximo 50 MB. El archivo no se publica hasta que confirmes la vista previa.</p>
+    </section>
+
+    @if (Preview is not null)
+    {
+        <section class="glass-card uploads-preview" aria-label="Vista previa de la carga">
+            <div class="uploads-preview__heading">
+                <div><p class="eyebrow">LISTO PARA PUBLICAR</p><h2>@Preview.FileName</h2></div>
+                <button type="button" class="secondary-button" @onclick="ResetSelection" disabled="@Busy">Cancelar</button>
+            </div>
+            <div class="uploads-summary">
+                @foreach (var batch in Preview.BatchesSummary)
+                {
+                    <article>
+                        <span>@BatchLabel(batch.SourceKey)</span>
+                        <strong>@batch.Rows.ToString("N0") filas</strong>
+                        <small>@(batch.IssueRows == 0 ? "Sin incidencias de formato" : $"{batch.IssueRows:N0} fila(s) con incidencias registradas")</small>
+                        @if (batch.Recovery is not null) { <em>@DashboardQueries.Currency(batch.Recovery.Value)</em> }
+                    </article>
+                }
+            </div>
+            <p class="uploads-warning">Al publicar, esta versión sustituye únicamente el lote indicado; la versión anterior permanece como historial.</p>
+            <button type="button" class="primary-button" @onclick="PublishAsync" disabled="@Busy">
+                @(Busy ? "Publicando y recalculando…" : "Publicar carga")
+            </button>
+        </section>
+    }
+</section>
+
+@code {
+    private OperationalUploadKind Kind = OperationalUploadKind.Portfolio;
+    private OperationalUploadPreview? Preview;
+    private OperationalUploadResult? Receipt;
+    private string? Error;
+    private string ActorId = string.Empty;
+    private bool Busy;
+    private int FileInputKey;
+
+    private string Instructions => Kind switch
+    {
+        OperationalUploadKind.Portfolio => "Selecciona la descarga diaria de cartera. Debe contener la hoja CARTERA.",
+        OperationalUploadKind.Payments => "Selecciona un archivo llamado SemanaNN.xlsx, por ejemplo Semana48.xlsx. Debe contener la hoja Segmento y Año en cada pago.",
+        OperationalUploadKind.References => "Selecciona el archivo de referencias con la hoja Dashboard.",
+        _ => string.Empty,
+    };
+
+    private string SuccessTitle => Receipt?.Kind switch
+    {
+        OperationalUploadKind.Portfolio => "Cartera publicada y clientes activos actualizados.",
+        OperationalUploadKind.Payments => "Pagos publicados y cruces recalculados.",
+        OperationalUploadKind.References => "Referencias publicadas y libreta actualizada.",
+        _ => "Carga publicada.",
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await Authentication.GetAuthenticationStateAsync();
+        ActorId = state.User.FindFirst(AgentClaimTypes.AgentId)?.Value ?? string.Empty;
+    }
+
+    private async Task SelectFileAsync(InputFileChangeEventArgs args)
+    {
+        if (Busy) return;
+        Busy = true;
+        Error = null;
+        Receipt = null;
+        Preview = null;
+        try
+        {
+            await using var file = args.File.OpenReadStream(50L * 1024 * 1024);
+            Preview = await UploadService.PrepareAsync(Kind, args.File.Name, file);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException)
+        {
+            Error = exception.Message;
+        }
+        finally { Busy = false; }
+    }
+
+    private async Task PublishAsync()
+    {
+        if (Busy || Preview is null) return;
+        Busy = true;
+        Error = null;
+        try
+        {
+            Receipt = await UploadService.PublishAsync(Preview, ActorId);
+            Preview = null;
+            FileInputKey++;
+            await Snapshots.RefreshAsync();
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or Npgsql.NpgsqlException or TimeoutException)
+        {
+            Error = exception is Npgsql.NpgsqlException or TimeoutException
+                ? "No se pudo publicar la carga por un problema de base de datos. El lote anterior sigue vigente; intenta nuevamente."
+                : exception.Message;
+        }
+        finally { Busy = false; }
+    }
+
+    private void ResetSelection()
+    {
+        Preview = null;
+        Receipt = null;
+        Error = null;
+        FileInputKey++;
+    }
+
+    private static string BatchLabel(string sourceKey) => sourceKey.StartsWith("pagos/", StringComparison.Ordinal)
+        ? sourceKey.Replace("pagos/", "Pagos · ", StringComparison.Ordinal).Replace("/semana-", " · semana ", StringComparison.Ordinal)
+        : sourceKey switch { "cartera" => "Cartera vigente", "referencias" => "Referencias vigentes", _ => sourceKey };
+}

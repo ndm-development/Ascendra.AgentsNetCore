@@ -31,7 +31,7 @@ public sealed class OperationalImportTests
     }
 
     [Fact]
-    public void PaymentReaderPreservesYearWeekNullsAndRepeatedPayments()
+    public async Task PaymentReaderPreservesYearWeekNullsAndRepeatedPayments()
     {
         var folder = Path.Combine(Path.GetTempPath(), $"ascendra-import-{Guid.NewGuid():N}");
         Directory.CreateDirectory(folder);
@@ -54,7 +54,11 @@ public sealed class OperationalImportTests
                 sheet.Cell(4, 6).Value = "uno"; sheet.Cell(4, 7).Value = "dos";
                 workbook.SaveAs(path);
             }
-            var batches = new OperationalWorkbookReader().Read("pagos", path);
+            var reader = new OperationalWorkbookReader();
+            var batches = reader.Read("pagos", path);
+            await using var stream = File.OpenRead(path);
+            var uploadedBatches = await reader.ReadAsync("pagos", stream, Path.GetFileName(path));
+            Assert.Equal(batches.Select(batch => batch.SourceKey), uploadedBatches.Select(batch => batch.SourceKey));
             Assert.Equal(2, batches.Count);
             var first = batches.Single(batch => batch.SourceKey == "pagos/2020/semana-53");
             Assert.Equal(2, first.Rows.Count);
@@ -80,11 +84,13 @@ public sealed class OperationalImportTests
         await using var test = await TestDatabase.CreateAsync();
         await using var dataSource = NpgsqlDataSource.Create(test.ConnectionString);
         var service = new OperationalImportService(new PostgresOperationalImportRepository(dataSource));
-        var results = await Task.WhenAll(service.ImportAsync(Batch()), service.ImportAsync(Batch()));
+        var batch = Batch() with { UploadedBy = "M" };
+        var results = await Task.WhenAll(service.ImportAsync(batch), service.ImportAsync(batch));
         Assert.Single(results, result => result.Imported);
         Assert.Equal(2L, await Scalar(dataSource, "SELECT count(*) FROM crm_pagos_vigentes"));
         Assert.Equal(200.50m, await Scalar(dataSource, "SELECT sum(recuperacion_por_gestion) FROM crm_pagos_vigentes"));
         Assert.Equal(1L, await Scalar(dataSource, "SELECT count(*) FROM crm_import_lotes"));
+        Assert.Equal("M", await Scalar(dataSource, "SELECT cargado_por FROM crm_import_lotes"));
     }
 
     [PostgresFact]

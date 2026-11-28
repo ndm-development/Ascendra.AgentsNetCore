@@ -6,15 +6,21 @@ using NpgsqlTypes;
 namespace Ascendra.Agents.Infrastructure;
 
 /// <summary>Carga transaccional de fuentes. No actualiza promesas, roles ni datos operativos existentes.</summary>
-public sealed class PostgresOperationalImportRepository(NpgsqlDataSource dataSource) : IOperationalImportRepository
+public sealed class PostgresOperationalImportRepository : IOperationalImportRepository
 {
+    private readonly NpgsqlDataSource? _dataSource;
+    private readonly PostgresDatabase? _database;
+
+    public PostgresOperationalImportRepository(NpgsqlDataSource dataSource) => _dataSource = dataSource;
+    public PostgresOperationalImportRepository(PostgresDatabase database) => _database = database;
+
     public async Task<DataImportResult> ImportAsync(DataImportBatch batch, CancellationToken cancellationToken = default)
     {
         var table = OperationalDatasets.Table(batch.Dataset);
         if (batch.Columns.Count == 0 || batch.Columns.Select(column => column.Name).Distinct().Count() != batch.Columns.Count
             || batch.Columns.Any(column => !Regex.IsMatch(column.Name, "^[a-z][a-z0-9_]{0,54}$")))
             throw new InvalidOperationException("Los encabezados no son válidos para la importación.");
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var connection = await OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         async Task Execute(string sql)
         {
@@ -74,8 +80,8 @@ public sealed class PostgresOperationalImportRepository(NpgsqlDataSource dataSou
         var id = Guid.NewGuid();
         await using (var insert = new NpgsqlCommand("""
             INSERT INTO crm_import_lotes
-                (id_lote, conjunto, clave_origen, archivo_origen, hoja_origen, sha256, version_lector, filas, columnas, vigente, cargado_en)
-            VALUES (@id, @dataset, @source, @file, @sheet, @hash, 1, @rows, @columns, false, now());
+                (id_lote, conjunto, clave_origen, archivo_origen, hoja_origen, sha256, version_lector, filas, columnas, vigente, cargado_en, cargado_por)
+            VALUES (@id, @dataset, @source, @file, @sheet, @hash, 1, @rows, @columns, false, now(), @uploadedBy);
             """, connection, transaction))
         {
             insert.Parameters.AddWithValue("id", id);
@@ -86,6 +92,8 @@ public sealed class PostgresOperationalImportRepository(NpgsqlDataSource dataSou
             insert.Parameters.AddWithValue("hash", batch.Fingerprint);
             insert.Parameters.AddWithValue("rows", batch.Rows.Count);
             insert.Parameters.AddWithValue("columns", NpgsqlDbType.Jsonb, JsonSerializer.Serialize(batch.Columns));
+            insert.Parameters.AddWithValue("uploadedBy", NpgsqlDbType.Text,
+                batch.UploadedBy is null ? DBNull.Value : batch.UploadedBy);
             await insert.ExecuteNonQueryAsync(cancellationToken);
         }
         var names = string.Join(", ", batch.Columns.Select(column => Quote(column.Name)));
@@ -136,6 +144,13 @@ public sealed class PostgresOperationalImportRepository(NpgsqlDataSource dataSou
         if (amountIndex >= 0 && reader.GetDecimal(1) != batch.Rows.Sum(row => row.Values[amountIndex] as decimal? ?? 0m))
             throw new InvalidOperationException("El total de recuperación no coincide con el archivo.");
     }
+
+    private Task<NpgsqlConnection> OpenConnectionAsync(CancellationToken cancellationToken) =>
+        _dataSource is not null
+            ? _dataSource.OpenConnectionAsync(cancellationToken).AsTask()
+            : _database is not null
+                ? _database.OpenConnectionAsync(cancellationToken)
+                : throw new InvalidOperationException("Falta una conexión PostgreSQL para importar datos.");
 
     private static async Task ValidateSchemaAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
         string table, IReadOnlyList<ImportColumn> columns, CancellationToken cancellationToken)

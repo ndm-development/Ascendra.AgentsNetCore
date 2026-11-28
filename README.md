@@ -77,9 +77,15 @@ docker stop ascendra-directory-tests
 
 ## Carga de fuentes operativas
 
-El importador conserva cada archivo como un lote con su SHA-256, fila y hoja de origen. Crea tablas nuevas `crm_*`; las columnas de datos aceptan `NULL` y sus únicas claves obligatorias son técnicas. Para pagos conserva `anio`, `semana`, `semana_archivo`, `anio_iso` y `semana_iso`.
+Gerencia y Dirección cargan los Excel desde la ruta **Cargas** del CRM. No necesitan JSON, Terminal ni credenciales de PostgreSQL. La pantalla prepara una vista previa y sólo publica después de confirmar:
 
-Primero se genera y revisa el plan; sólo después puede aplicarse el mismo plan. Si alguna fuente cambia entre ambos pasos, el importador se detiene sin escribir. La conexión se toma de `ASCENDRA_IMPORT_CONNECTION` y nunca se registra en archivos o salida:
+- **Cartera del día:** archivo con hoja `CARTERA`. Reemplaza el corte vigente de cartera, actualiza clientes activos y conserva el historial.
+- **Pagos semanales:** archivo `SemanaNN.xlsx`, hoja `Segmento`, con `Año` en cada fila. Reemplaza únicamente esa semana/año; las semanas anteriores permanecen vigentes.
+- **Referencias:** archivo con hoja `Dashboard`. Enriquece la libreta junto con los teléfonos de la cartera.
+
+Cada publicación se audita con el ID de quien la realizó. El importador conserva la huella SHA-256, fila, hoja y lote anterior. Crea tablas nuevas `crm_*`; las columnas de datos aceptan `NULL` y sus únicas claves obligatorias son técnicas. Para pagos conserva `anio`, `semana`, `semana_archivo`, `anio_iso` y `semana_iso`.
+
+El ejecutable de importación conserva el flujo técnico de plan/aplicación para mantenimientos automatizados; la operación diaria debe usar la pantalla. Si se usa desde infraestructura, la conexión se toma de `ASCENDRA_IMPORT_CONNECTION` y nunca se registra en archivos o salida:
 
 ```bash
 dotnet run --project src/Ascendra.Agents.Import -- --manifest /ruta/fuentes.json --report /ruta/plan.json
