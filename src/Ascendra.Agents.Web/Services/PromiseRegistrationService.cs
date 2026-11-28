@@ -437,7 +437,7 @@ public sealed class PromiseRegistrationService(
     }
 
     /// <summary>Elimina una promesa sin perder su evidencia administrativa.</summary>
-    public async Task DeleteAsync(
+    public async Task<bool> DeleteAsync(
         int idPromise,
         AgentUser editor,
         CancellationToken cancellationToken = default)
@@ -485,8 +485,9 @@ public sealed class PromiseRegistrationService(
                 }
             }
             await transaction.CommitAsync(cancellationToken);
-            await RecalculateAfterPromiseChangeAsync("eliminada", idPromise, cancellationToken);
+            var recalculated = await RecalculateAfterPromiseChangeAsync("eliminada", idPromise, cancellationToken);
             NotifyChanged();
+            return recalculated;
         }
         catch (Exception exception) when (exception is PostgresException or NpgsqlException or TimeoutException)
         {
@@ -1052,10 +1053,10 @@ public sealed class PromiseRegistrationService(
     /// Si la infraestructura falla, el cambio administrativo ya está
     /// protegido y el worker periódico volverá a intentarlo.
     /// </summary>
-    private async Task RecalculateAfterPromiseChangeAsync(string action, int idPromise,
+    private async Task<bool> RecalculateAfterPromiseChangeAsync(string action, int idPromise,
         CancellationToken cancellationToken)
     {
-        if (!_processingOptions.Value.UsePostgres) return;
+        if (!_processingOptions.Value.UsePostgres) return false;
         try
         {
             var run = await _operationalProcessing.ProcessAsync(
@@ -1064,6 +1065,7 @@ public sealed class PromiseRegistrationService(
             _logger.LogInformation(
                 "Promesa {PromiseId} {Action}; corte {Run} recalculado inmediatamente.",
                 idPromise, action, run.Id);
+            return true;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -1075,6 +1077,7 @@ public sealed class PromiseRegistrationService(
             _logger.LogError(exception,
                 "La promesa {PromiseId} se {Action}, pero no se pudo recalcular el corte de inmediato; el worker lo reintentará.",
                 idPromise, action);
+            return false;
         }
     }
 
