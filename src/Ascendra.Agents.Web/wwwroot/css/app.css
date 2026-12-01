@@ -253,15 +253,9 @@ button { cursor: pointer; }
 .theme-kintsugi .brand-card::after { background:radial-gradient(circle,rgba(72,129,187,.18),rgba(205,163,66,.09) 34%,transparent 67%); }
 .brand-block, .header-actions, .result-heading, .inline-control { display: flex; align-items: center; }
 .brand-block { gap: 15px; min-width: 0; z-index: 1; }
-.brand-logo-frame { width: 56px; height: 56px; display: grid; place-items: center; border-radius: 18px; color: var(--accent-strong); background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 36%, var(--glass-control)), color-mix(in srgb, var(--accent-soft) 72%, var(--glass-control))); border: 1px solid color-mix(in srgb, var(--accent) 52%, var(--glass-border)); box-shadow: 0 12px 26px color-mix(in srgb, var(--accent) 20%, transparent), inset 0 1px rgba(255,255,255,.72); }
-.brand-logo-frame img { width: 38px; height: 38px; object-fit: contain; opacity: .98; filter: brightness(0) saturate(100%) invert(27%) sepia(88%) saturate(1444%) hue-rotate(200deg) brightness(88%) contrast(94%); }
-.theme-pink .brand-logo-frame img { filter: brightness(0) saturate(100%) invert(28%) sepia(56%) saturate(1980%) hue-rotate(281deg) brightness(91%) contrast(93%); }
-.theme-sierra .brand-logo-frame img { filter: brightness(0) saturate(100%) invert(29%) sepia(18%) saturate(2085%) hue-rotate(119deg) brightness(92%) contrast(92%); }
-.theme-aurora .brand-logo-frame img { filter: brightness(0) saturate(100%) invert(89%) sepia(28%) saturate(656%) hue-rotate(103deg) brightness(105%) contrast(100%) drop-shadow(0 1px 5px rgba(24, 210, 186, .30)); }
-.theme-oceano .brand-logo-frame img { filter: brightness(0) saturate(100%) invert(86%) sepia(31%) saturate(709%) hue-rotate(141deg) brightness(104%) contrast(99%) drop-shadow(0 1px 5px rgba(43, 195, 210, .28)); }
-.theme-ambar .brand-logo-frame img { filter: brightness(0) saturate(100%) invert(90%) sepia(24%) saturate(1245%) hue-rotate(330deg) brightness(105%) contrast(99%) drop-shadow(0 1px 5px rgba(221, 143, 53, .25)); }
+.brand-logo-frame { width: 56px; height: 56px; display: grid; place-items: center; border-radius: 18px; color: var(--accent-strong); background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 18%, var(--glass-control)), color-mix(in srgb, var(--accent-soft) 50%, var(--glass-control))); border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--glass-border)); box-shadow: 0 12px 26px color-mix(in srgb, var(--accent) 13%, transparent), inset 0 1px rgba(255,255,255,.72); }
+.brand-logo-mark { display:block; width:38px; height:38px; background:linear-gradient(145deg, color-mix(in srgb, var(--accent-strong) 56%, #f6f9fc), color-mix(in srgb, var(--accent) 44%, #cad7e2)); filter:drop-shadow(0 1px 4px color-mix(in srgb, var(--accent) 20%, transparent)); -webkit-mask:url("/assets/xolo-wolf.png") center / contain no-repeat; mask:url("/assets/xolo-wolf.png") center / contain no-repeat; }
 .theme-dark .brand-logo-frame { background: linear-gradient(145deg, rgba(54, 67, 95, .76), rgba(15, 21, 35, .69)); border-color: rgba(224, 233, 255, .36); box-shadow: 0 12px 26px rgba(0, 0, 0, .30), inset 0 1px rgba(255,255,255,.14); }
-.theme-dark .brand-logo-frame img { filter: brightness(0) invert(1) contrast(1.05) drop-shadow(0 1px 4px rgba(0,0,0,.32)); opacity: .98; }
 .brand-name, .brand-greeting, .brand-subtitle, .eyebrow, h1, h2, p { margin: 0; }
 .brand-name { font-size: 28px; font-weight: 760; line-height: 1.05; letter-spacing: -.055em; }
 .brand-greeting { margin-top: 5px; color: var(--accent-strong); font-weight: 710; font-size: 15px; }
@@ -678,7 +672,7 @@ button { cursor: pointer; }
 .glass-card { border-radius: 20px; }
 .brand-card { gap: 18px; padding: 10px 16px; margin-bottom: 9px; }
 .brand-logo-frame { width: 50px; height: 50px; border-radius: 16px; }
-.brand-logo-frame img { width: 34px; height: 34px; }
+.brand-logo-mark { width: 34px; height: 34px; }
 .brand-name { font-size: 26px; }
 .brand-greeting { margin-top: 3px; }
 .brand-subtitle { margin-top: 1px; }
@@ -777,7 +771,6 @@ th, td { padding: 10px 12px; }
 .theme-kintsugi .appearance-option:hover,.theme-kintsugi .appearance-option--selected { background:linear-gradient(135deg,rgba(242,229,193,.77),rgba(205,222,239,.88)); }
 .theme-kintsugi select option { background:#f7f5ee; color:#213650; }
 .theme-kintsugi .brand-logo-frame { background:linear-gradient(145deg,rgba(255,254,249,.92),rgba(217,228,239,.88)); border-color:rgba(185,133,47,.53); box-shadow:0 12px 26px rgba(38,65,94,.18),inset 0 1px rgba(255,255,255,.88); }
-.theme-kintsugi .brand-logo-frame img { filter:brightness(0) saturate(100%) invert(25%) sepia(31%) saturate(1060%) hue-rotate(171deg) brightness(94%) contrast(91%); }
 .theme-kintsugi .primary-button { border-color:rgba(35,91,151,.58); background:linear-gradient(135deg,#6797c8,#3d75ac 56%,#2a5f94); color:#fff; box-shadow:0 12px 25px rgba(44,83,126,.27),inset 0 1px rgba(255,255,255,.39); }
 .theme-kintsugi .secondary-button { color:#69501c; border-color:rgba(185,133,47,.48); background:linear-gradient(145deg,rgba(255,253,245,.90),rgba(235,232,219,.87)); box-shadow:inset 0 1px rgba(255,255,255,.82); }
 .theme-kintsugi .tier-badge { color:#775619; border-color:rgba(185,133,47,.42); background:rgba(213,181,105,.17); }
@@ -813,7 +806,6 @@ th, td { padding: 10px 12px; }
 .theme-kintsugi .appearance-option:hover,.theme-kintsugi .appearance-option--selected { background:linear-gradient(135deg,rgba(120,98,53,.54),rgba(59,71,80,.62)); }
 .theme-kintsugi select option { background:#282a2a; color:#f1ede5; }
 .theme-kintsugi .brand-logo-frame { background:linear-gradient(145deg,rgba(73,75,74,.72),rgba(27,29,30,.66)); border-color:rgba(210,166,80,.44); box-shadow:0 12px 26px rgba(0,0,0,.31),inset 0 1px rgba(255,236,190,.13); }
-.theme-kintsugi .brand-logo-frame img { filter:brightness(0) invert(1) sepia(11%) saturate(398%) hue-rotate(343deg) brightness(111%) contrast(88%); }
 .theme-kintsugi .primary-button { border-color:rgba(245,213,147,.55); background:linear-gradient(135deg,#e2bd70,#b78635 58%,#8e6526); color:#211a11; box-shadow:0 12px 25px rgba(0,0,0,.30),inset 0 1px rgba(255,243,211,.42); }
 .theme-kintsugi .secondary-button { color:#f0cf88; border-color:rgba(210,166,80,.42); background:linear-gradient(145deg,rgba(71,72,69,.73),rgba(32,34,34,.69)); box-shadow:inset 0 1px rgba(255,236,192,.10); }
 .theme-kintsugi .tier-badge { color:#f0cf88; border-color:rgba(210,166,80,.38); background:rgba(191,145,54,.16); }
