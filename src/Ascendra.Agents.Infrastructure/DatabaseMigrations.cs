@@ -415,5 +415,130 @@ public static class DatabaseMigrations
             WHERE lower(btrim(destino.agente_id))=lower(canonico.agente_id)
               AND destino.agente IS DISTINCT FROM canonico.agente;
             """),
+        new("2026-12-01-09-complete-agent-identity", """
+            -- Un alias sólo se usa si resuelve a una única persona. Esto
+            -- permite corregir IDs heredados como el texto literal NULL sin
+            -- fusionar homónimos por nombre.
+            CREATE OR REPLACE VIEW crm_agentes_aliases_unicos AS
+            WITH base AS (
+                SELECT btrim(id) AS agente_id,
+                       concat_ws(' ', nullif(btrim(first_name), ''), nullif(btrim(paternal_surname), ''),
+                           nullif(btrim(maternal_surname), '')) AS agente,
+                       btrim(first_name) AS nombre, btrim(paternal_surname) AS paterno,
+                       btrim(maternal_surname) AS materno, btrim(display_alias) AS alias_visible
+                FROM crm_agent_directory
+                WHERE nullif(btrim(id), '') IS NOT NULL
+            ), aliases AS (
+                SELECT agente_id, agente, agente AS alias FROM base
+                UNION ALL SELECT agente_id, agente, concat_ws(' ', nombre, paterno) FROM base
+                UNION ALL SELECT agente_id, agente, concat_ws(' ', split_part(nombre, ' ', 1), paterno) FROM base
+                UNION ALL SELECT agente_id, agente, concat_ws(' ', split_part(nombre, ' ', 1), materno) FROM base
+                UNION ALL SELECT agente_id, agente, alias_visible FROM base
+            ), normalizados AS (
+                SELECT agente_id, agente,
+                       translate(lower(regexp_replace(btrim(alias), '\s+', ' ', 'g')), 'áéíóúüñ', 'aeiouun') AS llave
+                FROM aliases
+                WHERE nullif(btrim(alias), '') IS NOT NULL
+            )
+            SELECT llave, min(agente_id) AS agente_id, min(agente) AS agente
+            FROM normalizados
+            GROUP BY llave
+            HAVING count(DISTINCT agente_id)=1;
+
+            WITH candidatos AS (
+                SELECT destino.id_promesa,
+                       coalesce(directo.agente_id, alias.agente_id) AS agente_id,
+                       coalesce(directo.agente, alias.agente) AS agente
+                FROM promesas destino
+                LEFT JOIN crm_agentes_canonicos directo
+                  ON lower(btrim(destino.usu_alta))=lower(directo.agente_id)
+                LEFT JOIN crm_agentes_aliases_unicos alias
+                  ON alias.llave=translate(lower(regexp_replace(btrim(destino.agente), '\s+', ' ', 'g')), 'áéíóúüñ', 'aeiouun')
+            )
+            UPDATE promesas destino
+            SET usu_alta=candidatos.agente_id, agente=candidatos.agente
+            FROM candidatos
+            WHERE destino.id_promesa=candidatos.id_promesa AND candidatos.agente_id IS NOT NULL
+              AND (destino.usu_alta IS DISTINCT FROM candidatos.agente_id OR destino.agente IS DISTINCT FROM candidatos.agente);
+
+            WITH candidatos AS (
+                SELECT destino.id,
+                       coalesce(directo.agente_id, alias.agente_id) AS agente_id,
+                       coalesce(directo.agente, alias.agente) AS agente
+                FROM call_dispositions destino
+                LEFT JOIN crm_agentes_canonicos directo
+                  ON lower(btrim(destino.agent_id))=lower(directo.agente_id)
+                LEFT JOIN crm_agentes_aliases_unicos alias
+                  ON alias.llave=translate(lower(regexp_replace(btrim(destino.agent_name), '\s+', ' ', 'g')), 'áéíóúüñ', 'aeiouun')
+            )
+            UPDATE call_dispositions destino
+            SET agent_id=candidatos.agente_id, agent_name=candidatos.agente
+            FROM candidatos
+            WHERE destino.id=candidatos.id AND candidatos.agente_id IS NOT NULL
+              AND (destino.agent_id IS DISTINCT FROM candidatos.agente_id OR destino.agent_name IS DISTINCT FROM candidatos.agente);
+
+            WITH candidatos AS (
+                SELECT destino.id,
+                       coalesce(directo.agente_id, alias.agente_id) AS agente_id,
+                       coalesce(directo.agente, alias.agente) AS agente
+                FROM promise_registrations destino
+                LEFT JOIN crm_agentes_canonicos directo
+                  ON lower(btrim(destino.agent_id))=lower(directo.agente_id)
+                LEFT JOIN crm_agentes_aliases_unicos alias
+                  ON alias.llave=translate(lower(regexp_replace(btrim(destino.agent_name), '\s+', ' ', 'g')), 'áéíóúüñ', 'aeiouun')
+            )
+            UPDATE promise_registrations destino
+            SET agent_id=candidatos.agente_id, agent_name=candidatos.agente
+            FROM candidatos
+            WHERE destino.id=candidatos.id AND candidatos.agente_id IS NOT NULL
+              AND (destino.agent_id IS DISTINCT FROM candidatos.agente_id OR destino.agent_name IS DISTINCT FROM candidatos.agente);
+
+            WITH candidatos AS (
+                SELECT destino.id,
+                       coalesce(directo.agente_id, alias.agente_id) AS agente_id,
+                       coalesce(directo.agente, alias.agente) AS agente
+                FROM recordatorios destino
+                LEFT JOIN crm_agentes_canonicos directo
+                  ON lower(btrim(destino.agente_id))=lower(directo.agente_id)
+                LEFT JOIN crm_agentes_aliases_unicos alias
+                  ON alias.llave=translate(lower(regexp_replace(btrim(destino.agente), '\s+', ' ', 'g')), 'áéíóúüñ', 'aeiouun')
+            )
+            UPDATE recordatorios destino
+            SET agente_id=candidatos.agente_id, agente=candidatos.agente
+            FROM candidatos
+            WHERE destino.id=candidatos.id AND candidatos.agente_id IS NOT NULL
+              AND (destino.agente_id IS DISTINCT FROM candidatos.agente_id OR destino.agente IS DISTINCT FROM candidatos.agente);
+
+            -- El usuario autorizó normalizar las tablas fuente con identidad
+            -- estable. Sus vistas vigentes se actualizan automáticamente.
+            DO $$ BEGIN
+                IF to_regclass('public.crm_catalogo_agentes') IS NOT NULL THEN
+                    UPDATE crm_catalogo_agentes destino SET agente=canonico.agente
+                    FROM crm_agentes_canonicos canonico
+                    WHERE lower(btrim(destino.agente_id))=lower(canonico.agente_id)
+                      AND destino.agente IS DISTINCT FROM canonico.agente;
+                END IF;
+                IF to_regclass('public.crm_pagos_asignados') IS NOT NULL THEN
+                    UPDATE crm_pagos_asignados destino SET agente=canonico.agente
+                    FROM crm_agentes_canonicos canonico
+                    WHERE lower(btrim(destino.agente_id))=lower(canonico.agente_id)
+                      AND destino.agente IS DISTINCT FROM canonico.agente;
+                END IF;
+                IF to_regclass('public.crm_promesas_conciliadas') IS NOT NULL THEN
+                    UPDATE crm_promesas_conciliadas destino SET agente=canonico.agente
+                    FROM crm_agentes_canonicos canonico
+                    WHERE lower(btrim(destino.agente_id))=lower(canonico.agente_id)
+                      AND destino.agente IS DISTINCT FROM canonico.agente;
+                END IF;
+                IF to_regclass('public.crm_promesas_historicas_fuente') IS NOT NULL THEN
+                    ALTER TABLE crm_promesas_historicas_fuente ADD COLUMN IF NOT EXISTS agente_id text NULL;
+                    UPDATE crm_promesas_historicas_fuente destino
+                    SET agente_id=alias.agente_id, agente=alias.agente
+                    FROM crm_agentes_aliases_unicos alias
+                    WHERE alias.llave=translate(lower(regexp_replace(btrim(destino.agente), '\s+', ' ', 'g')), 'áéíóúüñ', 'aeiouun')
+                      AND (destino.agente_id IS DISTINCT FROM alias.agente_id OR destino.agente IS DISTINCT FROM alias.agente);
+                END IF;
+            END $$;
+            """),
     ];
 }

@@ -81,7 +81,7 @@ public sealed class MonitoringService(PostgresDatabase database, ExcelSnapshotSt
                 orientation = "h",
                 name = traceName,
                 x = values,
-                y = visible.Select(item => item.AgentName).ToArray(),
+                y = visible.Select(item => item.Label).ToArray(),
                 text = values,
                 textposition = "outside",
                 cliponaxis = false,
@@ -277,8 +277,9 @@ public sealed class MonitoringService(PostgresDatabase database, ExcelSnapshotSt
             .GroupBy(identity => identity.Key, StringComparer.OrdinalIgnoreCase)
             .Select(group => new MonitoringAgent(
                 group.Key,
+                DisplayAgentId(group.Key),
                 DisplayName(group.Key, group.Select(identity => identity.SourceName))))
-            .OrderBy(agent => agent.Name, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(agent => agent.AgentName, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
         public IReadOnlyList<MonitoringAgentCount> Aggregate(
@@ -290,6 +291,7 @@ public sealed class MonitoringService(PostgresDatabase database, ExcelSnapshotSt
             .GroupBy(row => row.Identity.Key, StringComparer.OrdinalIgnoreCase)
             .Select(group => new MonitoringAgentCount(
                 group.Key,
+                DisplayAgentId(group.Key),
                 DisplayName(group.Key, group.Select(row => row.Identity.SourceName)),
                 group.Sum(row => row.Count)))
             .OrderByDescending(item => item.Count)
@@ -351,8 +353,15 @@ public sealed class MonitoringService(PostgresDatabase database, ExcelSnapshotSt
         }
 
         private static string NormalizeAgentId(string? value) => TextNormalization.AgentId(value);
-        private static bool HasAgentId(string? value) => !string.IsNullOrWhiteSpace(value)
-            && !TextNormalization.Normalize(value).Equals("sin id", StringComparison.Ordinal);
+        private static bool HasAgentId(string? value)
+        {
+            var normalized = NormalizeAgentId(value);
+            return normalized.Length > 0
+                && !TextNormalization.Normalize(normalized).Equals("sin id", StringComparison.Ordinal);
+        }
+        private static string DisplayAgentId(string key) => key.StartsWith("id:", StringComparison.OrdinalIgnoreCase)
+            ? key[3..]
+            : "Sin ID";
         private static bool HasAgentName(string? value) => !string.IsNullOrWhiteSpace(value)
             && !TextNormalization.Normalize(value).Equals("sin agente", StringComparison.Ordinal);
         private static int NameTokenCount(string value) => TextNormalization.Normalize(value)

@@ -116,6 +116,7 @@ public sealed class PostgresOperationalImportRepository : IOperationalImportRepo
             }
             await copy.CompleteAsync(cancellationToken);
         }
+        await CanonicalizeImportedAgentNamesAsync(connection, transaction, table, id, batch.Columns, cancellationToken);
         await VerifyAsync(connection, transaction, table, id, batch, cancellationToken);
         await using (var publish = new NpgsqlCommand("""
             UPDATE crm_import_lotes SET vigente=false WHERE conjunto=@dataset AND clave_origen=@source AND vigente IS TRUE;
@@ -143,6 +144,73 @@ public sealed class PostgresOperationalImportRepository : IOperationalImportRepo
         if (reader.GetInt64(0) != batch.Rows.Count) throw new InvalidOperationException("La cantidad persistida no coincide con el archivo.");
         if (amountIndex >= 0 && reader.GetDecimal(1) != batch.Rows.Sum(row => row.Values[amountIndex] as decimal? ?? 0m))
             throw new InvalidOperationException("El total de recuperación no coincide con el archivo.");
+    }
+
+    /// <summary>
+    /// Conserva el lote, pero lleva los campos de agente a la identidad del
+    /// padrón. Así una importación posterior no revive abreviaturas ni cambia
+    /// la etiqueta de una misma persona.
+    /// </summary>
+    private static async Task CanonicalizeImportedAgentNamesAsync(NpgsqlConnection connection,
+        NpgsqlTransaction transaction, string table, Guid lotId, IReadOnlyList<ImportColumn> columns,
+        CancellationToken cancellationToken)
+    {
+        var names = columns.Select(column => column.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (!names.Contains("agente")) return;
+
+        await using (var available = new NpgsqlCommand("""
+            SELECT to_regclass('public.crm_agentes_canonicos') IS NOT NULL
+               AND to_regclass('public.crm_agentes_aliases_unicos') IS NOT NULL;
+            """, connection, transaction))
+        {
+            if (await available.ExecuteScalarAsync(cancellationToken) is not true) return;
+        }
+
+        const string normalizedName = "translate(lower(regexp_replace(btrim(destino.\"agente\"), '\\s+', ' ', 'g')), 'áéíóúüñ', 'aeiouun')";
+        bool hasAgentId;
+        await using (var schema = new NpgsqlCommand("""
+            SELECT EXISTS (
+                SELECT 1 FROM information_schema.columns
+                WHERE table_schema='public' AND table_name=@table AND column_name='agente_id'
+            );
+            """, connection, transaction))
+        {
+            schema.Parameters.AddWithValue("table", table);
+            hasAgentId = await schema.ExecuteScalarAsync(cancellationToken) is true;
+        }
+
+        var commandText = hasAgentId
+            ? $"""
+                WITH candidatos AS (
+                    SELECT destino._id,
+                           COALESCE(directo.agente_id, alias.agente_id) AS agente_id,
+                           COALESCE(directo.agente, alias.agente) AS agente
+                    FROM public.{Quote(table)} destino
+                    LEFT JOIN crm_agentes_canonicos directo
+                      ON lower(btrim(destino."agente_id"::text))=lower(directo.agente_id)
+                    LEFT JOIN crm_agentes_aliases_unicos alias
+                      ON alias.llave={normalizedName}
+                    WHERE destino._lote_id=@lot
+                )
+                UPDATE public.{Quote(table)} destino
+                SET "agente_id"=candidatos.agente_id, "agente"=candidatos.agente
+                FROM candidatos
+                WHERE destino._id=candidatos._id
+                  AND candidatos.agente_id IS NOT NULL
+                  AND (destino."agente_id" IS DISTINCT FROM candidatos.agente_id
+                    OR destino."agente" IS DISTINCT FROM candidatos.agente);
+                """
+            : $"""
+                UPDATE public.{Quote(table)} destino
+                SET "agente"=alias.agente
+                FROM crm_agentes_aliases_unicos alias
+                WHERE destino._lote_id=@lot
+                  AND alias.llave={normalizedName}
+                  AND destino."agente" IS DISTINCT FROM alias.agente;
+                """;
+        await using var command = new NpgsqlCommand(commandText, connection, transaction);
+        command.Parameters.AddWithValue("lot", lotId);
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     private Task<NpgsqlConnection> OpenConnectionAsync(CancellationToken cancellationToken) =>

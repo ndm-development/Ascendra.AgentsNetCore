@@ -42,7 +42,7 @@ else
             <label for="monitoring-agent">Agente</label>
             <select id="monitoring-agent" @bind="SelectedAgent">
                 <option value="">Todos los agentes</option>
-                @foreach (var agent in Snapshot.Agents) { <option value="@agent.Key">@agent.Name</option> }
+                @foreach (var agent in Snapshot.Agents) { <option value="@agent.Key">@agent.Label</option> }
             </select>
         </div>
         <div class="field">

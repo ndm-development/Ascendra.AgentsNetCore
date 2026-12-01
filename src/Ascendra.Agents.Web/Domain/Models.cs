@@ -108,9 +108,15 @@ public sealed record MonitoringFilters(
     string? DispositionCategory,
     string? DispositionChannel);
 
-public sealed record MonitoringAgent(string Key, string Name);
+public sealed record MonitoringAgent(string Key, string AgentId, string AgentName)
+{
+    public string Label => $"{AgentId} · {AgentName}";
+}
 
-public sealed record MonitoringAgentCount(string AgentKey, string AgentName, int Count);
+public sealed record MonitoringAgentCount(string AgentKey, string AgentId, string AgentName, int Count)
+{
+    public string Label => $"{AgentId} · {AgentName}";
+}
 
 public sealed record MonitoringSnapshot(
     IReadOnlyList<MonitoringAgent> Agents,
