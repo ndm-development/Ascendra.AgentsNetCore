@@ -655,7 +655,7 @@
             await PromiseRegistrations.DeleteAsync(promise.IdPromise, Session.User);
             await ReloadTeamPromisesAsync();
             PromisePendingDeletion = null;
-            PromiseEditNotice = $"Promesa {promise.IdPromise:D2} eliminada. Los cruces se actualizarán en el próximo ciclo programado (máximo una hora); se conservó su historial administrativo.";
+            PromiseEditNotice = $"Promesa {promise.IdPromise:D2} eliminada. Los cruces se actualizarán con la siguiente carga operativa o en la conciliación nocturna programada; se conservó su historial administrativo.";
         }
         catch (InvalidOperationException exception)
         {
@@ -689,7 +689,7 @@
                 draft.AssignedAgentId), Session.User);
             await ReloadTeamPromisesAsync();
             EditingPromise = null;
-            PromiseEditNotice = $"Promesa {updated.IdPromise:D2} actualizada. Los cruces se actualizarán en el próximo ciclo programado (máximo una hora). Modificado por: {Session.User.DisplayName}.";
+            PromiseEditNotice = $"Promesa {updated.IdPromise:D2} actualizada. Los cruces se actualizarán con la siguiente carga operativa o en la conciliación nocturna programada. Modificado por: {Session.User.DisplayName}.";
         }
         catch (InvalidOperationException exception)
         {

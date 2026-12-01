@@ -8,17 +8,16 @@ public sealed class OperationalProcessingOptions
     public const string SectionName = "OperationalProcessing";
     public bool UsePostgres { get; init; }
     /// <summary>
-    /// Cadencia máxima para conciliar cambios de promesas que no proceden de
-    /// una carga. Las cargas de cartera, pagos y referencias se procesan de
-    /// inmediato porque publican una fuente nueva.
+    /// Hora de Ciudad de México para la conciliación preventiva diaria. Las
+    /// cargas de cartera, pagos y referencias se procesan de inmediato; las
+    /// promesas se muestran en cuanto se guardan.
     /// </summary>
-    public int ReconciliationIntervalMinutes { get; init; } = 60;
+    public int NightlyReconciliationHourMexicoCity { get; init; } = 3;
 }
 
 /// <summary>
-/// Recalcula sólo cuando cambió una fuente vigente o una promesa. El servicio
-/// es seguro frente a varias instancias: el repositorio publica un único corte
-/// bajo bloqueo transaccional.
+/// Ejecuta una conciliación preventiva nocturna. Los cambios de fuentes se
+/// procesan desde la carga para no repetir el corte completo durante el día.
 /// </summary>
 public sealed class OperationalProcessingWorker(
     IOptionsMonitor<OperationalProcessingOptions> options,
@@ -31,28 +30,57 @@ public sealed class OperationalProcessingWorker(
         {
             try
             {
-                if (options.CurrentValue.UsePostgres)
-                {
-                    var run = await processing.ProcessAsync(MexicoDate(DateTimeOffset.UtcNow), stoppingToken);
-                    logger.LogInformation("Proceso operativo disponible: {Run}; contactos {Contacts}; pagos {Payments}; promesas {Promises}.",
-                        run.Id, run.Result.Contacts.Count, run.Result.Payments.Count, run.Result.Promises.Count);
-                }
+                var scheduledAt = OperationalProcessingSchedule.NextNightlyRunUtc(
+                    DateTimeOffset.UtcNow, options.CurrentValue.NightlyReconciliationHourMexicoCity);
+                logger.LogInformation("Próxima conciliación nocturna programada para {ScheduledAt} UTC.", scheduledAt);
+                await Task.Delay(scheduledAt - DateTimeOffset.UtcNow, stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+            catch (Exception exception)
+            {
+                logger.LogError(exception, "No se pudo programar la conciliación nocturna de PostgreSQL.");
+                try { await Task.Delay(TimeSpan.FromMinutes(5), stoppingToken); }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+                continue;
+            }
+
+            try
+            {
+                if (!options.CurrentValue.UsePostgres) continue;
+                var run = await processing.ProcessAsync(OperationalProcessingSchedule.MexicoDate(DateTimeOffset.UtcNow), stoppingToken);
+                logger.LogInformation("Conciliación nocturna disponible: {Run}; contactos {Contacts}; pagos {Payments}; promesas {Promises}.",
+                    run.Id, run.Result.Contacts.Count, run.Result.Payments.Count, run.Result.Promises.Count);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception exception)
             {
                 // No borra el corte previo ni detiene el CRM si una carga llegó incompleta.
-                logger.LogError(exception, "No se pudo ejecutar el proceso operativo de PostgreSQL.");
+                logger.LogError(exception, "No se pudo ejecutar la conciliación nocturna de PostgreSQL.");
             }
-            try
-            {
-                await Task.Delay(TimeSpan.FromMinutes(Math.Clamp(
-                    options.CurrentValue.ReconciliationIntervalMinutes, 15, 24 * 60)), stoppingToken);
-            }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
         }
     }
+}
 
-    private static DateOnly MexicoDate(DateTimeOffset instant) => DateOnly.FromDateTime(
-        TimeZoneInfo.ConvertTimeBySystemTimeZoneId(instant, "America/Mexico_City").DateTime);
+public static class OperationalProcessingSchedule
+{
+    private static readonly TimeZoneInfo MexicoCityTimeZone = ResolveMexicoCityTimeZone();
+
+    public static DateTimeOffset NextNightlyRunUtc(DateTimeOffset instant, int hourMexicoCity)
+    {
+        var localNow = TimeZoneInfo.ConvertTime(instant, MexicoCityTimeZone);
+        var hour = Math.Clamp(hourMexicoCity, 0, 23);
+        var localRun = DateTime.SpecifyKind(localNow.Date.AddHours(hour), DateTimeKind.Unspecified);
+        if (localRun <= localNow.DateTime) localRun = localRun.AddDays(1);
+        return new DateTimeOffset(localRun, MexicoCityTimeZone.GetUtcOffset(localRun)).ToUniversalTime();
+    }
+
+    public static DateOnly MexicoDate(DateTimeOffset instant) => DateOnly.FromDateTime(
+        TimeZoneInfo.ConvertTime(instant, MexicoCityTimeZone).DateTime);
+
+    private static TimeZoneInfo ResolveMexicoCityTimeZone()
+    {
+        try { return TimeZoneInfo.FindSystemTimeZoneById("America/Mexico_City"); }
+        catch (TimeZoneNotFoundException) { return TimeZoneInfo.Local; }
+        catch (InvalidTimeZoneException) { return TimeZoneInfo.Local; }
+    }
 }

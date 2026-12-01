@@ -57,7 +57,7 @@ Las migraciones de esquema se registran en `application_schema_migrations` al in
 El flujo diario es:
 
 1. Importa la nueva cartera, pagos o referencias como lote. El importador conserva archivo, hoja, hash, semana/año de pagos y filas de origen; al terminar publica una única versión vigente en `crm_*_vigentes`.
-2. Una carga nueva se procesa de inmediato. Los cambios de promesas se concilian por `OperationalProcessingWorker` una vez por hora (configurable con `OperationalProcessing:ReconciliationIntervalMinutes`), para no materializar toda la cobranza por cada alta, edición o baja.
+2. Una carga nueva se procesa de inmediato. Las promesas nuevas se muestran al guardarse; sus cruces se actualizan con la siguiente carga o en una sola conciliación nocturna a las 03:00 de Ciudad de México (configurable con `OperationalProcessing:NightlyReconciliationHourMexicoCity`). Gerencia y Dirección pueden solicitar un recálculo manual excepcional desde `/cargas`.
 3. El CRM lee ese corte: clientes activos de la cartera vigente, contactos/referencias enriquecidos, saldos/productos/geografía, pagos atribuidos y estatus de promesas.
 
 No actualices directamente las filas de `crm_pagos`, `crm_cartera` ni las vistas `*_vigentes`: se perdería la procedencia y el worker no tendría una publicación de lote que detectar. La actualización correcta es importar una versión nueva; no requiere cruces manuales, notebook ni script de referencias.

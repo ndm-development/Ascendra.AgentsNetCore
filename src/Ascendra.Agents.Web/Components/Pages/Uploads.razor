@@ -1,6 +1,7 @@
 @page "/cargas"
 @attribute [Authorize(Roles = OperationalPermissions.DirectoryManagementRoles)]
 @inject OperationalUploadService UploadService
+@inject OperationalProcessingService Processing
 @inject ExcelSnapshotStore Snapshots
 @inject AuthenticationStateProvider Authentication
 
@@ -24,6 +25,10 @@
             <span>El corte se actualizó con @Receipt.PortfolioRows clientes, @Receipt.ContactRows contactos, @Receipt.PaymentRows pagos y @Receipt.PromiseRows promesas.</span>
         </section>
     }
+    @if (!string.IsNullOrWhiteSpace(RecalculationNotice))
+    {
+        <p class="glass-card uploads-notice uploads-notice--success" role="status">@RecalculationNotice</p>
+    }
 
     <section class="glass-card uploads-panel">
         <div class="field">
@@ -40,6 +45,15 @@
             <InputFile @key="FileInputKey" OnChange="SelectFileAsync" accept=".xlsx,.xls" disabled="@Busy" aria-label="Selecciona el archivo Excel" />
         </label>
         <p class="uploads-limits">Máximo 50 MB. El archivo no se publica hasta que confirmes la vista previa.</p>
+    </section>
+
+    <section class="glass-card uploads-panel" aria-label="Conciliación manual">
+        <div>
+            <p class="eyebrow">CONCILIACIÓN MANUAL</p>
+            <h2>Recalcular ahora</h2>
+            <p class="uploads-help">Úsalo sólo para un caso excepcional. La carga de cartera, pagos o referencias ya recalcula automáticamente; las promesas nuevas se ven de inmediato.</p>
+        </div>
+        <button type="button" class="secondary-button" @onclick="RecalculateNowAsync" disabled="@(Busy || IsRecalculating || Preview is not null)">@(IsRecalculating ? "Recalculando…" : "Recalcular cruces ahora")</button>
     </section>
 
     @if (Preview is not null)
@@ -73,8 +87,10 @@
     private OperationalUploadPreview? Preview;
     private OperationalUploadResult? Receipt;
     private string? Error;
+    private string? RecalculationNotice;
     private string ActorId = string.Empty;
     private bool Busy;
+    private bool IsRecalculating;
     private int FileInputKey;
 
     private string Instructions => Kind switch
@@ -104,6 +120,7 @@
         if (Busy) return;
         Busy = true;
         Error = null;
+        RecalculationNotice = null;
         Receipt = null;
         Preview = null;
         try
@@ -123,6 +140,7 @@
         if (Busy || Preview is null) return;
         Busy = true;
         Error = null;
+        RecalculationNotice = null;
         try
         {
             Receipt = await UploadService.PublishAsync(Preview, ActorId);
@@ -139,10 +157,31 @@
         finally { Busy = false; }
     }
 
+    private async Task RecalculateNowAsync()
+    {
+        if (Busy || IsRecalculating) return;
+        IsRecalculating = true;
+        Error = null;
+        Receipt = null;
+        RecalculationNotice = null;
+        try
+        {
+            var run = await Processing.ProcessAsync(OperationalClock.Date(DateTimeOffset.UtcNow));
+            await Snapshots.RefreshAsync();
+            RecalculationNotice = $"Cruces recalculados: {run.Result.Portfolio.Count} clientes, {run.Result.Payments.Count} pagos y {run.Result.Promises.Count} promesas.";
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or Npgsql.NpgsqlException or TimeoutException)
+        {
+            Error = "No se pudo recalcular el corte. El corte anterior sigue disponible; intenta nuevamente.";
+        }
+        finally { IsRecalculating = false; }
+    }
+
     private void ResetSelection()
     {
         Preview = null;
         Receipt = null;
+        RecalculationNotice = null;
         Error = null;
         FileInputKey++;
     }

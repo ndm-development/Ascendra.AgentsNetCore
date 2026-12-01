@@ -1048,7 +1048,7 @@ public sealed class PromiseRegistrationService(
     /// <summary>
     /// Una alta, modificación o baja cambia las candidatas del cruce aunque
     /// los pagos no hayan cambiado. La petición no ejecuta el corte completo:
-    /// el worker lo conciliará en su siguiente ciclo programado.
+    /// una carga operativa o la conciliación nocturna lo actualizarán.
     /// </summary>
     private void QueueRecalculationAfterPromiseChange(string action, int idPromise)
     {
