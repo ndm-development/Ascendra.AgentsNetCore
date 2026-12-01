@@ -259,9 +259,14 @@ app.MapGet("/exports/payments", (
 {
     session.Apply(context.User);
     var scope = queries.FilterByClient(queries.Scope(), client);
+    var isClientHistory = !string.IsNullOrWhiteSpace(client);
     var selectedWeek = week is > 0 ? week.Value : queries.CurrentWeek(scope);
-    var content = exports.Payments(queries.WeeklyPaymentExport(scope, selectedWeek));
-    return Results.File(content, ExcelExportService.ExcelContentType, $"mis_pagos_semana_{selectedWeek}.xlsx");
+    var payments = isClientHistory
+        ? DashboardQueries.PaymentHistoryExport(scope)
+        : queries.WeeklyPaymentExport(scope, selectedWeek);
+    var content = exports.Payments(payments);
+    var fileName = isClientHistory ? "mis_pagos_historial.xlsx" : $"mis_pagos_semana_{selectedWeek}.xlsx";
+    return Results.File(content, ExcelExportService.ExcelContentType, fileName);
 }).RequireAuthorization();
 
 app.MapGet("/exports/promises", (

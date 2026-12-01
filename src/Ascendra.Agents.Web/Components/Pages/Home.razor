@@ -7,15 +7,19 @@
 
 @{
     var scope = Queries.FilterByClient(Queries.Scope(), ClientQuery);
+    var isClientHistoryView = !string.IsNullOrWhiteSpace(ClientQuery);
     if (_week == 0) _week = Queries.CurrentWeek(scope);
     var pulse = Queries.WeeklyPulse(scope, _week);
     var agentRanking = Queries.WeeklyAgentRecoveryRanking(_week);
-    var weeklyPayments = scope.Payments.Where(x => x.Week == _week && x.Recovery > 0m).ToArray();
-    var selectedDay = DashboardQueries.Days.Contains(_selectedDay ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+    var periodPayments = isClientHistoryView
+        ? scope.Payments.Where(x => x.Recovery > 0m).ToArray()
+        : scope.Payments.Where(x => x.Week == _week && x.Recovery > 0m).ToArray();
+    var selectedDay = !isClientHistoryView
+        && DashboardQueries.Days.Contains(_selectedDay ?? string.Empty, StringComparer.OrdinalIgnoreCase)
         ? _selectedDay : null;
     var matchingPayments = selectedDay is null
-        ? weeklyPayments
-        : weeklyPayments.Where(x => x.Day.Equals(selectedDay, StringComparison.OrdinalIgnoreCase)).ToArray();
+        ? periodPayments
+        : periodPayments.Where(x => x.Day.Equals(selectedDay, StringComparison.OrdinalIgnoreCase)).ToArray();
     var payments = matchingPayments.OrderByDescending(x => x.ReceivedOn).Take(180).ToArray();
     var totalReceived = matchingPayments.Sum(x => x.Recovery);
     var paymentExportUrl = $"/exports/payments?week={_week}&client={Uri.EscapeDataString(ClientQuery)}";
@@ -35,13 +39,13 @@ else
 <section class="operations-filter-card glass-card agent-collections-filters recovery-filter-card" aria-label="Filtros de mi recuperación">
     <div class="field compact-field">
         <label for="week">Semana</label>
-        <select id="week" @bind="_week" @bind:after="SelectWeek">
+        <select id="week" @bind="_week" @bind:after="SelectWeek" disabled="@isClientHistoryView">
             @foreach (var week in scope.Weeks) { <option value="@week">Semana @week</option> }
         </select>
     </div>
     <div class="field client-query-field">
         <label for="client-query">Buscar cliente único</label>
-        <input id="client-query" @bind="ClientQuery" @bind:event="oninput" placeholder="Escribe un cliente único" />
+        <input id="client-query" @bind="ClientQuery" @bind:event="oninput" @bind:after="ShowClientHistory" placeholder="Escribe un cliente único" />
     </div>
 </section>
 
@@ -51,6 +55,8 @@ else
 }
 else
 {
+    @if (!isClientHistoryView)
+    {
     <section class="weekly-pulse glass-card">
         <div class="weekly-pulse__recovery">
             <p class="eyebrow">MI AVANCE SEMANAL</p>
@@ -107,9 +113,27 @@ else
         <div class="result-heading collection-chart-heading"><div><h1>Mi recuperación</h1><p>Consulta tus pagos registrados durante la semana.</p></div><div class="collection-export-actions"><a class="secondary-button collection-export-button" href="@paymentExportUrl" download title="Descargar los pagos de la semana seleccionada en Excel"><span aria-hidden="true">↓</span> Descargar pagos</a><button type="button" class="secondary-button" @onclick="ClearFilters">Limpiar filtros</button></div></div>
         <PlotlyChart Id="personal-recovery" Model="Queries.DailyRecoveryChart(scope, _week, true)" AccessibleLabel="Mi recuperación por día" OnPointSelected="SelectRecoveryDay" />
     </section>
+    }
 
     <section class="table-card glass-card activity-detail" aria-live="polite">
-        <div class="result-heading"><div><p class="eyebrow">@(selectedDay is null ? "DETALLE SEMANAL" : "DETALLE DEL DÍA")</p><h2>@(selectedDay is null ? $"Tus pagos · Semana {_week}" : $"Tus pagos · {selectedDay} · Semana {_week}")</h2></div><p>@matchingPayments.Length pagos · Total recibido: @DashboardQueries.Currency(totalReceived)</p></div>
+        <div class="result-heading">
+            <div>
+                <p class="eyebrow">@(isClientHistoryView ? "HISTORIAL COMPLETO" : selectedDay is null ? "DETALLE SEMANAL" : "DETALLE DEL DÍA")</p>
+                <h2>@(isClientHistoryView ? $"Pagos de {ClientQuery.Trim()}" : selectedDay is null ? $"Tus pagos · Semana {_week}" : $"Tus pagos · {selectedDay} · Semana {_week}")</h2>
+            </div>
+            @if (isClientHistoryView)
+            {
+                <div class="collection-export-actions">
+                    <p>@matchingPayments.Length pagos · Total recibido: @DashboardQueries.Currency(totalReceived)</p>
+                    <a class="secondary-button collection-export-button" href="@paymentExportUrl" download title="Descargar el historial de pagos en Excel"><span aria-hidden="true">↓</span> Descargar pagos</a>
+                    <button type="button" class="secondary-button" @onclick="ClearFilters">Limpiar filtros</button>
+                </div>
+            }
+            else
+            {
+                <p>@matchingPayments.Length pagos · Total recibido: @DashboardQueries.Currency(totalReceived)</p>
+            }
+        </div>
         <div class="table-wrap"><table><thead><tr><th>Fecha de pago</th><th>Cliente único</th><th>Nombre del cliente</th><th>Producto</th><th>Pago recibido</th><th>Semana</th></tr></thead><tbody>
             @foreach (var payment in payments)
             { <tr><td>@(payment.ReceivedOn?.ToString("dd/MM/yyyy") ?? "—")</td><td>@payment.ClientId</td><td>@payment.ClientName</td><td>@payment.Product</td><td>@DashboardQueries.Currency(payment.Recovery)</td><td>@payment.Week</td></tr> }
@@ -126,6 +150,7 @@ else
     private string ClientQuery { get; set; } = string.Empty;
     protected override void OnInitialized() => Snapshots.Changed += HandleSnapshotChanged;
     private void ClearFilters() { ClientQuery = string.Empty; _selectedDay = null; }
+    private void ShowClientHistory() => _selectedDay = null;
     private void SelectWeek()
     {
         _weekWasChosen = true;

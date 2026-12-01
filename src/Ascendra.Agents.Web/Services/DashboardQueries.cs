@@ -594,6 +594,16 @@ public sealed class DashboardQueries(ExcelSnapshotStore snapshots, DashboardSess
         .ToArray();
 
     /// <summary>
+    /// Pagos históricos de un cliente para la vista personal. El alcance sigue
+    /// siendo el del agente autenticado; sólo se omite el filtro de semana.
+    /// </summary>
+    public static IReadOnlyList<PaymentRecord> PaymentHistoryExport(ScopedOperations scope) => scope.Payments
+        .Where(x => x.Recovery > 0m)
+        .OrderBy(x => x.ReceivedOn)
+        .ThenBy(x => x.ClientId, StringComparer.OrdinalIgnoreCase)
+        .ToArray();
+
+    /// <summary>
     /// Promesas descargables de la selección actual. El scope recibido es
     /// personal, así que nunca incorpora promesas de otros gestores.
     /// </summary>
