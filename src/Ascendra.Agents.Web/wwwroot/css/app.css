@@ -253,11 +253,13 @@ button { cursor: pointer; }
 .theme-kintsugi .brand-card::after { background:radial-gradient(circle,rgba(72,129,187,.18),rgba(205,163,66,.09) 34%,transparent 67%); }
 .brand-block, .header-actions, .result-heading, .inline-control { display: flex; align-items: center; }
 .brand-block { gap: 15px; min-width: 0; z-index: 1; }
-.brand-logo-frame { width: 56px; height: 56px; display: grid; place-items: center; border-radius: 18px; color: var(--accent-strong); background: linear-gradient(145deg, rgba(255,255,255,.74), rgba(204,225,244,.36)); border: 1px solid rgba(255,255,255,.68); box-shadow: 0 12px 26px rgba(25,52,78,.13), inset 0 1px rgba(255,255,255,.9); }
-.brand-logo-frame img { width: 38px; height: 38px; object-fit: contain; }
-.theme-light .brand-logo-frame img,
-.theme-pink .brand-logo-frame img,
-.theme-sierra .brand-logo-frame img { filter: brightness(0) saturate(100%); opacity: .88; }
+.brand-logo-frame { width: 56px; height: 56px; display: grid; place-items: center; border-radius: 18px; color: var(--accent-strong); background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 36%, var(--glass-control)), color-mix(in srgb, var(--accent-soft) 72%, var(--glass-control))); border: 1px solid color-mix(in srgb, var(--accent) 52%, var(--glass-border)); box-shadow: 0 12px 26px color-mix(in srgb, var(--accent) 20%, transparent), inset 0 1px rgba(255,255,255,.72); }
+.brand-logo-frame img { width: 38px; height: 38px; object-fit: contain; opacity: .98; filter: brightness(0) saturate(100%) invert(27%) sepia(88%) saturate(1444%) hue-rotate(200deg) brightness(88%) contrast(94%); }
+.theme-pink .brand-logo-frame img { filter: brightness(0) saturate(100%) invert(28%) sepia(56%) saturate(1980%) hue-rotate(281deg) brightness(91%) contrast(93%); }
+.theme-sierra .brand-logo-frame img { filter: brightness(0) saturate(100%) invert(29%) sepia(18%) saturate(2085%) hue-rotate(119deg) brightness(92%) contrast(92%); }
+.theme-aurora .brand-logo-frame img { filter: brightness(0) saturate(100%) invert(89%) sepia(28%) saturate(656%) hue-rotate(103deg) brightness(105%) contrast(100%) drop-shadow(0 1px 5px rgba(24, 210, 186, .30)); }
+.theme-oceano .brand-logo-frame img { filter: brightness(0) saturate(100%) invert(86%) sepia(31%) saturate(709%) hue-rotate(141deg) brightness(104%) contrast(99%) drop-shadow(0 1px 5px rgba(43, 195, 210, .28)); }
+.theme-ambar .brand-logo-frame img { filter: brightness(0) saturate(100%) invert(90%) sepia(24%) saturate(1245%) hue-rotate(330deg) brightness(105%) contrast(99%) drop-shadow(0 1px 5px rgba(221, 143, 53, .25)); }
 .theme-dark .brand-logo-frame { background: linear-gradient(145deg, rgba(54, 67, 95, .76), rgba(15, 21, 35, .69)); border-color: rgba(224, 233, 255, .36); box-shadow: 0 12px 26px rgba(0, 0, 0, .30), inset 0 1px rgba(255,255,255,.14); }
 .theme-dark .brand-logo-frame img { filter: brightness(0) invert(1) contrast(1.05) drop-shadow(0 1px 4px rgba(0,0,0,.32)); opacity: .98; }
 .brand-name, .brand-greeting, .brand-subtitle, .eyebrow, h1, h2, p { margin: 0; }
