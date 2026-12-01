@@ -150,11 +150,14 @@ public sealed class CallDispositionService : IHostedService
             var summaries = new List<ClientDispositionSummary>();
             await using var connection = await _database.OpenConnectionAsync(cancellationToken);
             await using var command = new NpgsqlCommand("""
-                SELECT DISTINCT ON (client_id)
-                       client_id, recorded_at, agent_id, agent_name,
-                       category, result, channel, phone
-                FROM call_dispositions
-                ORDER BY client_id, weight DESC, recorded_at DESC;
+                SELECT DISTINCT ON (disposition.client_id)
+                       disposition.client_id, disposition.recorded_at, disposition.agent_id,
+                       COALESCE(canonical.agente, disposition.agent_name),
+                       disposition.category, disposition.result, disposition.channel, disposition.phone
+                FROM call_dispositions disposition
+                LEFT JOIN crm_agentes_canonicos canonical
+                    ON lower(btrim(canonical.agente_id)) = lower(btrim(disposition.agent_id))
+                ORDER BY disposition.client_id, disposition.weight DESC, disposition.recorded_at DESC;
                 """, connection);
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
@@ -341,11 +344,14 @@ public sealed class CallDispositionService : IHostedService
 
         var recent = new List<CallDispositionEntry>();
         await using (var recentCommand = new NpgsqlCommand("""
-            SELECT id, recorded_at, client_id, agent_id, agent_name,
-                   category, result, channel, phone, comment
-            FROM call_dispositions
-            WHERE client_id = @clientId
-            ORDER BY recorded_at DESC
+            SELECT disposition.id, disposition.recorded_at, disposition.client_id, disposition.agent_id,
+                   COALESCE(canonical.agente, disposition.agent_name),
+                   disposition.category, disposition.result, disposition.channel, disposition.phone, disposition.comment
+            FROM call_dispositions disposition
+            LEFT JOIN crm_agentes_canonicos canonical
+                ON lower(btrim(canonical.agente_id)) = lower(btrim(disposition.agent_id))
+            WHERE disposition.client_id = @clientId
+            ORDER BY disposition.recorded_at DESC
             LIMIT @limit;
             """, connection))
         {
@@ -358,11 +364,14 @@ public sealed class CallDispositionService : IHostedService
 
         CallDispositionEntry? highest = null;
         await using (var highestCommand = new NpgsqlCommand("""
-            SELECT id, recorded_at, client_id, agent_id, agent_name,
-                   category, result, channel, phone, comment
-            FROM call_dispositions
-            WHERE client_id = @clientId
-            ORDER BY weight DESC, recorded_at DESC
+            SELECT disposition.id, disposition.recorded_at, disposition.client_id, disposition.agent_id,
+                   COALESCE(canonical.agente, disposition.agent_name),
+                   disposition.category, disposition.result, disposition.channel, disposition.phone, disposition.comment
+            FROM call_dispositions disposition
+            LEFT JOIN crm_agentes_canonicos canonical
+                ON lower(btrim(canonical.agente_id)) = lower(btrim(disposition.agent_id))
+            WHERE disposition.client_id = @clientId
+            ORDER BY disposition.weight DESC, disposition.recorded_at DESC
             LIMIT 1;
             """, connection))
         {
@@ -381,11 +390,14 @@ public sealed class CallDispositionService : IHostedService
         var entries = new List<CallDispositionEntry>();
         await using var connection = await _database.OpenConnectionAsync(cancellationToken);
         await using var command = new NpgsqlCommand("""
-            SELECT id, recorded_at, client_id, agent_id, agent_name,
-                   category, result, channel, phone, comment
-            FROM call_dispositions
-            WHERE client_id = @clientId
-            ORDER BY recorded_at DESC;
+            SELECT disposition.id, disposition.recorded_at, disposition.client_id, disposition.agent_id,
+                   COALESCE(canonical.agente, disposition.agent_name),
+                   disposition.category, disposition.result, disposition.channel, disposition.phone, disposition.comment
+            FROM call_dispositions disposition
+            LEFT JOIN crm_agentes_canonicos canonical
+                ON lower(btrim(canonical.agente_id)) = lower(btrim(disposition.agent_id))
+            WHERE disposition.client_id = @clientId
+            ORDER BY disposition.recorded_at DESC;
             """, connection);
         command.Parameters.AddWithValue("clientId", normalizedClientId);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
@@ -412,7 +424,9 @@ public sealed class CallDispositionService : IHostedService
                 id, recorded_at, client_id, phone, agent_id, agent_name,
                 category, result, channel, code, weight, comment)
             VALUES (
-                @id, @recordedAt, @clientId, @phone, @agentId, @agentName,
+                @id, @recordedAt, @clientId, @phone, @agentId,
+                COALESCE((SELECT canonical.agente FROM crm_agentes_canonicos canonical
+                    WHERE lower(btrim(canonical.agente_id)) = lower(btrim(@agentId)) LIMIT 1), @agentName),
                 @category, @result, @channel, @code, @weight, @comment){conflictClause};
             """, connection);
         command.Parameters.AddWithValue("id", disposition.Id);

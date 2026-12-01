@@ -352,5 +352,68 @@ public static class DatabaseMigrations
                 SELECT fila.* FROM crm_proceso_promesas fila
                 JOIN crm_proceso_actual actual ON actual.id_ejecucion=fila.id_ejecucion;
             """),
+        new("2026-12-01-08-canonical-agent-names", """
+            -- El ID es la identidad de la persona. Los nombres importados se
+            -- conservan en los lotes crudos, pero las tablas operativas usan
+            -- siempre la etiqueta completa del padrón.
+            WITH anterior AS MATERIALIZED (
+                SELECT * FROM crm_agent_directory
+                WHERE id='21560'
+                  AND concat_ws(' ', first_name, paternal_surname, maternal_surname)
+                      IS DISTINCT FROM 'ULISES HERNANDEZ GARCIA'
+            ), actualizado AS (
+                UPDATE crm_agent_directory directorio
+                SET first_name='ULISES', paternal_surname='HERNANDEZ', maternal_surname='GARCIA',
+                    revision=directorio.revision + 1, updated_at=now()
+                FROM anterior
+                WHERE directorio.id=anterior.id
+                RETURNING directorio.*
+            )
+            INSERT INTO crm_agent_directory_history (agent_id, action, recorded_by, previous_data, new_data)
+            SELECT actualizado.id, 'Normalización de nombre canónico', 'migración 2026-12-01-08',
+                to_jsonb(anterior), to_jsonb(actualizado)
+            FROM actualizado JOIN anterior ON anterior.id=actualizado.id;
+
+            CREATE OR REPLACE VIEW crm_agentes_canonicos AS
+            SELECT btrim(id) AS agente_id,
+                   concat_ws(' ', nullif(btrim(first_name), ''), nullif(btrim(paternal_surname), ''),
+                       nullif(btrim(maternal_surname), '')) AS agente
+            FROM crm_agent_directory
+            WHERE nullif(btrim(id), '') IS NOT NULL;
+
+            UPDATE call_dispositions destino SET agent_name=canonico.agente
+            FROM crm_agentes_canonicos canonico
+            WHERE lower(btrim(destino.agent_id))=lower(canonico.agente_id)
+              AND destino.agent_name IS DISTINCT FROM canonico.agente;
+
+            UPDATE promise_registrations destino SET agent_name=canonico.agente
+            FROM crm_agentes_canonicos canonico
+            WHERE lower(btrim(destino.agent_id))=lower(canonico.agente_id)
+              AND destino.agent_name IS DISTINCT FROM canonico.agente;
+
+            UPDATE recordatorios destino SET agente=canonico.agente
+            FROM crm_agentes_canonicos canonico
+            WHERE lower(btrim(destino.agente_id))=lower(canonico.agente_id)
+              AND destino.agente IS DISTINCT FROM canonico.agente;
+
+            UPDATE promesas destino SET agente=canonico.agente
+            FROM crm_agentes_canonicos canonico
+            WHERE lower(btrim(destino.usu_alta))=lower(canonico.agente_id)
+              AND destino.agente IS DISTINCT FROM canonico.agente;
+
+            -- Estos cortes son derivados y se pueden reponer. Se corrigen de
+            -- inmediato mientras el siguiente procesamiento los vuelve a
+            -- publicar desde el padrón. No se modifican lotes crudos ni
+            -- promesas_historial: ambos son evidencia de su fuente/origen.
+            UPDATE crm_proceso_pagos destino SET agente=canonico.agente
+            FROM crm_agentes_canonicos canonico
+            WHERE lower(btrim(destino.agente_id))=lower(canonico.agente_id)
+              AND destino.agente IS DISTINCT FROM canonico.agente;
+
+            UPDATE crm_proceso_promesas destino SET agente=canonico.agente
+            FROM crm_agentes_canonicos canonico
+            WHERE lower(btrim(destino.agente_id))=lower(canonico.agente_id)
+              AND destino.agente IS DISTINCT FROM canonico.agente;
+            """),
     ];
 }

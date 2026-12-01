@@ -46,8 +46,26 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
             .ToArray();
         var geography = (await RawRowsIfExistsAsync(connection, "crm_geografia_maestro_vigentes", cancellationToken))
             .Select(row => new OperationalGeography(Text(row.Data, "cliente_unico"), Text(row.Data, "zona_geografica", "zona"))).ToArray();
-        var agents = (await RawRowsAsync(connection, "crm_catalogo_agentes_vigentes", cancellationToken)).Select(row => new OperationalAgent(
-            Text(row.Data, "agente_id", "id_agente", "id"), Text(row.Data, "agente", "nombre"))).ToArray();
+        var canonicalAgentNames = await CanonicalAgentNamesAsync(connection, cancellationToken);
+        var rawAgentRows = await RawRowsAsync(connection, "crm_catalogo_agentes_vigentes", cancellationToken);
+        var rawAgentIds = rawAgentRows
+            .Select(row => TextNormalization.AgentId(Text(row.Data, "agente_id", "id_agente", "id")))
+            .Where(id => id.Length > 0)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // El catálogo importado es evidencia de origen y puede venir abreviado.
+        // Para el corte se usa el padrón por ID; si aún no existe la persona en
+        // él, se conserva el texto de origen como respaldo.
+        var agents = rawAgentRows.Select(row =>
+        {
+            var id = Text(row.Data, "agente_id", "id_agente", "id");
+            var normalizedId = TextNormalization.AgentId(id);
+            return new OperationalAgent(id, canonicalAgentNames.TryGetValue(normalizedId, out var name)
+                ? name
+                : Text(row.Data, "agente", "nombre"));
+        }).Concat(canonicalAgentNames
+            .Where(entry => !rawAgentIds.Contains(entry.Key))
+            .Select(entry => new OperationalAgent(entry.Key, entry.Value)))
+            .ToArray();
         var promises = await PromisesAsync(connection, cancellationToken);
         var clientHistory = await ClientHistoryAsync(connection, cancellationToken);
         return new(await SourceFingerprintAsync(connection, cancellationToken), payments, promises, portfolio, references, seeds, geography, agents,
@@ -159,10 +177,32 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
                           FROM crm_import_lotes
                           WHERE vigente IS TRUE AND conjunto IN ('pagos', 'cartera', 'referencias', 'referencias_acumuladas',
                               'contactos', 'catalogo_agentes', 'geografia_maestro')), ''),
+                coalesce((SELECT md5(coalesce(string_agg(md5(to_jsonb(directorio)::text), '' ORDER BY id), ''))
+                          FROM crm_agent_directory directorio), ''),
                 coalesce((SELECT md5(coalesce(string_agg(md5((to_jsonb(p) - 'estatus')::text), '' ORDER BY id_promesa), ''))
                           FROM promesas p), '')));
             """, connection);
         return (string)(await command.ExecuteScalarAsync(cancellationToken))!;
+    }
+
+    private static async Task<IReadOnlyDictionary<string, string>> CanonicalAgentNamesAsync(
+        NpgsqlConnection connection, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand("""
+            SELECT btrim(id), concat_ws(' ', nullif(btrim(first_name), ''),
+                nullif(btrim(paternal_surname), ''), nullif(btrim(maternal_surname), ''))
+            FROM crm_agent_directory
+            WHERE nullif(btrim(id), '') IS NOT NULL;
+            """, connection);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            var id = TextNormalization.AgentId(reader.GetString(0));
+            var name = reader.IsDBNull(1) ? string.Empty : reader.GetString(1).Trim();
+            if (id.Length > 0 && name.Length > 0) names[id] = name;
+        }
+        return names;
     }
 
     private static async Task<IReadOnlyList<RawRow>> RawRowsAsync(NpgsqlConnection connection, string view, CancellationToken cancellationToken)

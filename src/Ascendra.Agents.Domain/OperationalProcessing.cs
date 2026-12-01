@@ -89,7 +89,10 @@ public static class OperationalProcessingRules
         IReadOnlyList<OperationalClientHistory>? clientHistory = null)
     {
         var canonicalAgents = agents
-            .Select(agent => (Id: AgentId(agent.Id), Name: FormatAgent(agent.Name)))
+            // El padrón ya entregó el nombre completo acordado para el ID.
+            // No lo truncamos ni cambiamos mayúsculas aquí: este valor se
+            // publica en el corte y es la misma etiqueta de todas las vistas.
+            .Select(agent => (Id: AgentId(agent.Id), Name: Clean(agent.Name)))
             .Where(agent => agent.Id.Length > 0 && agent.Name.Length > 0)
             .GroupBy(agent => agent.Id, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(group => group.Key,

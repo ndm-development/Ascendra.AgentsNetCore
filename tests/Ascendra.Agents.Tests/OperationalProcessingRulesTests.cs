@@ -137,6 +137,17 @@ public sealed class OperationalProcessingRulesTests
     }
 
     [Fact]
+    public void CanonicalAgentNameKeepsEveryNameTokenFromTheDirectory()
+    {
+        var agents = new[] { new OperationalAgent("18857", "JOALLY JAZMIN ORTEGA CASIANO") };
+        var promise = Promise(1, "ASC-000001", "001", "18857", "2026-08-01 09:00", new(2026, 8, 3));
+
+        var result = OperationalProcessingRules.Process([], [promise], [], [], [], [], agents, new(2026, 8, 10));
+
+        Assert.Equal("JOALLY JAZMIN ORTEGA CASIANO", Assert.Single(result.Promises).Agent);
+    }
+
+    [Fact]
     public void HistoricalContactsRemainWhenClientLeavesDailyPortfolioAndBecomeInactive()
     {
         var result = OperationalProcessingRules.Process([], [], [], [],
