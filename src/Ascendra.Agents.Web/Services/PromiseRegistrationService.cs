@@ -1047,9 +1047,8 @@ public sealed class PromiseRegistrationService(
 
     /// <summary>
     /// Una alta, modificación o baja cambia las candidatas del cruce aunque
-    /// los pagos no hayan cambiado. La petición de la pantalla no espera el
-    /// corte completo (que procesa toda la cobranza): lo agenda en segundo
-    /// plano y el snapshot notifica a las pantallas al terminar.
+    /// los pagos no hayan cambiado. La petición no ejecuta el corte completo:
+    /// el worker lo conciliará en su siguiente ciclo programado.
     /// </summary>
     private void QueueRecalculationAfterPromiseChange(string action, int idPromise)
     {

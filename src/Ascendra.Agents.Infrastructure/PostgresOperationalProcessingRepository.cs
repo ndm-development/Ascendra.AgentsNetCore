@@ -119,6 +119,7 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
                 """, connection, transaction);
             publish.Parameters.AddWithValue("id", id);
             await publish.ExecuteNonQueryAsync(cancellationToken);
+            await TrimRetainedSnapshotsAsync(connection, transaction, id, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return new OperationalProcessingRun(id, sourceFingerprint, completed, result);
         }
@@ -435,6 +436,39 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
             WHERE result.id_ejecucion=@id AND result.id_promesa_base=promise.id_promesa
               AND promise.estatus IS DISTINCT FROM result.estatus;
             """, cancellationToken, ("id", id));
+    }
+
+    /// <summary>
+    /// Estas tablas contienen resultados derivados y reproducibles. Se
+    /// conservan el corte vigente y su predecesor para recuperación inmediata;
+    /// los lotes de origen, la bitácora de promesas y los históricos de
+    /// clientes/contactos permanecen en sus propias tablas acumulativas.
+    /// </summary>
+    private static async Task TrimRetainedSnapshotsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        Guid currentRunId, CancellationToken cancellationToken)
+    {
+        const string retained = """
+            WITH conservadas AS (
+                SELECT id_ejecucion
+                FROM crm_proceso_ejecuciones
+                ORDER BY CASE WHEN id_ejecucion=@id THEN 0 ELSE 1 END,
+                         terminado_en DESC, id_ejecucion DESC
+                LIMIT 2
+            )
+            DELETE FROM {0} fila
+            WHERE NOT EXISTS (
+                SELECT 1 FROM conservadas conservar
+                WHERE conservar.id_ejecucion=fila.id_ejecucion);
+            """;
+        foreach (var table in new[]
+                 {
+                     "crm_proceso_contactos", "crm_proceso_cartera",
+                     "crm_proceso_pagos", "crm_proceso_promesas",
+                 })
+        {
+            await ExecuteAsync(connection, transaction, string.Format(retained, table), cancellationToken,
+                ("id", currentRunId));
+        }
     }
 
     private static async Task ExecuteAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string sql,

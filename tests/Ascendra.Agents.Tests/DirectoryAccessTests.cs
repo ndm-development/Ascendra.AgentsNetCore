@@ -83,7 +83,6 @@ public sealed class DirectoryAccessTests
         var promises = new PromiseRegistrationService(host.Snapshots, test.Database, test.Service,
             host.DirectoryOptions, host.ProcessingOptions,
             new PromiseOperationalRecalculationScheduler(host.ProcessingOptions,
-                new OperationalProcessingService(new EmptyOperationalProcessingRepository()), host.Snapshots,
                 NullLogger<PromiseOperationalRecalculationScheduler>.Instance),
             NullLogger<PromiseRegistrationService>.Instance);
         await Assert.ThrowsAsync<InvalidOperationException>(() => promises.DeleteAsync(1,

@@ -7,7 +7,12 @@ public sealed class OperationalProcessingOptions
 {
     public const string SectionName = "OperationalProcessing";
     public bool UsePostgres { get; init; }
-    public int RefreshSeconds { get; init; } = 15;
+    /// <summary>
+    /// Cadencia máxima para conciliar cambios de promesas que no proceden de
+    /// una carga. Las cargas de cartera, pagos y referencias se procesan de
+    /// inmediato porque publican una fuente nueva.
+    /// </summary>
+    public int ReconciliationIntervalMinutes { get; init; } = 60;
 }
 
 /// <summary>
@@ -41,7 +46,8 @@ public sealed class OperationalProcessingWorker(
             }
             try
             {
-                await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(options.CurrentValue.RefreshSeconds, 15, 900)), stoppingToken);
+                await Task.Delay(TimeSpan.FromMinutes(Math.Clamp(
+                    options.CurrentValue.ReconciliationIntervalMinutes, 15, 24 * 60)), stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
         }

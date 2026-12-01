@@ -254,5 +254,103 @@ public static class DatabaseMigrations
             FROM ultimo_perfil perfil
             WHERE cliente.cliente_unico=perfil.cliente_unico;
             """),
+        new("2026-12-01-07-retain-operational-snapshots", """
+            -- Los cortes son resultados derivados, no las fuentes auditables.
+            -- Se conservan el vigente y el anterior; lotes, promesas,
+            -- bitácora, clientes y contactos históricos no se eliminan.
+            CREATE TEMP TABLE crm_proceso_ejecuciones_conservadas (
+                id_ejecucion uuid PRIMARY KEY
+            ) ON COMMIT DROP;
+            WITH actual AS (
+                SELECT id_ejecucion FROM crm_proceso_actual
+            ), anterior AS (
+                SELECT ejecucion.id_ejecucion
+                FROM crm_proceso_ejecuciones ejecucion
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM actual WHERE actual.id_ejecucion=ejecucion.id_ejecucion
+                )
+                ORDER BY ejecucion.terminado_en DESC, ejecucion.id_ejecucion DESC
+                LIMIT 1
+            )
+            INSERT INTO crm_proceso_ejecuciones_conservadas (id_ejecucion)
+            SELECT id_ejecucion FROM actual
+            UNION ALL
+            SELECT id_ejecucion FROM anterior;
+
+            CREATE TABLE crm_proceso_contactos_retenido
+                (LIKE crm_proceso_contactos INCLUDING DEFAULTS);
+            CREATE TABLE crm_proceso_cartera_retenida
+                (LIKE crm_proceso_cartera INCLUDING DEFAULTS);
+            CREATE TABLE crm_proceso_pagos_retenido
+                (LIKE crm_proceso_pagos INCLUDING DEFAULTS);
+            CREATE TABLE crm_proceso_promesas_retenido
+                (LIKE crm_proceso_promesas INCLUDING DEFAULTS);
+
+            INSERT INTO crm_proceso_contactos_retenido
+                SELECT fila.* FROM crm_proceso_contactos fila
+                JOIN crm_proceso_ejecuciones_conservadas conservar USING (id_ejecucion);
+            INSERT INTO crm_proceso_cartera_retenida
+                SELECT fila.* FROM crm_proceso_cartera fila
+                JOIN crm_proceso_ejecuciones_conservadas conservar USING (id_ejecucion);
+            INSERT INTO crm_proceso_pagos_retenido
+                SELECT fila.* FROM crm_proceso_pagos fila
+                JOIN crm_proceso_ejecuciones_conservadas conservar USING (id_ejecucion);
+            INSERT INTO crm_proceso_promesas_retenido
+                SELECT fila.* FROM crm_proceso_promesas fila
+                JOIN crm_proceso_ejecuciones_conservadas conservar USING (id_ejecucion);
+
+            DROP VIEW IF EXISTS crm_proceso_contactos_vigentes;
+            DROP VIEW IF EXISTS crm_proceso_cartera_vigente;
+            DROP VIEW IF EXISTS crm_proceso_pagos_vigentes;
+            DROP VIEW IF EXISTS crm_proceso_promesas_vigentes;
+            DROP TABLE crm_proceso_contactos;
+            DROP TABLE crm_proceso_cartera;
+            DROP TABLE crm_proceso_pagos;
+            DROP TABLE crm_proceso_promesas;
+
+            ALTER TABLE crm_proceso_contactos_retenido RENAME TO crm_proceso_contactos;
+            ALTER TABLE crm_proceso_cartera_retenida RENAME TO crm_proceso_cartera;
+            ALTER TABLE crm_proceso_pagos_retenido RENAME TO crm_proceso_pagos;
+            ALTER TABLE crm_proceso_promesas_retenido RENAME TO crm_proceso_promesas;
+
+            ALTER TABLE crm_proceso_contactos
+                ADD CONSTRAINT crm_proceso_contactos_pkey PRIMARY KEY (id_ejecucion, posicion),
+                ADD CONSTRAINT fk_crm_proceso_contactos_ejecucion
+                    FOREIGN KEY (id_ejecucion) REFERENCES crm_proceso_ejecuciones(id_ejecucion);
+            ALTER TABLE crm_proceso_cartera
+                ADD CONSTRAINT crm_proceso_cartera_pkey PRIMARY KEY (id_ejecucion, posicion),
+                ADD CONSTRAINT fk_crm_proceso_cartera_ejecucion
+                    FOREIGN KEY (id_ejecucion) REFERENCES crm_proceso_ejecuciones(id_ejecucion);
+            ALTER TABLE crm_proceso_pagos
+                ADD CONSTRAINT crm_proceso_pagos_pkey PRIMARY KEY (id_ejecucion, id_pago_origen),
+                ADD CONSTRAINT fk_crm_proceso_pagos_ejecucion
+                    FOREIGN KEY (id_ejecucion) REFERENCES crm_proceso_ejecuciones(id_ejecucion);
+            ALTER TABLE crm_proceso_promesas
+                ADD CONSTRAINT crm_proceso_promesas_pkey PRIMARY KEY (id_ejecucion, id_promesa_base),
+                ADD CONSTRAINT fk_crm_proceso_promesas_ejecucion
+                    FOREIGN KEY (id_ejecucion) REFERENCES crm_proceso_ejecuciones(id_ejecucion);
+
+            CREATE INDEX ix_crm_proceso_contactos_cliente
+                ON crm_proceso_contactos (id_ejecucion, cliente_unico);
+            CREATE INDEX ix_crm_proceso_cartera_cliente
+                ON crm_proceso_cartera (id_ejecucion, cliente_unico);
+            CREATE INDEX ix_crm_proceso_pagos_agente
+                ON crm_proceso_pagos (id_ejecucion, agente_id, fecha_recepcion);
+            CREATE INDEX ix_crm_proceso_promesas_agente
+                ON crm_proceso_promesas (id_ejecucion, agente_id, fecha_promesa);
+
+            CREATE VIEW crm_proceso_contactos_vigentes AS
+                SELECT fila.* FROM crm_proceso_contactos fila
+                JOIN crm_proceso_actual actual ON actual.id_ejecucion=fila.id_ejecucion;
+            CREATE VIEW crm_proceso_cartera_vigente AS
+                SELECT fila.* FROM crm_proceso_cartera fila
+                JOIN crm_proceso_actual actual ON actual.id_ejecucion=fila.id_ejecucion;
+            CREATE VIEW crm_proceso_pagos_vigentes AS
+                SELECT fila.* FROM crm_proceso_pagos fila
+                JOIN crm_proceso_actual actual ON actual.id_ejecucion=fila.id_ejecucion;
+            CREATE VIEW crm_proceso_promesas_vigentes AS
+                SELECT fila.* FROM crm_proceso_promesas fila
+                JOIN crm_proceso_actual actual ON actual.id_ejecucion=fila.id_ejecucion;
+            """),
     ];
 }
