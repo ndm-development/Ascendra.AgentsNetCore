@@ -46,6 +46,22 @@ public sealed class OperationalProcessingRulesTests
     }
 
     [Fact]
+    public void PaymentMatchesOnlyItsClientAndKeepsCaseInsensitiveIdentity()
+    {
+        var result = Process(
+            payments: [Payment(10, "cliente-a", new(2026, 8, 3), 50m)],
+            promises: [Promise(1, "ASC-000001", "otro-cliente", "10", "2026-08-01 08:00", new(2026, 8, 3)),
+                       Promise(2, "ASC-000002", "CLIENTE-A", "20", "2026-08-01 09:00", new(2026, 8, 3))],
+            cutoff: new(2026, 8, 10));
+
+        var payment = Assert.Single(result.Payments);
+        Assert.Equal("Vigente", payment.AssignmentType);
+        Assert.Equal(2, payment.DatabasePromiseId);
+        Assert.Equal("Activa", result.Promises.Single(row => row.DatabasePromiseId == 2).Status);
+        Assert.Equal("Incumplida", result.Promises.Single(row => row.DatabasePromiseId == 1).Status);
+    }
+
+    [Fact]
     public void RecurringPromisesAreDuplicatedOrRobbedAndNeverReceivePayments()
     {
         var result = Process(

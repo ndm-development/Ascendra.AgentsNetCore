@@ -122,15 +122,15 @@ public static class OperationalProcessingRules
                 payment, position, Clean(payment.ClientId)))
             .Where(payment => payment.Payment.Recovery is > 0m && payment.Payment.ReceivedOn is not null)
             .ToArray();
+        var realPaymentsByClient = realPayments.ToLookup(payment => payment.ClientId, StringComparer.OrdinalIgnoreCase);
 
         // Se conoce primero si una promesa tiene algún pago positivo en su
         // propia ventana. Ese dato, no la asignación final, decide si bloquea
         // una promesa posterior, igual que el notebook.
         foreach (var promise in normalizedPromises.Where(IsWindowValid))
         {
-            promise.HasPaymentInOwnWindow = realPayments.Any(payment =>
-                SameClient(payment.ClientId, promise.ClientId)
-                && InWindow(payment.Payment.ReceivedOn!.Value, promise));
+            promise.HasPaymentInOwnWindow = realPaymentsByClient[promise.ClientId]
+                .Any(payment => InWindow(payment.Payment.ReceivedOn!.Value, promise));
         }
 
         foreach (var group in normalizedPromises
@@ -154,14 +154,16 @@ public static class OperationalProcessingRules
 
         var eligible = normalizedPromises.Where(promise => IsWindowValid(promise)
             && !promise.Duplicated && !promise.Robbed).ToArray();
+        // Los cruces dependen sólo del cliente. Agrupar una vez evita recorrer
+        // todas las promesas históricas por cada pago de una carga semanal.
+        var eligibleByClient = eligible.GroupBy(promise => promise.ClientId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.OrderBy(promise => promise.Source.CreatedAt)
+                .ThenBy(promise => promise.Position).ToArray(), StringComparer.OrdinalIgnoreCase);
         var assignments = new Dictionary<long, Assignment>();
         foreach (var payment in realPayments.OrderBy(payment => payment.Position))
         {
-            var candidate = eligible.Where(promise => SameClient(payment.ClientId, promise.ClientId)
-                    && InWindow(payment.Payment.ReceivedOn!.Value, promise))
-                .OrderBy(promise => promise.Source.CreatedAt)
-                .ThenBy(promise => promise.Position)
-                .FirstOrDefault();
+            if (!eligibleByClient.TryGetValue(payment.ClientId, out var candidates)) continue;
+            var candidate = candidates.FirstOrDefault(promise => InWindow(payment.Payment.ReceivedOn!.Value, promise));
             if (candidate is not null)
             {
                 assignments[payment.Payment.SourceId] = new(candidate, "Vigente");
@@ -175,14 +177,11 @@ public static class OperationalProcessingRules
             var paymentDate = payment.Payment.ReceivedOn!.Value;
             var isoYear = ISOWeek.GetYear(paymentDate.ToDateTime(TimeOnly.MinValue));
             var isoWeek = ISOWeek.GetWeekOfYear(paymentDate.ToDateTime(TimeOnly.MinValue));
-            var candidate = eligible.Where(promise => SameClient(payment.ClientId, promise.ClientId)
-                    && promise.Source.CreatedAt is not null
+            if (!eligibleByClient.TryGetValue(payment.ClientId, out var candidates)) continue;
+            var candidate = candidates.FirstOrDefault(promise => promise.Source.CreatedAt is not null
                     && ISOWeek.GetYear(promise.Source.CreatedAt.Value) == isoYear
                     && ISOWeek.GetWeekOfYear(promise.Source.CreatedAt.Value) == isoWeek
-                    && paymentDate >= promise.EndExclusive!.Value)
-                .OrderBy(promise => promise.Source.CreatedAt)
-                .ThenBy(promise => promise.Position)
-                .FirstOrDefault();
+                    && paymentDate >= promise.EndExclusive!.Value);
             if (candidate is not null) assignments[payment.Payment.SourceId] = new(candidate, "Tardía");
         }
 

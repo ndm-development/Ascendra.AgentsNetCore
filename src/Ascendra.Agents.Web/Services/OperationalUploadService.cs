@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.RegularExpressions;
 using Ascendra.Agents.Web.Infrastructure;
 
@@ -10,7 +11,8 @@ namespace Ascendra.Agents.Web.Services;
 public sealed class OperationalUploadService(
     OperationalWorkbookReader reader,
     OperationalImportService imports,
-    OperationalProcessingService processing)
+    OperationalProcessingService processing,
+    ILogger<OperationalUploadService> logger)
 {
     private const long MaximumFileBytes = 50L * 1024 * 1024;
     private static readonly Regex PaymentFileName = new(@"^Semana[ _-]*(\d{1,2})$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -41,11 +43,21 @@ public sealed class OperationalUploadService(
         var actor = IdentityNormalization.AgentId(uploaderId);
         if (string.IsNullOrWhiteSpace(actor)) throw new InvalidOperationException("No se identificó a la persona que publica la carga.");
 
+        var total = Stopwatch.StartNew();
         var results = new List<DataImportResult>();
         foreach (var batch in preview.Batches)
+        {
+            var import = Stopwatch.StartNew();
             results.Add(await imports.ImportAsync(batch with { UploadedBy = actor }, cancellationToken));
+            logger.LogInformation("Carga {Kind} {SourceKey}: {Rows} filas importadas en {ElapsedMs} ms.",
+                preview.Kind, batch.SourceKey, batch.Rows.Count, import.ElapsedMilliseconds);
+        }
 
+        var processingStopwatch = Stopwatch.StartNew();
         var run = await processing.ProcessAsync(OperationalClock.Date(DateTimeOffset.UtcNow), cancellationToken);
+        logger.LogInformation("Carga {Kind}: cruces {ProcessingMs} ms, total {TotalMs} ms; cartera {Portfolio}, contactos {Contacts}, pagos {Payments}, promesas {Promises}.",
+            preview.Kind, processingStopwatch.ElapsedMilliseconds, total.ElapsedMilliseconds, run.Result.Portfolio.Count,
+            run.Result.Contacts.Count, run.Result.Payments.Count, run.Result.Promises.Count);
         return new OperationalUploadResult(preview.Kind, preview.FileName, results, run.Id, run.Result.Portfolio.Count,
             run.Result.Contacts.Count, run.Result.Payments.Count, run.Result.Promises.Count);
     }
