@@ -30,6 +30,10 @@
                     }
                     @if (Session.HasFullAccess)
                     {
+                        @if (Session.IsSupervisor)
+                        {
+                            <NavLink href="/registrar-promesa" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><rect x="5.25" y="3.75" width="13.5" height="16.5" rx="2" /><path d="M8.5 8h7M8.5 11.75h7M8.5 15.5h4.25" /></svg></span>Registrar promesa</NavLink>
+                        }
                         <NavLink href="/referencias" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="10.25" cy="10.25" r="5.5" /><path d="m14.4 14.4 4.85 4.85" /></svg></span>Búsqueda clientes</NavLink>
                         <NavLink href="/equipo" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="8.2" cy="8.2" r="2.8" /><circle cx="16.2" cy="9.3" r="2.25" /><path d="M3.75 18.9c.45-2.85 2.05-4.4 4.45-4.4s4 1.55 4.45 4.4M14.15 15.3c1.95.1 3.28 1.25 3.7 3.2" /></svg></span>Equipo</NavLink>
                         <NavLink href="/codificacion" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><rect x="5.25" y="3.75" width="13.5" height="16.5" rx="2" /><path d="M8.5 8h7M8.5 11.75h7M8.5 15.5h4.25" /></svg></span>Codificación</NavLink>

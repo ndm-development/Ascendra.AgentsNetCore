@@ -4,6 +4,7 @@
 @inject DashboardQueries Queries
 @inject DashboardSession Session
 @inject ExcelSnapshotStore Snapshots
+@inject NavigationManager Navigation
 
 @{
     var scope = Queries.FilterByClient(Queries.Scope(), ClientQuery);
@@ -148,7 +149,28 @@ else
     private bool _weekWasChosen;
     private string? _selectedDay;
     private string ClientQuery { get; set; } = string.Empty;
+    private bool HasRedirectedPrivilegedLanding { get; set; }
+
     protected override void OnInitialized() => Snapshots.Changed += HandleSnapshotChanged;
+
+    protected override Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!HasRedirectedPrivilegedLanding)
+        {
+            var destination = Session.User switch
+            {
+                { IsManager: true } => "/cargas",
+                { IsSupervisor: true } => "/registrar-promesa",
+                _ => null,
+            };
+            if (destination is not null)
+            {
+                HasRedirectedPrivilegedLanding = true;
+                Navigation.NavigateTo(destination, replace: true);
+            }
+        }
+        return Task.CompletedTask;
+    }
     private void ClearFilters() { ClientQuery = string.Empty; _selectedDay = null; }
     private void ShowClientHistory() => _selectedDay = null;
     private void SelectWeek()

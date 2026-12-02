@@ -3,7 +3,7 @@
 @inject DashboardSession Session
 @inject PromiseRegistrationService PromiseRegistrations
 
-@if (Session.HasFullAccess)
+@if (Session.IsManager)
 {
     <section class="empty-state glass-card">
         <p class="eyebrow">OPERACIÓN DE EQUIPO</p>

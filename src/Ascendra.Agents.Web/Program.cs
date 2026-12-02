@@ -212,11 +212,13 @@ app.MapPost("/account/login", async (
         new ClaimsPrincipal(identity),
         new AuthenticationProperties { IsPersistent = false, AllowRefresh = true });
 
-    // Los agentes comienzan en su actividad principal: registrar promesas.
-    // Gerencia y supervisión conservan la búsqueda de clientes como inicio.
-    var defaultDestination = user.HasFullAccess
-        ? "/referencias"
-        : user.CanManagePromises ? "/equipo" : "/registrar-promesa";
+    // Cada rol inicia en su actividad principal. Supervisión registra sus
+    // propias promesas y Gerencia administra la carga operativa.
+    var defaultDestination = user.IsManager
+        ? "/cargas"
+        : user.IsSupervisor
+            ? "/registrar-promesa"
+            : user.CanManagePromises ? "/equipo" : "/registrar-promesa";
     return Results.LocalRedirect(IsSafeReturnUrl(returnUrl) ? returnUrl : defaultDestination);
 }).RequireRateLimiting("login");
 
