@@ -1091,6 +1091,10 @@ th, td { padding: 10px 12px; }
    sin ampliar el panel ni desplazar la etiqueta de cada módulo. */
 .side-navigation .nav-tab { display:flex; align-items:center; gap:8px; }.nav-tab__icon { display:grid; flex:0 0 18px; width:18px; height:18px; place-items:center; color:var(--accent-strong); }.nav-tab__icon svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round; stroke-width:1.85; }.side-navigation .nav-tab:not(.active) .nav-tab__icon { color:color-mix(in srgb,var(--accent-strong) 68%,var(--ink-muted)); }.side-navigation .nav-tab.active .nav-tab__icon { color:var(--accent-strong); }
 
+/* En Claro, las etiquetas operativas deben leerse con la misma tinta que el
+   contenido. El progreso pendiente conserva deliberadamente su gris tenue. */
+.theme-light .promise-stage .field label,.theme-light .follow-up-stage .field label,.theme-light .promise-registration__field-label,.theme-light .follow-up-list__empty { color:var(--ink); }
+
 /* El pie del chat tiene prioridad sobre las imágenes adjuntas: el historial y
    la vista previa pueden desplazarse, pero Enviar nunca queda fuera de vista. */
 .chat-composer { grid-template-rows:minmax(0,1fr) auto; max-height:min(230px,38dvh); min-height:0; }
