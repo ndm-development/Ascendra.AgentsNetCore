@@ -991,6 +991,45 @@ th, td { padding: 10px 12px; }
   .topbar-card { margin-top:10px; }
 }
 
+/* Segunda iteración del panel: la operación empieza directamente en la vista
+   activa. Chat y seguimientos salen de la cabecera, mientras una flecha sutil
+   ofrece el mismo plegado que Sholo sin competir visualmente con él. */
+.topbar-card { display:contents; }
+.topbar-card .topbar-greeting { display:none; }
+.topbar-card .header-actions { display:contents; }
+.topbar-card .chat-button,
+.topbar-card .reminder-control { display:none; }
+
+@media (min-width: 961px) {
+  .app-shell { grid-template-columns:minmax(232px,284px) minmax(0,1fr); }
+  .side-navigation { gap:13px; margin-left:clamp(10px,1.35vw,20px); padding:10px; }
+  .side-navigation .main-tabs { gap:4px; }
+  .side-navigation .nav-tab { min-height:41px; padding:0 11px; }
+  .side-navigation__footer { gap:7px; padding-top:11px; }
+  .side-navigation__quick-actions { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:7px; }
+  .side-navigation__quick-actions .chat-control:only-child { grid-column:1 / -1; }
+  .side-navigation__quick-actions .chat-button { width:100%; min-height:38px; justify-content:flex-start; padding:0 11px 0 8px; border-radius:12px; font-size:12px; }
+  .side-navigation__quick-actions .chat-button__mark { width:21px; height:21px; }
+  .side-navigation__quick-actions .chat-button__mark svg { width:13px; height:13px; }
+  .side-navigation__quick-actions .reminder-control { display:grid; }
+  .side-navigation__quick-actions .reminder-button { width:38px; height:38px; }
+  .side-navigation__collapse { display:grid; width:26px; height:26px; place-items:center; justify-self:end; margin-top:1px; padding:0; border:1px solid color-mix(in srgb,var(--line) 82%,transparent); border-radius:9px; background:color-mix(in srgb,var(--glass-control) 43%,transparent); color:var(--ink-muted); transition:color .16s ease,border-color .16s ease,background .16s ease,transform .16s ease; }
+  .side-navigation__collapse:hover { border-color:color-mix(in srgb,var(--accent) 47%,var(--line)); background:color-mix(in srgb,var(--accent-soft) 44%,transparent); color:var(--accent-strong); transform:translateX(-1px); }
+  .side-navigation__collapse:focus-visible { outline:3px solid color-mix(in srgb,var(--accent) 31%,transparent); outline-offset:2px; }
+  .side-navigation__collapse svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round; stroke-width:2.2; }
+  .app-shell--sidebar-collapsed { grid-template-columns:70px minmax(0,1fr); }
+  .app-shell--sidebar-collapsed .side-navigation { width:54px; min-height:54px; margin-left:8px; padding:4px; }
+  .app-shell--sidebar-collapsed .side-navigation__brand { width:46px; min-height:46px; }
+  .app-shell--sidebar-collapsed .side-navigation__brand .brand-logo-frame { width:46px; height:46px; }
+}
+
+@media (max-width: 960px) {
+  .side-navigation__quick-actions { display:flex; align-items:center; gap:7px; }
+  .side-navigation__quick-actions .chat-button { min-height:36px; padding:0 11px 0 8px; }
+  .side-navigation__quick-actions .reminder-button { width:36px; height:36px; }
+  .side-navigation__collapse { display:none; }
+}
+
 /* Registro de promesas: un flujo guiado hace visible el contacto obligatorio
    y reserva una confirmación inequívoca para cada alta. */
 .promise-registration__success { display:grid; grid-template-columns:44px minmax(0,1fr) auto; align-items:center; gap:12px; margin:0 0 16px; padding:13px 15px; border:1px solid color-mix(in srgb,#1b986d 52%,var(--line)); border-radius:16px; color:#146f54; background:linear-gradient(135deg,color-mix(in srgb,#7ce0bb 27%,var(--glass-control)),color-mix(in srgb,var(--glass-control) 74%,transparent)); box-shadow:0 10px 25px color-mix(in srgb,#157251 12%,transparent),inset 0 1px rgba(255,255,255,.52); animation:promise-save-enter .32s ease-out both; }.promise-registration__success-icon { display:grid; width:42px; height:42px; place-items:center; border-radius:50%; color:#fff; background:#17845f; box-shadow:0 0 0 5px color-mix(in srgb,#5ed3a7 20%,transparent); font-size:22px; font-weight:900; }.promise-registration__success p { margin:0; color:#146f54; font-size:9px; font-weight:850; letter-spacing:.11em; }.promise-registration__success strong,.promise-registration__success div > span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }.promise-registration__success strong { margin-top:3px; color:var(--ink); font-size:14px; letter-spacing:-.02em; }.promise-registration__success div > span { margin-top:3px; color:var(--ink-muted); font-size:11px; font-weight:650; font-variant-numeric:tabular-nums; }.promise-registration__success-state { padding:6px 9px; border:1px solid color-mix(in srgb,#17845f 32%,var(--line)); border-radius:999px; color:#146f54; background:color-mix(in srgb,#7ce0bb 18%,transparent); font-size:10px; font-weight:800; white-space:nowrap; }@keyframes promise-save-enter { from { opacity:0; transform:translateY(-7px); } to { opacity:1; transform:translateY(0); } }
