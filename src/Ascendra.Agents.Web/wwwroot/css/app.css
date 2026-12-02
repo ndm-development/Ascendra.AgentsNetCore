@@ -1001,7 +1001,7 @@ th, td { padding: 10px 12px; }
 .topbar-card .reminder-control { display:none; }
 
 @media (min-width: 961px) {
-  .app-shell { grid-template-columns:minmax(194px,228px) minmax(0,1fr); }
+  .app-shell { grid-template-columns:minmax(184px,216px) minmax(0,1fr); }
   .side-navigation { gap:13px; margin-left:clamp(10px,1.35vw,20px); padding:10px; }
   .side-navigation__brand { grid-template-columns:auto minmax(0,1fr); gap:9px; }
   .side-navigation__brand .brand-logo-frame { width:42px; height:42px; border-radius:14px; }
@@ -1035,7 +1035,7 @@ th, td { padding: 10px 12px; }
   .app-shell--sidebar-collapsed .side-navigation__edge-sensor { position:fixed; z-index:24; inset:0 auto 0 0; display:block; width:1cm; }
   .app-shell--sidebar-collapsed .side-navigation:hover,
   .app-shell--sidebar-collapsed:has(.side-navigation__edge-sensor:hover) .side-navigation {
-    width:min(228px,calc(100vw - 24px));
+    width:min(216px,calc(100vw - 24px));
     min-height:calc(100dvh - 32px);
     margin-left:clamp(10px,1.35vw,20px);
     padding:10px;
@@ -1074,9 +1074,18 @@ th, td { padding: 10px 12px; }
 
 /* Flujo compacto: la guía persiste, las primeras dos etapas comparten fila y
    el botón queda mucho más cerca de los campos, incluso con zoom moderado. */
-.promise-registration { padding:18px; }.promise-registration__heading { margin-bottom:11px; }.promise-registration__flow { display:grid; grid-template-columns:130px minmax(0,1fr); width:min(100%,1440px); gap:16px; margin:0 auto; padding-top:13px; }.promise-registration__journey { display:block; padding-top:8px; }.promise-registration__journey ol { gap:12px; }.promise-registration__journey-step:not(:last-child)::after { bottom:-12px; }.promise-registration__workbench { grid-template-columns:repeat(2,minmax(0,1fr)); width:auto; margin:0; gap:9px; }.promise-registration__workbench > .promise-stage:last-child { grid-column:1 / -1; }.promise-stage { padding:12px 14px; border-radius:14px; }.promise-stage__phone-field { max-width:none; }.promise-stage__heading { margin-bottom:9px; }.promise-stage__heading > h2 { margin:0; color:var(--ink); font-size:15px; letter-spacing:-.022em; line-height:1.2; }.promise-stage__fields { gap:9px; }.promise-stage__fields--details { grid-template-columns:1.1fr repeat(3,minmax(0,1fr)) 1.25fr; }.promise-stage__type-field { grid-column:auto; }.promise-registration__submit-panel { grid-template-columns:minmax(0,1fr) 220px; gap:12px; margin-top:10px; padding-top:10px; }.promise-registration__submit-panel .primary-button { min-height:42px; }
+.promise-registration { padding:18px; }.promise-registration__heading { margin-bottom:11px; }.promise-registration__flow { display:grid; grid-template-columns:130px minmax(0,1fr); width:min(100%,1440px); gap:16px; margin:0 auto; padding-top:13px; }.promise-registration__journey { display:block; padding-top:8px; }.promise-registration__journey ol { gap:12px; }.promise-registration__journey-step:not(:last-child)::after { bottom:-12px; }.promise-registration__workbench { grid-template-columns:repeat(2,minmax(0,1fr)); width:auto; margin:0; gap:9px; }.promise-registration__workbench > .promise-stage:last-child { grid-column:1 / -1; }.promise-stage { padding:12px 14px; border-radius:14px; }.promise-stage__phone-field { max-width:none; }.promise-stage__heading { margin-bottom:9px; }.promise-stage__heading > h2 { margin:0; color:var(--ink); font-size:15px; letter-spacing:-.022em; line-height:1.2; }.promise-stage__fields { gap:9px; }.promise-stage__fields--details { grid-template-columns:repeat(3,minmax(0,1fr)); }.promise-stage__type-field { grid-column:span 2; }.promise-registration__submit-panel { grid-template-columns:minmax(0,1fr) 220px; gap:12px; margin-top:10px; padding-top:10px; }.promise-registration__submit-panel .primary-button { min-height:42px; }
 @media (max-width:720px) { .promise-registration__flow { grid-template-columns:1fr; }.promise-registration__journey { display:none; }.promise-registration__workbench { grid-template-columns:1fr; }.promise-registration__workbench > .promise-stage:last-child { grid-column:auto; }.promise-stage__fields--details { grid-template-columns:repeat(2,minmax(0,1fr)); }.promise-stage__type-field { grid-column:span 2; } }
 @media (max-width:640px) { .promise-stage__fields--client,.promise-stage__fields--details,.promise-registration__submit-panel { grid-template-columns:1fr; }.promise-stage__type-field { grid-column:auto; } }
+
+/* Seguimientos adopta la misma retícula de operación: dos etapas breves
+   arriba y el contexto con la acción en una tarjeta inferior completa. */
+.follow-up-planner { padding:18px; }.follow-up-planner__heading { margin-bottom:11px; }.follow-up-planner__layout { grid-template-columns:130px minmax(0,1fr); width:min(100%,1440px); gap:16px; margin:0 auto; padding-top:13px; }.follow-up-planner__journey { display:block; padding-top:8px; }.follow-up-planner__journey ol { gap:12px; }.follow-up-planner__journey-step:not(:last-child)::after { bottom:-12px; }.follow-up-planner__workbench { grid-template-columns:repeat(2,minmax(0,1fr)); width:auto; margin:0; gap:9px; }.follow-up-planner__workbench > .follow-up-stage:last-child { grid-column:1 / -1; }.follow-up-stage { padding:12px 14px; border-radius:14px; }.follow-up-stage__heading { margin-bottom:9px; }.follow-up-stage__heading > h2 { margin:0; color:var(--ink); font-size:15px; letter-spacing:-.022em; line-height:1.2; }.follow-up-stage__fields { gap:9px; }.follow-up-stage__fields--schedule { max-width:none; }.follow-up-stage--note { grid-template-columns:minmax(0,1fr) 220px; gap:12px; }.follow-up-planner__action .primary-button { min-height:42px; }
+@media (max-width:720px) { .follow-up-planner__layout { grid-template-columns:1fr; }.follow-up-planner__journey { display:none; }.follow-up-planner__workbench { grid-template-columns:1fr; }.follow-up-planner__workbench > .follow-up-stage:last-child { grid-column:auto; }.follow-up-stage--note { grid-template-columns:1fr; }.follow-up-planner__action { width:100%; }.follow-up-planner__action .primary-button { width:100%; } }
+
+/* Contraste del menú lateral: sólo Claro vuelve la tinta inactiva más oscura.
+   En Sierra se oscurece el acento únicamente dentro del panel. */
+@media (min-width:961px) { .theme-light .side-navigation .nav-tab,.theme-light .side-navigation__footer .logout-button,.theme-light .side-navigation__user { color:#27313f; }.theme-sierra .side-navigation { --accent:#2f6d60; --accent-strong:#194e44; } }
 
 /* El pie del chat tiene prioridad sobre las imágenes adjuntas: el historial y
    la vista previa pueden desplazarse, pero Enviar nunca queda fuera de vista. */
