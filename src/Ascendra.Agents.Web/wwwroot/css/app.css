@@ -1092,6 +1092,20 @@ th, td { padding: 10px 12px; }
    sin ampliar el panel ni desplazar la etiqueta de cada módulo. */
 .side-navigation .nav-tab { display:flex; align-items:center; gap:8px; }.nav-tab__icon { display:grid; flex:0 0 18px; width:18px; height:18px; place-items:center; color:var(--accent-strong); }.nav-tab__icon svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round; stroke-width:1.85; }.side-navigation .nav-tab:not(.active) .nav-tab__icon { color:color-mix(in srgb,var(--accent-strong) 68%,var(--ink-muted)); }.side-navigation .nav-tab.active .nav-tab__icon { color:var(--accent-strong); }
 
+/* La consola de Equipo se organiza desde el menú lateral. Así el panel
+   conserva todo su alto para la conversación o las tablas, sin una barra
+   horizontal que repita la navegación. */
+.team-navigation { display:grid; gap:2px; min-width:0; }
+.nav-tab--team-parent { justify-content:flex-start; }
+.team-navigation__chevron { margin-left:auto; color:var(--accent-strong); font-size:16px; line-height:1; transition:transform .16s ease; }
+.team-navigation:has(.nav-tab--team-parent.active) .team-navigation__chevron { transform:rotate(180deg); }
+.team-navigation__submenu { display:none; gap:2px; margin:0 6px 4px 26px; padding:3px 0 3px 9px; border-left:1px solid color-mix(in srgb,var(--accent) 33%,var(--line)); }
+.team-navigation:has(.nav-tab--team-parent.active) .team-navigation__submenu { display:grid; }
+.team-navigation__link { display:flex; min-height:29px; align-items:center; padding:0 8px; border:1px solid transparent; border-radius:9px; color:var(--ink-muted); font-size:11px; font-weight:720; text-decoration:none; transition:background .16s ease,border-color .16s ease,color .16s ease; }
+.team-navigation__link:hover { color:var(--ink); background:color-mix(in srgb,var(--glass-control) 49%,transparent); }
+.team-navigation__link.active { border-color:color-mix(in srgb,var(--accent) 27%,var(--line)); background:color-mix(in srgb,var(--accent-soft) 52%,var(--glass-control)); color:var(--ink); }
+@media (max-width:960px) { .team-navigation { flex:0 0 auto; }.team-navigation__submenu { margin-left:20px; }.team-navigation__link { min-width:108px; } }
+
 /* En Claro, las etiquetas operativas deben leerse con la misma tinta que el
    contenido. El progreso pendiente conserva deliberadamente su gris tenue. */
 .theme-light .promise-stage .field label,.theme-light .follow-up-stage .field label,.theme-light .promise-registration__field-label,.theme-light .follow-up-list__empty { color:var(--ink); }

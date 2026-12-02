@@ -1,4 +1,7 @@
 @page "/equipo"
+@page "/equipo/mensajes"
+@page "/equipo/promesas"
+@page "/equipo/pagos"
 @attribute [Authorize(Roles = OperationalPermissions.TeamConsoleRoles)]
 @implements IAsyncDisposable
 @inject DashboardSession Session
@@ -7,6 +10,7 @@
 @inject PromiseRegistrationService PromiseRegistrations
 @inject ExcelSnapshotStore Snapshots
 @inject IJSRuntime JS
+@inject NavigationManager Navigation
 
 @{
     var scope = Queries.FilterByClient(Queries.TeamScope(), ClientQuery);
@@ -29,14 +33,6 @@
 }
 
 <section class="team-console" aria-label="Consola de equipo">
-    <nav class="team-console__tabs glass-card" role="tablist" aria-label="Secciones de la consola">
-        <button type="button" class="@TabClass(TeamSection.Messages)" role="tab" aria-selected="@(ActiveSection == TeamSection.Messages)" @onclick="() => SelectSectionAsync(TeamSection.Messages)">
-            Mensajes @if (UnreadMessageCount > 0) { <span>@UnreadMessageCount</span> }
-        </button>
-        <button type="button" class="@TabClass(TeamSection.Promises)" role="tab" aria-selected="@(ActiveSection == TeamSection.Promises)" @onclick="() => SelectSectionAsync(TeamSection.Promises)">Promesas @if (AreTeamPromisesLoaded) { <span>@teamPromises.Length</span> }</button>
-        <button type="button" class="@TabClass(TeamSection.Payments)" role="tab" aria-selected="@(ActiveSection == TeamSection.Payments)" @onclick="() => SelectSectionAsync(TeamSection.Payments)">Pagos <span>@teamPayments.Length</span></button>
-    </nav>
-
     @if (ActiveSection == TeamSection.Messages)
     {
         <section class="team-chat glass-card @TeamChatModeClass" aria-label="Mensajes internos del equipo">
@@ -362,6 +358,7 @@
     private string? PromiseDeleteError { get; set; }
     private bool IsDeletingPromise { get; set; }
     private bool CanManagePromiseRecords => Session.CanManagePromises;
+    private TeamSection? LastRequestedSection { get; set; }
 
     private IReadOnlyList<AgentUser> AssignableAgents => Queries.Snapshot.Users
         .Where(user => user.IsActive && user.IsAgent)
@@ -399,6 +396,15 @@
     {
         PromiseRegistrations.Changed += HandlePromiseRegistrationChanged;
         Snapshots.Changed += HandleSnapshotChanged;
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var requested = SectionFromRoute();
+        if (LastRequestedSection == requested) return;
+
+        LastRequestedSection = requested;
+        await SelectSectionAsync(requested);
     }
 
     private IReadOnlyList<ChatParticipant> OnlineUsers => ChatState.ConnectedUsers;
@@ -514,7 +520,6 @@
     private static bool MatchesPromiseId(DatabasePromiseEntry promise, string? promiseId) =>
         string.IsNullOrWhiteSpace(promiseId)
         || int.TryParse(promiseId.Trim(), out var id) && promise.IdPromise == id;
-    private string TabClass(TeamSection section) => ActiveSection == section ? "is-selected" : string.Empty;
     private string MessageModeClass(ChatMode mode) => CurrentChatMode == mode ? "is-selected" : string.Empty;
     private string TeamChatModeClass => CurrentChatMode switch
     {
@@ -594,6 +599,19 @@
             ScrollChatMessagesToBottom = true;
             MarkVisibleMessagesRead();
         }
+    }
+
+    private TeamSection SectionFromRoute()
+    {
+        var route = Navigation.ToBaseRelativePath(Navigation.Uri)
+            .Split(new[] { '?', '#' }, StringSplitOptions.RemoveEmptyEntries)[0]
+            .TrimEnd('/');
+        return route switch
+        {
+            "equipo/promesas" => TeamSection.Promises,
+            "equipo/pagos" => TeamSection.Payments,
+            _ => TeamSection.Messages,
+        };
     }
 
     private async Task ReloadTeamPromisesAsync()
