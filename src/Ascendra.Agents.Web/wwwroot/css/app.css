@@ -1002,7 +1002,7 @@ th, td { padding: 10px 12px; }
 .topbar-card .reminder-control { display:none; }
 
 @media (min-width: 961px) {
-  .app-shell { grid-template-columns:minmax(174px,204px) minmax(0,1fr); }
+  .app-shell { grid-template-columns:minmax(174px,208px) minmax(0,1fr); }
   .side-navigation { gap:13px; margin-left:clamp(10px,1.35vw,20px); padding:10px; }
   .side-navigation__brand { grid-template-columns:auto minmax(0,1fr); gap:9px; }
   .side-navigation__brand .brand-logo-frame { width:42px; height:42px; border-radius:14px; }
@@ -1036,7 +1036,7 @@ th, td { padding: 10px 12px; }
   .app-shell--sidebar-collapsed .side-navigation__edge-sensor { position:fixed; z-index:24; inset:0 auto 0 0; display:block; width:1cm; }
   .app-shell--sidebar-collapsed .side-navigation:hover,
   .app-shell--sidebar-collapsed:has(.side-navigation__edge-sensor:hover) .side-navigation {
-    width:min(204px,calc(100vw - 24px));
+    width:min(208px,calc(100vw - 24px));
     min-height:calc(100dvh - 32px);
     margin-left:clamp(10px,1.35vw,20px);
     padding:10px;
