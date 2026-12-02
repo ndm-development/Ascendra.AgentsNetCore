@@ -18,11 +18,16 @@ public sealed record OperationalProcessingRun(
     Guid Id, string SourceFingerprint, DateTimeOffset CompletedAt,
     OperationalProcessingResult Result);
 
+public sealed record OperationalProcessingCurrent(
+    Guid Id, string SourceFingerprint, DateTimeOffset CompletedAt);
+
 public interface IOperationalProcessingRepository
 {
     /// <summary>Huella ligera de lotes vigentes y promesas, sin leer sus filas.</summary>
     Task<string> ReadSourceFingerprintAsync(CancellationToken cancellationToken = default);
     Task<OperationalProcessingInput> ReadInputAsync(CancellationToken cancellationToken = default);
+    /// <summary>Metadatos del corte actual sin reconstruir sus colecciones.</summary>
+    Task<OperationalProcessingCurrent?> ReadCurrentMetadataAsync(CancellationToken cancellationToken = default);
     Task<OperationalProcessingRun?> ReadCurrentAsync(CancellationToken cancellationToken = default);
     Task<OperationalProcessingRun> SaveAsync(string sourceFingerprint, OperationalProcessingResult result,
         CancellationToken cancellationToken = default);
@@ -50,10 +55,11 @@ public sealed class OperationalProcessingService(IOperationalProcessingRepositor
             // El corte cambia Vigente/Incumplida aun cuando no llegue un archivo.
             // Incorporar la fecha operativa evita que una promesa venza sólo al
             // siguiente pago o carga de cartera.
-            var current = await repository.ReadCurrentAsync(cancellationToken);
+            var current = await repository.ReadCurrentMetadataAsync(cancellationToken);
             var fingerprint = $"{await repository.ReadSourceFingerprintAsync(cancellationToken)}:{OperationalProcessingRules.Version}:{cutoff:yyyyMMdd}";
             if (current is not null && current.SourceFingerprint == fingerprint)
-                return current;
+                return await repository.ReadCurrentAsync(cancellationToken)
+                    ?? throw new InvalidOperationException("El corte actual ya no está disponible.");
 
             var input = await repository.ReadInputAsync(cancellationToken);
             // La carga de fuentes es atómica, pero si un lote se publicó justo al

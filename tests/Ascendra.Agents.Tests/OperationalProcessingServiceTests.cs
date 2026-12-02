@@ -33,6 +33,9 @@ public sealed class OperationalProcessingServiceTests
             await Task.Delay(20, cancellationToken);
             return new("source", [], [], [], [], [], [], []);
         }
+        public Task<OperationalProcessingCurrent?> ReadCurrentMetadataAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(_current is null ? null : new OperationalProcessingCurrent(
+                _current.Id, _current.SourceFingerprint, _current.CompletedAt));
         public Task<OperationalProcessingRun?> ReadCurrentAsync(CancellationToken cancellationToken = default) => Task.FromResult(_current);
         public Task<OperationalProcessingRun> SaveAsync(string sourceFingerprint, OperationalProcessingResult result,
             CancellationToken cancellationToken = default)

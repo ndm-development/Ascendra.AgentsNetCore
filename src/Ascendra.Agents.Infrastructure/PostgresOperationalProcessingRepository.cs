@@ -24,30 +24,40 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
     public async Task<OperationalProcessingInput> ReadInputAsync(CancellationToken cancellationToken = default)
     {
         await using var connection = await database.OpenConnectionAsync(cancellationToken);
-        var payments = (await RawRowsAsync(connection, "crm_pagos_vigentes", cancellationToken)).Select(row => new OperationalPayment(
+        var payments = (await RawRowsAsync(connection, "crm_pagos_vigentes", cancellationToken,
+            "cliente_unico", "fecha_recepcion", "recuperacion_por_gestion", "semana", "producto",
+            "concepto_calculo", "plan_de_pago", "zona_geografica")).Select(row => new OperationalPayment(
             row.Id, Text(row.Data, "cliente_unico"), Date(row.Data, "fecha_recepcion"), Decimal(row.Data, "recuperacion_por_gestion"),
             Integer(row.Data, "semana"), Text(row.Data, "producto"), Text(row.Data, "concepto_calculo"),
             Text(row.Data, "plan_de_pago"), Text(row.Data, "zona_geografica"))).ToArray();
-        var portfolio = (await RawRowsAsync(connection, "crm_cartera_vigentes", cancellationToken)).Select(row => new OperationalPortfolio(
+        var portfolio = (await RawRowsAsync(connection, "crm_cartera_vigentes", cancellationToken,
+            "cliente_unico", "nombre_cte", "nombre_cliente", "nombre", "producto", "saldo_total", "saldo", "estatus",
+            "fidiapago", "dia_de_pago", "zona_geografica", "telefono1", "telefono_1", "telefono2", "telefono_2",
+            "telefono3", "telefono_3", "telefono4", "telefono_4")).Select(row => new OperationalPortfolio(
             Text(row.Data, "cliente_unico"), Text(row.Data, "nombre_cte", "nombre_cliente", "nombre"),
             Text(row.Data, "producto"), Decimal(row.Data, "saldo_total", "saldo"), Text(row.Data, "estatus"),
             Text(row.Data, "fidiapago", "dia_de_pago"), Text(row.Data, "zona_geografica"),
             [Text(row.Data, "telefono1", "telefono_1"), Text(row.Data, "telefono2", "telefono_2"),
              Text(row.Data, "telefono3", "telefono_3"), Text(row.Data, "telefono4", "telefono_4")])).ToArray();
-        var references = (await RawRowsAsync(connection, "crm_referencias_vigentes", cancellationToken)).Select(row => new OperationalReference(
+        var references = (await RawRowsAsync(connection, "crm_referencias_vigentes", cancellationToken,
+            "cliente_unico", "telefono_1", "telefono1", "telefono", "referencia", "nombre_referencia", "parentesco")).Select(row => new OperationalReference(
             Text(row.Data, "cliente_unico"), Text(row.Data, "telefono_1", "telefono1", "telefono"),
             Text(row.Data, "referencia", "nombre_referencia"), Text(row.Data, "parentesco"))).ToArray();
-        var seeds = (await RawRowsIfExistsAsync(connection, "crm_referencias_acumuladas_vigentes", cancellationToken))
+        var seeds = (await RawRowsIfExistsAsync(connection, "crm_referencias_acumuladas_vigentes", cancellationToken,
+            "cliente_unico", "telefono_1", "telefono1", "telefono", "referencia", "nombre_referencia", "parentesco"))
             .Select(row => new OperationalContactSeed(Text(row.Data, "cliente_unico"), Text(row.Data, "telefono_1", "telefono1", "telefono"),
                 Text(row.Data, "referencia", "nombre_referencia"), Text(row.Data, "parentesco"), "Referencia"))
-            .Concat((await RawRowsIfExistsAsync(connection, "crm_contactos_vigentes", cancellationToken))
+            .Concat((await RawRowsIfExistsAsync(connection, "crm_contactos_vigentes", cancellationToken,
+                "cliente_unico", "telefono", "telefono_1", "telefono1", "nombre_referencia", "referencia", "parentesco", "origen", "source"))
                 .Select(row => new OperationalContactSeed(Text(row.Data, "cliente_unico"), Text(row.Data, "telefono", "telefono_1", "telefono1"),
                     Text(row.Data, "nombre_referencia", "referencia"), Text(row.Data, "parentesco"), Text(row.Data, "origen", "source"))))
             .ToArray();
-        var geography = (await RawRowsIfExistsAsync(connection, "crm_geografia_maestro_vigentes", cancellationToken))
+        var geography = (await RawRowsIfExistsAsync(connection, "crm_geografia_maestro_vigentes", cancellationToken,
+            "cliente_unico", "zona_geografica", "zona"))
             .Select(row => new OperationalGeography(Text(row.Data, "cliente_unico"), Text(row.Data, "zona_geografica", "zona"))).ToArray();
         var canonicalAgentNames = await CanonicalAgentNamesAsync(connection, cancellationToken);
-        var rawAgentRows = await RawRowsAsync(connection, "crm_catalogo_agentes_vigentes", cancellationToken);
+        var rawAgentRows = await RawRowsAsync(connection, "crm_catalogo_agentes_vigentes", cancellationToken,
+            "agente_id", "id_agente", "id", "agente", "nombre");
         var rawAgentIds = rawAgentRows
             .Select(row => TextNormalization.AgentId(Text(row.Data, "agente_id", "id_agente", "id")))
             .Where(id => id.Length > 0)
@@ -70,6 +80,21 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
         var clientHistory = await ClientHistoryAsync(connection, cancellationToken);
         return new(await SourceFingerprintAsync(connection, cancellationToken), payments, promises, portfolio, references, seeds, geography, agents,
             clientHistory);
+    }
+
+    public async Task<OperationalProcessingCurrent?> ReadCurrentMetadataAsync(CancellationToken cancellationToken = default)
+    {
+        await using var connection = await database.OpenConnectionAsync(cancellationToken);
+        await using var command = new NpgsqlCommand("""
+            SELECT run.id_ejecucion, run.huella_fuentes, run.terminado_en
+            FROM crm_proceso_actual current
+            JOIN crm_proceso_ejecuciones run ON run.id_ejecucion=current.id_ejecucion
+            WHERE current.id=true;
+            """, connection);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken)) return null;
+        var id = reader.GetGuid(0); var fingerprint = reader.GetString(1); var completed = Timestamp(reader.GetValue(2));
+        return new OperationalProcessingCurrent(id, fingerprint, completed);
     }
 
     public async Task<OperationalProcessingRun?> ReadCurrentAsync(CancellationToken cancellationToken = default)
@@ -205,9 +230,14 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
         return names;
     }
 
-    private static async Task<IReadOnlyList<RawRow>> RawRowsAsync(NpgsqlConnection connection, string view, CancellationToken cancellationToken)
+    private static async Task<IReadOnlyList<RawRow>> RawRowsAsync(NpgsqlConnection connection, string view,
+        CancellationToken cancellationToken, params string[] fields)
     {
-        await using var command = new NpgsqlCommand($"SELECT _id, to_jsonb(row)::text FROM {view} row ORDER BY _id;", connection);
+        if (fields.Length == 0) throw new ArgumentException("Indica las columnas requeridas.", nameof(fields));
+        var json = string.Join(", ", fields.Distinct(StringComparer.Ordinal).Select(field =>
+            $"'{field}', to_jsonb(row)->'{field}'"));
+        await using var command = new NpgsqlCommand(
+            $"SELECT _id, jsonb_strip_nulls(jsonb_build_object({json}))::text FROM {view} row ORDER BY _id;", connection);
         try
         {
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
@@ -225,9 +255,10 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
         }
     }
 
-    private static async Task<IReadOnlyList<RawRow>> RawRowsIfExistsAsync(NpgsqlConnection connection, string view, CancellationToken cancellationToken)
+    private static async Task<IReadOnlyList<RawRow>> RawRowsIfExistsAsync(NpgsqlConnection connection, string view,
+        CancellationToken cancellationToken, params string[] fields)
     {
-        try { return await RawRowsAsync(connection, view, cancellationToken); }
+        try { return await RawRowsAsync(connection, view, cancellationToken, fields); }
         catch (InvalidOperationException exception) when (exception.InnerException is PostgresException { SqlState: "42P01" }) { return []; }
     }
 

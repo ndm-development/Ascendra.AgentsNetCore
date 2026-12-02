@@ -21,7 +21,7 @@ public sealed class OperationalWorkbookReader
     {
         OperationalDatasets.Table(dataset);
         var bytes = File.ReadAllBytes(path);
-        return ReadBytes(dataset, bytes, Path.GetFileName(path), sheetName, sourceKey);
+        return ReadBytes(dataset, bytes, bytes.Length, Path.GetFileName(path), sheetName, sourceKey);
     }
 
     /// <summary>Lee un Excel recibido por la aplicación sin persistirlo en el disco del servidor.</summary>
@@ -31,14 +31,16 @@ public sealed class OperationalWorkbookReader
         OperationalDatasets.Table(dataset);
         await using var bytes = new MemoryStream();
         await source.CopyToAsync(bytes, cancellationToken);
-        return ReadBytes(dataset, bytes.ToArray(), Path.GetFileName(fileName), sheetName, sourceKey);
+        return ReadBytes(dataset, bytes.GetBuffer(), checked((int)bytes.Length),
+            Path.GetFileName(fileName), sheetName, sourceKey);
     }
 
-    private IReadOnlyList<DataImportBatch> ReadBytes(string dataset, byte[] bytes, string fileName, string? sheetName, string? sourceKey)
+    private IReadOnlyList<DataImportBatch> ReadBytes(string dataset, byte[] bytes, int length,
+        string fileName, string? sheetName, string? sourceKey)
     {
-        var fingerprint = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+        var fingerprint = Convert.ToHexString(SHA256.HashData(bytes.AsSpan(0, length))).ToLowerInvariant();
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-        using var stream = new MemoryStream(bytes);
+        using var stream = new MemoryStream(bytes, 0, length, writable: false, publiclyVisible: true);
         using var reader = ExcelReaderFactory.CreateReader(stream);
         if (sheetName is not null)
         {
@@ -72,17 +74,20 @@ public sealed class OperationalWorkbookReader
         while (reader.Read())
         {
             rowNumber++;
-            var raw = Enumerable.Range(0, sourceColumnCount).Select(reader.GetValue).ToArray();
-            if (raw.All(value => value is null or DBNull || value is string text && string.IsNullOrWhiteSpace(text))) continue;
             var values = new object?[columns.Count];
             var issues = new Dictionary<string, object?>();
+            var hasContent = false;
             for (var index = 0; index < sourceColumnCount; index++)
             {
-                values[index] = ConvertValue(raw[index], columns[index].Type);
-                if (values[index] is null && raw[index] is not null and not DBNull
-                    && !string.IsNullOrWhiteSpace(Convert.ToString(raw[index], CultureInfo.InvariantCulture)))
-                    issues[columns[index].Name] = raw[index];
+                var raw = reader.GetValue(index);
+                hasContent |= raw is not null and not DBNull
+                    && (raw is not string text || !string.IsNullOrWhiteSpace(text));
+                values[index] = ConvertValue(raw, columns[index].Type);
+                if (values[index] is null && raw is not null and not DBNull
+                    && !string.IsNullOrWhiteSpace(Convert.ToString(raw, CultureInfo.InvariantCulture)))
+                    issues[columns[index].Name] = raw;
             }
+            if (!hasContent) continue;
             if (dataset == "pagos")
             {
                 int Index(string name) => columns.FindIndex(column => column.Name == name);
