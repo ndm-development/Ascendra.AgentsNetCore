@@ -1071,3 +1071,21 @@ th, td { padding: 10px 12px; }
   .chat-attach-button { width:32px; padding:0; }
   .chat-attach-button > span:last-of-type { display:none; }
 }
+
+/* Ajustes finos del panel lateral: en las apariencias claras el nombre del
+   agente gana contraste, y el selector de fondos siempre prevalece sobre el
+   chat flotante sin cerrar la conversación. */
+.theme-light .side-navigation__user,
+.theme-sierra .side-navigation__user { color:#111; }
+
+.chat-panel__header-actions { display:flex; flex:0 0 auto; align-items:center; gap:7px; padding-top:3px; }
+.chat-panel__close { display:grid; width:29px; height:29px; place-items:center; padding:0; border:1px solid color-mix(in srgb,var(--line) 86%,transparent); border-radius:9px; color:var(--ink-muted); background:color-mix(in srgb,var(--glass-control) 56%,transparent); transition:color .16s ease,border-color .16s ease,background .16s ease,transform .16s ease; }
+.chat-panel__close:hover { border-color:color-mix(in srgb,var(--accent) 48%,var(--line)); color:var(--accent-strong); background:color-mix(in srgb,var(--accent-soft) 44%,transparent); transform:translateY(-1px); }
+.chat-panel__close:focus-visible { outline:3px solid color-mix(in srgb,var(--accent) 31%,transparent); outline-offset:2px; }
+.chat-panel__close svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-linecap:round; stroke-width:2.2; }
+
+@media (min-width:961px) {
+  .app-shell--appearance-open .side-navigation { z-index:160; }
+  .app-shell--appearance-open .side-navigation .appearance-control { z-index:161; }
+  .app-shell--appearance-open .side-navigation .appearance-menu { z-index:162; }
+}

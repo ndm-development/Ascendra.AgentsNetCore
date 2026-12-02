@@ -12,7 +12,7 @@
 <AuthorizeView Context="auth">
     <Authorized>
         @{ Session.Apply(auth.User); }
-        <div class="app-shell @ThemeClass @(Session.HasFullAccess ? "app-shell--team" : string.Empty) @(IsSideNavigationCollapsed ? "app-shell--sidebar-collapsed" : string.Empty)" style="@BackgroundAssetVariables" @onclick="CloseFloatingPanels">
+        <div class="app-shell @ThemeClass @(Session.HasFullAccess ? "app-shell--team" : string.Empty) @(IsSideNavigationCollapsed ? "app-shell--sidebar-collapsed" : string.Empty) @(IsAppearanceMenuOpen ? "app-shell--appearance-open" : string.Empty)" style="@BackgroundAssetVariables" @onclick="CloseFloatingPanels">
             <aside class="side-navigation glass-card" aria-label="Navegación principal">
                 <button type="button" class="side-navigation__brand" @onclick="ToggleSideNavigationAsync" @onclick:stopPropagation="true" aria-expanded="@(!IsSideNavigationCollapsed)" aria-label="@(IsSideNavigationCollapsed ? "Mostrar menú de navegación" : "Ocultar menú de navegación")" title="@(IsSideNavigationCollapsed ? "Mostrar menú" : "Ocultar menú")">
                     <span class="brand-logo-frame" aria-hidden="true"><img src="@AssetUrls.Url("xolo-wolf.png")" alt="" /></span>
@@ -153,7 +153,14 @@
                                             <h2>Chat</h2>
                                             <span>Los mensajes se eliminan en 7 días.</span>
                                         </div>
-                                        <span class="chat-panel__presence">@OnlineChatUsers.Count conectados</span>
+                                        <div class="chat-panel__header-actions">
+                                            <span class="chat-panel__presence">@OnlineChatUsers.Count conectados</span>
+                                            <button type="button" class="chat-panel__close" @onclick="CloseChatPanel" aria-label="Cerrar chat" title="Cerrar chat">
+                                                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                                    <path d="m7 7 10 10M17 7 7 17" />
+                                                </svg>
+                                            </button>
+                                        </div>
                                     </header>
 
                                     <section class="chat-recipient-picker" aria-label="Elige a quién escribir">
@@ -399,7 +406,6 @@
     private void ToggleAppearanceMenu()
     {
         IsAppearanceMenuOpen = !IsAppearanceMenuOpen;
-        if (IsAppearanceMenuOpen) IsChatOpen = false;
     }
     private void SelectAppearance(AppearanceMode appearance)
     {
@@ -489,6 +495,13 @@
             ScrollChatThreadToBottom = true;
             MarkVisibleChatMessagesRead();
         }
+    }
+
+    private void CloseChatPanel()
+    {
+        IsChatOpen = false;
+        IsChatEmojiPickerOpen = false;
+        IsChatRecipientSuggestionsOpen = false;
     }
 
     private void OpenReminderPlanner()
