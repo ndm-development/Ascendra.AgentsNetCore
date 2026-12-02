@@ -16,6 +16,7 @@
             <div class="side-navigation__edge-sensor" aria-hidden="true"></div>
             <aside class="side-navigation glass-card" aria-label="Navegación principal">
                 <button type="button" class="side-navigation__brand" @onclick="ToggleSideNavigationAsync" @onclick:stopPropagation="true" aria-expanded="@(!IsSideNavigationCollapsed)" aria-label="@(IsSideNavigationCollapsed ? "Mostrar menú de navegación" : "Ocultar menú de navegación")" title="@(IsSideNavigationCollapsed ? "Mostrar menú" : "Ocultar menú")">
+                    <span class="brand-logo-frame" aria-hidden="true"><img src="@AssetUrls.Url("xolo-wolf.png")" alt="" /></span>
                     <span class="side-navigation__brand-copy">
                         <strong>Ascendra</strong>
                     </span>

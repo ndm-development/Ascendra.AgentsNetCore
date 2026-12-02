@@ -1003,7 +1003,9 @@ th, td { padding: 10px 12px; }
 @media (min-width: 961px) {
   .app-shell { grid-template-columns:minmax(194px,228px) minmax(0,1fr); }
   .side-navigation { gap:13px; margin-left:clamp(10px,1.35vw,20px); padding:10px; }
-  .side-navigation__brand { grid-template-columns:minmax(0,1fr); gap:0; }
+  .side-navigation__brand { grid-template-columns:auto minmax(0,1fr); gap:9px; }
+  .side-navigation__brand .brand-logo-frame { width:42px; height:42px; border-radius:14px; }
+  .side-navigation__brand .brand-logo-frame img { width:29px; height:29px; }
   .side-navigation__brand-copy { gap:0; }
   .side-navigation__brand-copy strong { font-size:23px; }
   .side-navigation .main-tabs { gap:4px; }
@@ -1020,9 +1022,11 @@ th, td { padding: 10px 12px; }
   .side-navigation__collapse:hover { border-color:color-mix(in srgb,var(--accent) 47%,var(--line)); background:color-mix(in srgb,var(--accent-soft) 44%,transparent); color:var(--accent-strong); transform:translateX(-1px); }
   .side-navigation__collapse:focus-visible { outline:3px solid color-mix(in srgb,var(--accent) 31%,transparent); outline-offset:2px; }
   .side-navigation__collapse svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round; stroke-width:2.2; }
-  .app-shell--sidebar-collapsed { grid-template-columns:38px minmax(0,1fr); }
-  .app-shell--sidebar-collapsed .side-navigation { width:28px; min-height:28px; margin-left:4px; padding:2px; }
-  .app-shell--sidebar-collapsed .side-navigation__brand { width:24px; min-height:24px; }
+  .app-shell--sidebar-collapsed { grid-template-columns:52px minmax(0,1fr); }
+  .app-shell--sidebar-collapsed .side-navigation { width:44px; min-height:44px; margin-left:4px; padding:3px; }
+  .app-shell--sidebar-collapsed .side-navigation__brand { width:38px; min-height:38px; padding:0; }
+  .app-shell--sidebar-collapsed .side-navigation__brand .brand-logo-frame { width:38px; height:38px; border-radius:12px; }
+  .app-shell--sidebar-collapsed .side-navigation__brand .brand-logo-frame img { width:26px; height:26px; }
 
   /* El borde izquierdo completo es un activador de aproximadamente un
      centímetro. Al cruzarlo, el panel se asoma sobre el contenido sin
@@ -1040,6 +1044,10 @@ th, td { padding: 10px 12px; }
   }
   .app-shell--sidebar-collapsed .side-navigation:hover .side-navigation__brand,
   .app-shell--sidebar-collapsed:has(.side-navigation__edge-sensor:hover) .side-navigation__brand { width:100%; min-height:42px; padding:0 4px; }
+  .app-shell--sidebar-collapsed .side-navigation:hover .side-navigation__brand .brand-logo-frame,
+  .app-shell--sidebar-collapsed:has(.side-navigation__edge-sensor:hover) .side-navigation__brand .brand-logo-frame { width:42px; height:42px; }
+  .app-shell--sidebar-collapsed .side-navigation:hover .side-navigation__brand .brand-logo-frame img,
+  .app-shell--sidebar-collapsed:has(.side-navigation__edge-sensor:hover) .side-navigation__brand .brand-logo-frame img { width:29px; height:29px; }
   .app-shell--sidebar-collapsed .side-navigation:hover .side-navigation__brand-copy,
   .app-shell--sidebar-collapsed:has(.side-navigation__edge-sensor:hover) .side-navigation__brand-copy,
   .app-shell--sidebar-collapsed .side-navigation:hover .main-tabs,
