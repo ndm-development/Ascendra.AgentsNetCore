@@ -132,6 +132,35 @@ window.ascendraChatRead = (() => {
     return { load, save };
 })();
 
+// La posición del menú es una preferencia local por usuario y dispositivo.
+// No se guardan rutas, datos operativos ni información de sesión.
+window.ascendraNavigation = (() => {
+    const keyFor = (username) => `ascendra.navigation.v1.${String(username ?? "").trim().toLowerCase()}`;
+
+    function loadCollapsed(username) {
+        try {
+            return window.localStorage.getItem(keyFor(username)) === "collapsed";
+        } catch {
+            return false;
+        }
+    }
+
+    function saveCollapsed(username, collapsed) {
+        try {
+            window.localStorage.setItem(keyFor(username), collapsed ? "collapsed" : "expanded");
+        } catch {
+            // La navegación continúa funcionando si el almacenamiento local está restringido.
+        }
+    }
+
+    function refreshLayout() {
+        window.requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
+        window.setTimeout(() => window.dispatchEvent(new Event("resize")), 230);
+    }
+
+    return { loadCollapsed, saveCollapsed, refreshLayout };
+})();
+
 window.ascendraChat = (() => {
     function scrollToBottom(element) {
         if (!element) return;

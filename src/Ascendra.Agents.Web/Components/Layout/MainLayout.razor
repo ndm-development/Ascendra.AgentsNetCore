@@ -12,15 +12,91 @@
 <AuthorizeView Context="auth">
     <Authorized>
         @{ Session.Apply(auth.User); }
-        <div class="app-shell @ThemeClass @(Session.HasFullAccess ? "app-shell--team" : string.Empty)" style="@BackgroundAssetVariables" @onclick="CloseFloatingPanels">
+        <div class="app-shell @ThemeClass @(Session.HasFullAccess ? "app-shell--team" : string.Empty) @(IsSideNavigationCollapsed ? "app-shell--sidebar-collapsed" : string.Empty)" style="@BackgroundAssetVariables" @onclick="CloseFloatingPanels">
+            <aside class="side-navigation glass-card" aria-label="Navegación principal">
+                <button type="button" class="side-navigation__brand" @onclick="ToggleSideNavigationAsync" @onclick:stopPropagation="true" aria-expanded="@(!IsSideNavigationCollapsed)" aria-label="@(IsSideNavigationCollapsed ? "Mostrar menú de navegación" : "Ocultar menú de navegación")" title="@(IsSideNavigationCollapsed ? "Mostrar menú" : "Ocultar menú")">
+                    <span class="brand-logo-frame" aria-hidden="true"><img src="@AssetUrls.Url("xolo-wolf.png")" alt="" /></span>
+                    <span class="side-navigation__brand-copy">
+                        <strong>Ascendra</strong>
+                        <small>Espacio de trabajo</small>
+                    </span>
+                </button>
+
+                <nav class="main-tabs" aria-label="Módulos principales">
+                    @if (DirectoryOptions.Value.UsePostgres && Session.CanManagePromises)
+                    {
+                        <NavLink href="/usuarios" class="nav-tab">Personas y accesos</NavLink>
+                        <NavLink href="/cargas" class="nav-tab">Cargas</NavLink>
+                    }
+                    @if (Session.HasFullAccess)
+                    {
+                        <NavLink href="/referencias" class="nav-tab">Búsqueda clientes</NavLink>
+                        <NavLink href="/equipo" class="nav-tab">Equipo</NavLink>
+                        <NavLink href="/codificacion" class="nav-tab">Codificación</NavLink>
+                        <NavLink href="/monitoreo" class="nav-tab">Monitoreo</NavLink>
+                    }
+                    else if (Session.CanManagePromises)
+                    {
+                        <NavLink href="/equipo" class="nav-tab">Equipo</NavLink>
+                    }
+                    else
+                    {
+                        <NavLink href="/registrar-promesa" class="nav-tab">Registrar promesa</NavLink>
+                        <NavLink href="/referencias" class="nav-tab">Búsqueda clientes</NavLink>
+                        <NavLink href="/" Match="NavLinkMatch.All" class="nav-tab">Mi recuperación</NavLink>
+                        <NavLink href="/promesas" class="nav-tab">Mis promesas</NavLink>
+                    }
+                </nav>
+
+                <div class="side-navigation__footer">
+                    <div class="appearance-control" @onclick:stopPropagation="true">
+                        <button type="button" class="theme-button appearance-trigger" @onclick="ToggleAppearanceMenu" aria-haspopup="menu" aria-expanded="@IsAppearanceMenuOpen">
+                            <span class="appearance-trigger__glow" aria-hidden="true"></span>
+                            Apariencia
+                            <span class="appearance-trigger__chevron" aria-hidden="true">⌄</span>
+                        </button>
+                        @if (IsAppearanceMenuOpen)
+                        {
+                            <div class="appearance-menu glass-card" role="menu" aria-label="Selecciona una apariencia">
+                                <button type="button" class="@AppearanceOptionClass(AppearanceMode.Light)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Light)" @onclick="() => SelectAppearance(AppearanceMode.Light)">
+                                    <span class="appearance-swatch appearance-swatch--light" aria-hidden="true"></span><span><strong>Claro</strong><small>Vidrio luminoso</small></span><span class="appearance-check" aria-hidden="true">✓</span>
+                                </button>
+                                <button type="button" class="@AppearanceOptionClass(AppearanceMode.Dark)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Dark)" @onclick="() => SelectAppearance(AppearanceMode.Dark)">
+                                    <span class="appearance-swatch appearance-swatch--dark" aria-hidden="true"></span><span><strong>Oscuro</strong><small>Vidrio nocturno</small></span><span class="appearance-check" aria-hidden="true">✓</span>
+                                </button>
+                                <button type="button" class="@AppearanceOptionClass(AppearanceMode.Pink)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Pink)" @onclick="() => SelectAppearance(AppearanceMode.Pink)">
+                                    <span class="appearance-swatch appearance-swatch--pink" aria-hidden="true"></span><span><strong>Pink</strong><small>Vidrio editorial</small></span><span class="appearance-check" aria-hidden="true">✓</span>
+                                </button>
+                                <button type="button" class="@AppearanceOptionClass(AppearanceMode.Sierra)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Sierra)" @onclick="() => SelectAppearance(AppearanceMode.Sierra)">
+                                    <span class="appearance-swatch appearance-swatch--sierra" aria-hidden="true"></span><span><strong>Sierra</strong><small>Vidrio mineral</small></span><span class="appearance-check" aria-hidden="true">✓</span>
+                                </button>
+                                <button type="button" class="@AppearanceOptionClass(AppearanceMode.Aurora)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Aurora)" @onclick="() => SelectAppearance(AppearanceMode.Aurora)">
+                                    <span class="appearance-swatch appearance-swatch--aurora" aria-hidden="true"></span><span><strong>Aurora</strong><small>Vidrio polar</small></span><span class="appearance-check" aria-hidden="true">✓</span>
+                                </button>
+                                <button type="button" class="@AppearanceOptionClass(AppearanceMode.Oceano)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Oceano)" @onclick="() => SelectAppearance(AppearanceMode.Oceano)">
+                                    <span class="appearance-swatch appearance-swatch--oceano" aria-hidden="true"></span><span><strong>Océano</strong><small>Vidrio abisal</small></span><span class="appearance-check" aria-hidden="true">✓</span>
+                                </button>
+                                <button type="button" class="@AppearanceOptionClass(AppearanceMode.Ambar)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Ambar)" @onclick="() => SelectAppearance(AppearanceMode.Ambar)">
+                                    <span class="appearance-swatch appearance-swatch--ambar" aria-hidden="true"></span><span><strong>Ámbar</strong><small>Vidrio dorado</small></span><span class="appearance-check" aria-hidden="true">✓</span>
+                                </button>
+                                <button type="button" class="@AppearanceOptionClass(AppearanceMode.Kintsugi)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Kintsugi)" @onclick="() => SelectAppearance(AppearanceMode.Kintsugi)">
+                                    <span class="appearance-swatch appearance-swatch--kintsugi" aria-hidden="true"></span><span><strong>Kintsugi</strong><small>Oro reparado</small></span><span class="appearance-check" aria-hidden="true">✓</span>
+                                </button>
+                            </div>
+                        }
+                    </div>
+                    <form method="post" action="/account/logout">
+                        <AntiforgeryToken />
+                        <button class="logout-button" type="submit">Cerrar sesión</button>
+                    </form>
+                    <p class="side-navigation__user">@Session.User?.DisplayName</p>
+                </div>
+            </aside>
             <main class="page-content">
-                <header class="brand-card glass-card">
-                    <div class="brand-block">
-                        <div class="brand-logo-frame" aria-hidden="true"><img src="@AssetUrls.Url("xolo-wolf.png")" alt="" /></div>
-                        <div>
-                            <p class="brand-name">Ascendra</p>
-                            <p class="brand-greeting">@Session.Greeting</p>
-                        </div>
+                <header class="brand-card glass-card topbar-card">
+                    <div class="topbar-greeting">
+                        <p class="brand-greeting">@Session.Greeting</p>
+                        <p class="brand-subtitle">Tu operación está lista.</p>
                     </div>
                     <div class="header-actions">
                         <div class="chat-control" @onclick:stopPropagation="true">
@@ -170,62 +246,6 @@
                                 </button>
                             </div>
                         }
-                        <div class="appearance-control" @onclick:stopPropagation="true">
-                            <button type="button" class="theme-button appearance-trigger" @onclick="ToggleAppearanceMenu" aria-haspopup="menu" aria-expanded="@IsAppearanceMenuOpen">
-                                <span class="appearance-trigger__glow" aria-hidden="true"></span>
-                                Apariencia
-                                <span class="appearance-trigger__chevron" aria-hidden="true">⌄</span>
-                            </button>
-                            @if (IsAppearanceMenuOpen)
-                            {
-                                <div class="appearance-menu glass-card" role="menu" aria-label="Selecciona una apariencia">
-                                    <button type="button" class="@AppearanceOptionClass(AppearanceMode.Light)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Light)" @onclick="() => SelectAppearance(AppearanceMode.Light)">
-                                        <span class="appearance-swatch appearance-swatch--light" aria-hidden="true"></span>
-                                        <span><strong>Claro</strong><small>Vidrio luminoso</small></span>
-                                        <span class="appearance-check" aria-hidden="true">✓</span>
-                                    </button>
-                                    <button type="button" class="@AppearanceOptionClass(AppearanceMode.Dark)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Dark)" @onclick="() => SelectAppearance(AppearanceMode.Dark)">
-                                        <span class="appearance-swatch appearance-swatch--dark" aria-hidden="true"></span>
-                                        <span><strong>Oscuro</strong><small>Vidrio nocturno</small></span>
-                                        <span class="appearance-check" aria-hidden="true">✓</span>
-                                    </button>
-                                    <button type="button" class="@AppearanceOptionClass(AppearanceMode.Pink)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Pink)" @onclick="() => SelectAppearance(AppearanceMode.Pink)">
-                                        <span class="appearance-swatch appearance-swatch--pink" aria-hidden="true"></span>
-                                        <span><strong>Pink</strong><small>Vidrio editorial</small></span>
-                                        <span class="appearance-check" aria-hidden="true">✓</span>
-                                    </button>
-                                    <button type="button" class="@AppearanceOptionClass(AppearanceMode.Sierra)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Sierra)" @onclick="() => SelectAppearance(AppearanceMode.Sierra)">
-                                        <span class="appearance-swatch appearance-swatch--sierra" aria-hidden="true"></span>
-                                        <span><strong>Sierra</strong><small>Vidrio mineral</small></span>
-                                        <span class="appearance-check" aria-hidden="true">✓</span>
-                                    </button>
-                                    <button type="button" class="@AppearanceOptionClass(AppearanceMode.Aurora)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Aurora)" @onclick="() => SelectAppearance(AppearanceMode.Aurora)">
-                                        <span class="appearance-swatch appearance-swatch--aurora" aria-hidden="true"></span>
-                                        <span><strong>Aurora</strong><small>Vidrio polar</small></span>
-                                        <span class="appearance-check" aria-hidden="true">✓</span>
-                                    </button>
-                                    <button type="button" class="@AppearanceOptionClass(AppearanceMode.Oceano)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Oceano)" @onclick="() => SelectAppearance(AppearanceMode.Oceano)">
-                                        <span class="appearance-swatch appearance-swatch--oceano" aria-hidden="true"></span>
-                                        <span><strong>Océano</strong><small>Vidrio abisal</small></span>
-                                        <span class="appearance-check" aria-hidden="true">✓</span>
-                                    </button>
-                                    <button type="button" class="@AppearanceOptionClass(AppearanceMode.Ambar)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Ambar)" @onclick="() => SelectAppearance(AppearanceMode.Ambar)">
-                                        <span class="appearance-swatch appearance-swatch--ambar" aria-hidden="true"></span>
-                                        <span><strong>Ámbar</strong><small>Vidrio dorado</small></span>
-                                        <span class="appearance-check" aria-hidden="true">✓</span>
-                                    </button>
-                                    <button type="button" class="@AppearanceOptionClass(AppearanceMode.Kintsugi)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Kintsugi)" @onclick="() => SelectAppearance(AppearanceMode.Kintsugi)">
-                                        <span class="appearance-swatch appearance-swatch--kintsugi" aria-hidden="true"></span>
-                                        <span><strong>Kintsugi</strong><small>Oro reparado</small></span>
-                                        <span class="appearance-check" aria-hidden="true">✓</span>
-                                    </button>
-                                </div>
-                            }
-                        </div>
-                        <form method="post" action="/account/logout">
-                            <AntiforgeryToken />
-                            <button class="logout-button" type="submit">Cerrar sesión</button>
-                        </form>
                     </div>
                 </header>
 
@@ -248,32 +268,6 @@
                     </aside>
                 }
 
-                <nav class="main-tabs glass-card" aria-label="Módulos principales">
-                    @if (DirectoryOptions.Value.UsePostgres && Session.CanManagePromises)
-                    {
-                        <NavLink href="/usuarios" class="nav-tab">Personas y accesos</NavLink>
-                        <NavLink href="/cargas" class="nav-tab">Cargas</NavLink>
-                    }
-                    @if (Session.HasFullAccess)
-                    {
-                        <NavLink href="/referencias" class="nav-tab">Búsqueda clientes</NavLink>
-                        <NavLink href="/equipo" class="nav-tab">Equipo</NavLink>
-                        <NavLink href="/codificacion" class="nav-tab">Codificación</NavLink>
-                        <NavLink href="/monitoreo" class="nav-tab">Monitoreo</NavLink>
-                    }
-                    else if (Session.CanManagePromises)
-                    {
-                        <NavLink href="/equipo" class="nav-tab">Equipo</NavLink>
-                    }
-                    else
-                    {
-                        <NavLink href="/registrar-promesa" class="nav-tab">Registrar promesa</NavLink>
-                        <NavLink href="/referencias" class="nav-tab">Búsqueda clientes</NavLink>
-                        <NavLink href="/" Match="NavLinkMatch.All" class="nav-tab">Mi recuperación</NavLink>
-                        <NavLink href="/promesas" class="nav-tab">Mis promesas</NavLink>
-                    }
-                </nav>
-
                 @if (!SnapshotStore.Health.IsReady)
                 {
                     <aside class="data-warning glass-card" role="status">
@@ -290,6 +284,7 @@
 
 @code {
     private AppearanceMode Appearance { get; set; } = AppearanceMode.Light;
+    private bool IsSideNavigationCollapsed { get; set; }
     private bool IsAppearanceMenuOpen { get; set; }
     private bool RefreshChartsAfterRender { get; set; }
     private readonly string ChatConnectionId = Guid.NewGuid().ToString("N");
@@ -352,6 +347,23 @@
         _ => "theme-light",
     };
     private string BackgroundAssetVariables => $"--ascendra-day-background: url('{AssetUrls.Url("leaves-day-bg.jpg")}'); --ascendra-night-background: url('{AssetUrls.Url("galaxy-bg.jpg")}'); --ascendra-pink-background: url('{AssetUrls.Url("pink-bg.jpg")}'); --ascendra-rock-background: url('{AssetUrls.Url("rock-bg.jpg")}'); --ascendra-aurora-background: url('{AssetUrls.Url("aurora-bg.jpg")}'); --ascendra-oceano-background: url('{AssetUrls.Url("oceano-bg.jpg")}'); --ascendra-ambar-background: url('{AssetUrls.Url("ambar.jpg")}'); --ascendra-kintsugi-background: url('{AssetUrls.Url("kintsugi.jpg")}');";
+    private string NavigationPreferenceUser => Session.User?.Username ?? string.Empty;
+
+    private async Task ToggleSideNavigationAsync()
+    {
+        IsSideNavigationCollapsed = !IsSideNavigationCollapsed;
+        IsAppearanceMenuOpen = false;
+        RefreshChartsAfterRender = true;
+        try
+        {
+            await JS.InvokeVoidAsync("ascendraNavigation.saveCollapsed", NavigationPreferenceUser, IsSideNavigationCollapsed);
+            await JS.InvokeVoidAsync("ascendraNavigation.refreshLayout");
+        }
+        catch (JSDisconnectedException)
+        {
+            // La interfaz conserva el cambio actual aunque el circuito se cierre.
+        }
+    }
 
     private void ToggleAppearanceMenu()
     {
@@ -808,6 +820,14 @@
         {
             await JS.InvokeVoidAsync("ascendraSession.start");
             SessionTrackingStarted = true;
+            try
+            {
+                IsSideNavigationCollapsed = await JS.InvokeAsync<bool>("ascendraNavigation.loadCollapsed", NavigationPreferenceUser);
+            }
+            catch (JSDisconnectedException)
+            {
+                // El menú inicia expandido si el navegador se desconecta durante el arranque.
+            }
             // El chat es común a todos los roles. La restricción de WhatsApp
             // para Supervisión y Gerencia no debe impedirles participar aquí.
             await StartChatAsync();
