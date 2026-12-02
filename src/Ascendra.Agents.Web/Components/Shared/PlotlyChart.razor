@@ -9,16 +9,34 @@
     [Parameter] public string AccessibleLabel { get; set; } = "Gráfica interactiva";
     [Parameter] public EventCallback<ChartPointSelection> OnPointSelected { get; set; }
     private bool _interactiveRendered;
+    private ChartModel? _renderedModel;
+    private string? _renderedId;
+    private bool _renderedWithSelection;
     private DotNetObjectReference<PlotlyChart>? _dotNetReference;
+
+    protected override void OnParametersSet()
+    {
+        _requiresRender = !ReferenceEquals(Model, _renderedModel)
+            || !string.Equals(Id, _renderedId, StringComparison.Ordinal)
+            || OnPointSelected.HasDelegate != _renderedWithSelection;
+    }
+
+    private bool _requiresRender = true;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (!_requiresRender) return;
+
         _interactiveRendered = true;
         var clickReference = OnPointSelected.HasDelegate
             ? _dotNetReference ??= DotNetObjectReference.Create(this)
             : null;
         await JS.InvokeVoidAsync(
             "ascendraCharts.render", Id, Model.Data, Model.Layout, Model.Config, clickReference);
+        _renderedModel = Model;
+        _renderedId = Id;
+        _renderedWithSelection = OnPointSelected.HasDelegate;
+        _requiresRender = false;
     }
 
     [JSInvokable]

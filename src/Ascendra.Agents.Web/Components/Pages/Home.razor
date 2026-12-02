@@ -112,7 +112,7 @@ else
 
     <section class="chart-card glass-card personal-chart-card">
         <div class="result-heading collection-chart-heading"><div><h1>Mi recuperación</h1><p>Consulta tus pagos registrados durante la semana.</p></div><div class="collection-export-actions"><a class="secondary-button collection-export-button" href="@paymentExportUrl" download title="Descargar los pagos de la semana seleccionada en Excel"><span aria-hidden="true">↓</span> Descargar pagos</a><button type="button" class="secondary-button" @onclick="ClearFilters">Limpiar filtros</button></div></div>
-        <PlotlyChart Id="personal-recovery" Model="Queries.DailyRecoveryChart(scope, _week, true)" AccessibleLabel="Mi recuperación por día" OnPointSelected="SelectRecoveryDay" />
+        <PlotlyChart Id="personal-recovery" Model="PersonalRecoveryChart(scope)" AccessibleLabel="Mi recuperación por día" OnPointSelected="SelectRecoveryDay" />
     </section>
     }
 
@@ -150,6 +150,8 @@ else
     private string? _selectedDay;
     private string ClientQuery { get; set; } = string.Empty;
     private bool HasRedirectedPrivilegedLanding { get; set; }
+    private ChartModel? _personalRecoveryChart;
+    private string? _personalRecoveryChartKey;
 
     protected override void OnInitialized() => Snapshots.Changed += HandleSnapshotChanged;
 
@@ -173,6 +175,15 @@ else
     }
     private void ClearFilters() { ClientQuery = string.Empty; _selectedDay = null; }
     private void ShowClientHistory() => _selectedDay = null;
+    private ChartModel PersonalRecoveryChart(ScopedOperations scope)
+    {
+        var key = $"{Queries.Snapshot.Version}|{_week}";
+        if (_personalRecoveryChart is not null && string.Equals(_personalRecoveryChartKey, key, StringComparison.Ordinal))
+            return _personalRecoveryChart;
+
+        _personalRecoveryChartKey = key;
+        return _personalRecoveryChart = Queries.DailyRecoveryChart(scope, _week, true);
+    }
     private void SelectWeek()
     {
         _weekWasChosen = true;

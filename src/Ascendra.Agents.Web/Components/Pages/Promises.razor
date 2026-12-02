@@ -125,7 +125,7 @@ else
 
     <section class="chart-card glass-card personal-chart-card">
         <div class="result-heading collection-chart-heading"><div><h2>Mis promesas por día</h2><p>Esperando pago, pagadas, no pagó, robada y duplicada.</p></div></div>
-        <PlotlyChart Id="personal-promises" Model="Queries.PromiseStatusChart(allPromiseRows, _week)" AccessibleLabel="Mis promesas por día" OnPointSelected="SelectPromiseSegment" />
+        <PlotlyChart Id="personal-promises" Model="PersonalPromiseChart(allPromiseRows)" AccessibleLabel="Mis promesas por día" OnPointSelected="SelectPromiseSegment" />
     </section>
     }
 
@@ -155,6 +155,10 @@ else
     private IReadOnlyList<PromiseRegistrationEntry> RegisteredPromises { get; set; } = [];
     private ScopedOperations? AgentPromiseScope { get; set; }
     private bool IsLoadingRegistrations { get; set; } = true;
+    private ChartModel? _personalPromiseChart;
+    private int _personalPromiseChartWeek = -1;
+    private int _personalPromiseChartRevision = -1;
+    private int _promiseDataRevision;
 
     protected override void OnInitialized()
     {
@@ -193,6 +197,7 @@ else
             AgentPromiseScope = Queries.Scope(effectivePromises);
         }
         IsLoadingRegistrations = false;
+        _promiseDataRevision++;
     }
 
     private void HandlePromiseRegistrationChanged() => _ = InvokeAsync(async () =>
@@ -217,6 +222,17 @@ else
     private void ClearSelectedPromise() => _selectedPromise = null;
     private void ShowClientHistory() { _metricStatus = null; _selectedPromise = null; }
     private void ClearPromiseDetail() { _metricStatus = null; _selectedPromise = null; }
+    private ChartModel PersonalPromiseChart(IReadOnlyList<PromiseRecord> rows)
+    {
+        if (_personalPromiseChart is not null
+            && _personalPromiseChartWeek == _week
+            && _personalPromiseChartRevision == _promiseDataRevision)
+            return _personalPromiseChart;
+
+        _personalPromiseChartWeek = _week;
+        _personalPromiseChartRevision = _promiseDataRevision;
+        return _personalPromiseChart = Queries.PromiseStatusChart(rows, _week);
+    }
     private bool MetricSelected(string status) => string.Equals(_metricStatus, status, StringComparison.OrdinalIgnoreCase);
     private void ToggleMetric(string status)
     {
