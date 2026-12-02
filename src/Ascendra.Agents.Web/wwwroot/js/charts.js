@@ -126,12 +126,19 @@ window.ascendraCharts = {
     return { ink: '#111827', axis: '#111827', muted: '#172235', grid: 'rgba(47,68,94,.16)', hoverBackground: 'rgba(14, 27, 45, .94)', hoverBorder: 'rgba(210, 228, 250, .38)', hoverInk: '#f7fbff' };
   },
   dataForTheme: (data, target) => {
+    const isDark = Boolean(target.closest('.theme-dark'));
     const isPink = Boolean(target.closest('.theme-pink'));
     const isSierra = Boolean(target.closest('.theme-sierra'));
     const isAurora = Boolean(target.closest('.theme-aurora'));
     const isOceano = Boolean(target.closest('.theme-oceano'));
     const isAmbar = Boolean(target.closest('.theme-ambar'));
     const isKintsugi = Boolean(target.closest('.theme-kintsugi'));
+    // Esta gráfica fija las etiquetas de sus barras en tinta oscura desde el
+    // servidor. En Oscuro sólo sus importes externos requieren tinta blanca;
+    // no cambiamos ejes, títulos, tooltips ni ninguna otra gráfica.
+    const isPersonalDailyRecovery = String(target.__ascendraBaseLayout?.title?.text || '')
+      .startsWith('Mi recuperación por día');
+    const useWhiteRecoveryAmounts = isDark && isPersonalDailyRecovery;
     const palette = isKintsugi ? {
       status: { 'Esperando pago': '#d2a650', Pagada: '#6c96c3', 'No pagó': '#c77a69', Robada: '#998ec1', Duplicada: '#bea16a' },
       recovery: { '#1f9b72': '#6c96c3', '#c38d25': '#d2a650', '#c74857': '#c77a69', 'rgba(124,145,169,.48)': 'rgba(166, 167, 161, .42)' },
@@ -165,7 +172,13 @@ window.ascendraCharts = {
       line: 'rgba(220,253,255,.62)',
       externalText: '#f0fdff'
     } : null;
-    if (!palette) return data;
+    if (!palette) {
+      return useWhiteRecoveryAmounts
+        ? data.map(trace => trace?.type === 'bar' && trace.textposition === 'outside'
+          ? { ...trace, textfont: { ...(trace.textfont || {}), color: '#ffffff' } }
+          : trace)
+        : data;
+    }
     const normalizeColorKey = value => String(value ?? '').replace(/\s+/g, '').toLowerCase();
     const metallicRecoveryColor = (value, largest) => {
       const amount = Math.max(0, Number(value) || 0);
