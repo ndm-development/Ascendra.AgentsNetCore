@@ -540,5 +540,64 @@ public static class DatabaseMigrations
                 END IF;
             END $$;
             """),
+        new("2026-12-01-10-legacy-agent-aliases", """
+            -- Tres alias heredados omiten nombres/apellidos intermedios y no
+            -- pueden derivarse mecánicamente del padrón. Son los únicos que
+            -- se agregan de forma explícita tras contrastarlos con el mapa de
+            -- IDs autorizado por Operación.
+            CREATE OR REPLACE VIEW crm_agentes_aliases_unicos AS
+            WITH base AS (
+                SELECT btrim(id) AS agente_id,
+                       concat_ws(' ', nullif(btrim(first_name), ''), nullif(btrim(paternal_surname), ''),
+                           nullif(btrim(maternal_surname), '')) AS agente,
+                       btrim(first_name) AS nombre, btrim(paternal_surname) AS paterno,
+                       btrim(maternal_surname) AS materno, btrim(display_alias) AS alias_visible
+                FROM crm_agent_directory
+                WHERE nullif(btrim(id), '') IS NOT NULL
+            ), manuales(agente_id, agente, alias) AS (
+                VALUES
+                    ('21258', 'ALFONSO ISAAC SALAZAR GONZALEZ', 'Isaac González'),
+                    ('21501', 'JUAN ALBERTO LOPEZ AGUADO REYES', 'Juan Lopez'),
+                    ('21472', 'JESUS ABRAHAM ALBA MORALES', 'Abraham Alba')
+            ), aliases AS (
+                SELECT agente_id, agente, agente AS alias FROM base
+                UNION ALL SELECT agente_id, agente, concat_ws(' ', nombre, paterno) FROM base
+                UNION ALL SELECT agente_id, agente, concat_ws(' ', split_part(nombre, ' ', 1), paterno) FROM base
+                UNION ALL SELECT agente_id, agente, concat_ws(' ', split_part(nombre, ' ', 1), materno) FROM base
+                UNION ALL SELECT agente_id, agente, alias_visible FROM base
+                UNION ALL SELECT agente_id, agente, alias FROM manuales
+            ), normalizados AS (
+                SELECT agente_id, agente,
+                       translate(lower(regexp_replace(btrim(alias), '\s+', ' ', 'g')), 'áéíóúüñ', 'aeiouun') AS llave
+                FROM aliases
+                WHERE nullif(btrim(alias), '') IS NOT NULL
+            )
+            SELECT llave, min(agente_id) AS agente_id, min(agente) AS agente
+            FROM normalizados
+            GROUP BY llave
+            HAVING count(DISTINCT agente_id)=1;
+
+            WITH candidatos AS (
+                SELECT destino.id_promesa, alias.agente_id, alias.agente
+                FROM promesas destino
+                JOIN crm_agentes_aliases_unicos alias
+                  ON alias.llave=translate(lower(regexp_replace(btrim(destino.agente), '\s+', ' ', 'g')), 'áéíóúüñ', 'aeiouun')
+                WHERE upper(btrim(coalesce(destino.usu_alta, ''))) IN ('', 'NULL', 'N/A')
+            )
+            UPDATE promesas destino
+            SET usu_alta=candidatos.agente_id, agente=candidatos.agente
+            FROM candidatos
+            WHERE destino.id_promesa=candidatos.id_promesa;
+
+            DO $$ BEGIN
+                IF to_regclass('public.crm_promesas_historicas_fuente') IS NOT NULL THEN
+                    UPDATE crm_promesas_historicas_fuente destino
+                    SET agente_id=alias.agente_id, agente=alias.agente
+                    FROM crm_agentes_aliases_unicos alias
+                    WHERE alias.llave=translate(lower(regexp_replace(btrim(destino.agente), '\s+', ' ', 'g')), 'áéíóúüñ', 'aeiouun')
+                      AND (destino.agente_id IS DISTINCT FROM alias.agente_id OR destino.agente IS DISTINCT FROM alias.agente);
+                END IF;
+            END $$;
+            """),
     ];
 }
