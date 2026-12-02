@@ -396,9 +396,13 @@
     {
         PromiseRegistrations.Changed += HandlePromiseRegistrationChanged;
         Snapshots.Changed += HandleSnapshotChanged;
+        Navigation.LocationChanged += HandleLocationChanged;
     }
 
     protected override async Task OnParametersSetAsync()
+        => await SelectRequestedSectionAsync();
+
+    private async Task SelectRequestedSectionAsync()
     {
         var requested = SectionFromRoute();
         if (LastRequestedSection == requested) return;
@@ -733,6 +737,13 @@
         StateHasChanged();
     });
 
+    private void HandleLocationChanged(object? sender, LocationChangedEventArgs args) => _ = InvokeAsync(async () =>
+    {
+        if (IsDisposed) return;
+        await SelectRequestedSectionAsync();
+        StateHasChanged();
+    });
+
     private void ToggleEmojiPicker() => IsEmojiPickerOpen = !IsEmojiPickerOpen;
 
     private void AddEmoji(string emoji)
@@ -963,6 +974,7 @@
         IsDisposed = true;
         PromiseRegistrations.Changed -= HandlePromiseRegistrationChanged;
         Snapshots.Changed -= HandleSnapshotChanged;
+        Navigation.LocationChanged -= HandleLocationChanged;
         RemoveAttachment();
         if (ChatRegistered)
         {
