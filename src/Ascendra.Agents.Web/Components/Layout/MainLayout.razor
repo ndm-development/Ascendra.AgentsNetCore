@@ -25,26 +25,26 @@
                 <nav class="main-tabs" aria-label="Módulos principales">
                     @if (DirectoryOptions.Value.UsePostgres && Session.CanManagePromises)
                     {
-                        <NavLink href="/usuarios" class="nav-tab">Personas y accesos</NavLink>
-                        <NavLink href="/cargas" class="nav-tab">Cargas</NavLink>
+                        <NavLink href="/usuarios" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="9" cy="8" r="3" /><path d="M3.75 19.25c.55-3.05 2.4-4.75 5.25-4.75s4.7 1.7 5.25 4.75M16.5 8.25a2.5 2.5 0 1 1 1.9 4.18c1.38.62 2.2 1.8 2.48 3.57" /></svg></span>Personas y accesos</NavLink>
+                        <NavLink href="/cargas" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M12 15.5V4.75M8.25 8.5 12 4.75l3.75 3.75M5 14.5v3.1A1.9 1.9 0 0 0 6.9 19.5h10.2a1.9 1.9 0 0 0 1.9-1.9v-3.1" /></svg></span>Cargas</NavLink>
                     }
                     @if (Session.HasFullAccess)
                     {
-                        <NavLink href="/referencias" class="nav-tab">Búsqueda clientes</NavLink>
-                        <NavLink href="/equipo" class="nav-tab">Equipo</NavLink>
-                        <NavLink href="/codificacion" class="nav-tab">Codificación</NavLink>
-                        <NavLink href="/monitoreo" class="nav-tab">Monitoreo</NavLink>
+                        <NavLink href="/referencias" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="10.25" cy="10.25" r="5.5" /><path d="m14.4 14.4 4.85 4.85" /></svg></span>Búsqueda clientes</NavLink>
+                        <NavLink href="/equipo" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="8.2" cy="8.2" r="2.8" /><circle cx="16.2" cy="9.3" r="2.25" /><path d="M3.75 18.9c.45-2.85 2.05-4.4 4.45-4.4s4 1.55 4.45 4.4M14.15 15.3c1.95.1 3.28 1.25 3.7 3.2" /></svg></span>Equipo</NavLink>
+                        <NavLink href="/codificacion" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><rect x="5.25" y="3.75" width="13.5" height="16.5" rx="2" /><path d="M8.5 8h7M8.5 11.75h7M8.5 15.5h4.25" /></svg></span>Codificación</NavLink>
+                        <NavLink href="/monitoreo" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M4.25 19.5h15.5M6.5 17.25v-4.5M12 17.25V6.75M17.5 17.25V9.5" /></svg></span>Monitoreo</NavLink>
                     }
                     else if (Session.CanManagePromises)
                     {
-                        <NavLink href="/equipo" class="nav-tab">Equipo</NavLink>
+                        <NavLink href="/equipo" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="8.2" cy="8.2" r="2.8" /><circle cx="16.2" cy="9.3" r="2.25" /><path d="M3.75 18.9c.45-2.85 2.05-4.4 4.45-4.4s4 1.55 4.45 4.4M14.15 15.3c1.95.1 3.28 1.25 3.7 3.2" /></svg></span>Equipo</NavLink>
                     }
                     else
                     {
-                        <NavLink href="/registrar-promesa" class="nav-tab">Registrar promesa</NavLink>
-                        <NavLink href="/referencias" class="nav-tab">Búsqueda clientes</NavLink>
-                        <NavLink href="/" Match="NavLinkMatch.All" class="nav-tab">Mi recuperación</NavLink>
-                        <NavLink href="/promesas" class="nav-tab">Mis promesas</NavLink>
+                        <NavLink href="/registrar-promesa" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><rect x="5.25" y="3.75" width="13.5" height="16.5" rx="2" /><path d="M8.5 8h7M8.5 11.75h7M8.5 15.5h4.25" /></svg></span>Registrar promesa</NavLink>
+                        <NavLink href="/referencias" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="10.25" cy="10.25" r="5.5" /><path d="m14.4 14.4 4.85 4.85" /></svg></span>Búsqueda clientes</NavLink>
+                        <NavLink href="/" Match="NavLinkMatch.All" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M4.5 19.5h15M6.75 17V11.5M11.5 17V6.5M16.25 17V9.25" /><path d="m6.5 8.75 4-3.25 3.25 2.1 4-3.35" /></svg></span>Mi recuperación</NavLink>
+                        <NavLink href="/promesas" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m12 3.75 8 4.25-8 4.25L4 8l8-4.25Z" /><path d="m4 12 8 4.25 8-4.25M4 16l8 4.25 8-4.25" /></svg></span>Mis promesas</NavLink>
                     }
                 </nav>
 
