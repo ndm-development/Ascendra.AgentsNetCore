@@ -1001,8 +1001,11 @@ th, td { padding: 10px 12px; }
 .topbar-card .reminder-control { display:none; }
 
 @media (min-width: 961px) {
-  .app-shell { grid-template-columns:minmax(208px,246px) minmax(0,1fr); }
+  .app-shell { grid-template-columns:minmax(194px,228px) minmax(0,1fr); }
   .side-navigation { gap:13px; margin-left:clamp(10px,1.35vw,20px); padding:10px; }
+  .side-navigation__brand { grid-template-columns:minmax(0,1fr); gap:0; }
+  .side-navigation__brand-copy { gap:0; }
+  .side-navigation__brand-copy strong { font-size:23px; }
   .side-navigation .main-tabs { gap:4px; }
   .side-navigation .nav-tab { min-height:41px; padding:0 11px; }
   .side-navigation__footer { gap:7px; padding-top:11px; }
@@ -1017,30 +1020,36 @@ th, td { padding: 10px 12px; }
   .side-navigation__collapse:hover { border-color:color-mix(in srgb,var(--accent) 47%,var(--line)); background:color-mix(in srgb,var(--accent-soft) 44%,transparent); color:var(--accent-strong); transform:translateX(-1px); }
   .side-navigation__collapse:focus-visible { outline:3px solid color-mix(in srgb,var(--accent) 31%,transparent); outline-offset:2px; }
   .side-navigation__collapse svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round; stroke-width:2.2; }
-  .app-shell--sidebar-collapsed { grid-template-columns:62px minmax(0,1fr); }
-  .app-shell--sidebar-collapsed .side-navigation { width:50px; min-height:50px; margin-left:7px; padding:4px; }
-  .app-shell--sidebar-collapsed .side-navigation__brand { width:42px; min-height:42px; }
-  .app-shell--sidebar-collapsed .side-navigation__brand .brand-logo-frame { width:42px; height:42px; }
+  .app-shell--sidebar-collapsed { grid-template-columns:38px minmax(0,1fr); }
+  .app-shell--sidebar-collapsed .side-navigation { width:28px; min-height:28px; margin-left:4px; padding:2px; }
+  .app-shell--sidebar-collapsed .side-navigation__brand { width:24px; min-height:24px; }
 
-  /* El estado contraído reserva el ancho para trabajar. Al pasar por Sholo el
-     panel se asoma sobre el contenido de inmediato; no altera la preferencia
-     del usuario ni desplaza la pantalla. Un clic sí lo deja abierto. */
-  .app-shell--sidebar-collapsed .side-navigation:hover {
-    width:min(246px,calc(100vw - 24px));
+  /* El borde izquierdo completo es un activador de aproximadamente un
+     centímetro. Al cruzarlo, el panel se asoma sobre el contenido sin
+     desplazarlo ni guardar esa acción como preferencia. */
+  .side-navigation__edge-sensor { display:none; }
+  .app-shell--sidebar-collapsed .side-navigation__edge-sensor { position:fixed; z-index:24; inset:0 auto 0 0; display:block; width:1cm; }
+  .app-shell--sidebar-collapsed .side-navigation:hover,
+  .app-shell--sidebar-collapsed:has(.side-navigation__edge-sensor:hover) .side-navigation {
+    width:min(228px,calc(100vw - 24px));
     min-height:calc(100dvh - 32px);
     margin-left:clamp(10px,1.35vw,20px);
     padding:10px;
     gap:13px;
     box-shadow:var(--shadow),0 18px 34px color-mix(in srgb,#0d2037 18%,transparent);
   }
-  .app-shell--sidebar-collapsed .side-navigation:hover .side-navigation__brand { width:100%; min-height:50px; padding:0 4px; }
-  .app-shell--sidebar-collapsed .side-navigation:hover .side-navigation__brand .brand-logo-frame { width:50px; height:50px; }
+  .app-shell--sidebar-collapsed .side-navigation:hover .side-navigation__brand,
+  .app-shell--sidebar-collapsed:has(.side-navigation__edge-sensor:hover) .side-navigation__brand { width:100%; min-height:42px; padding:0 4px; }
   .app-shell--sidebar-collapsed .side-navigation:hover .side-navigation__brand-copy,
-  .app-shell--sidebar-collapsed .side-navigation:hover .side-navigation .main-tabs,
-  .app-shell--sidebar-collapsed .side-navigation:hover .side-navigation__footer { display:grid; }
+  .app-shell--sidebar-collapsed:has(.side-navigation__edge-sensor:hover) .side-navigation__brand-copy,
+  .app-shell--sidebar-collapsed .side-navigation:hover .main-tabs,
+  .app-shell--sidebar-collapsed:has(.side-navigation__edge-sensor:hover) .main-tabs,
+  .app-shell--sidebar-collapsed .side-navigation:hover .side-navigation__footer,
+  .app-shell--sidebar-collapsed:has(.side-navigation__edge-sensor:hover) .side-navigation__footer { display:grid; }
 }
 
 @media (max-width: 960px) {
+  .side-navigation__edge-sensor { display:none; }
   .side-navigation__quick-actions { display:flex; align-items:center; gap:7px; }
   .side-navigation__quick-actions .chat-button { min-height:36px; padding:0 11px 0 8px; }
   .side-navigation__quick-actions .reminder-button { width:36px; height:36px; }
