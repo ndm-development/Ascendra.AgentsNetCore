@@ -709,6 +709,7 @@ th, td { padding: 10px 12px; }
 .weekly-pulse { gap: 20px; margin-bottom: 11px; padding: 14px 18px; }
 .weekly-pulse__amount { margin-top: 6px; font-size: clamp(27px, 2.35vw, 35px); }
 .weekly-pulse__recovery > p:last-child, .weekly-pulse__note { margin-top: 8px; }
+.theme-light .weekly-pulse__note { color: var(--ink); }
 .weekly-pulse__bonus { padding-left: 20px; }
 .weekly-pulse__bonus-heading strong { margin-top: 4px; font-size: 23px; }
 .progress-track { height: 8px; margin-top: 12px; }
