@@ -1214,3 +1214,24 @@ th, td { padding: 10px 12px; }
   transform: translateZ(0);
   backface-visibility: hidden;
 }
+
+/* Sólo el selector de agentes concentra el vidrio para que sus sugerencias
+   permanezcan legibles aun cuando cubran una tabla o tarjeta. */
+.team-agent-suggestions {
+  background: linear-gradient(145deg, rgba(242, 249, 255, .97), rgba(186, 210, 229, .95));
+  border-color: color-mix(in srgb, var(--accent) 36%, rgba(255, 255, 255, .86));
+  box-shadow: 0 22px 44px rgba(10, 31, 54, .28), inset 0 1px rgba(255, 255, 255, .82), inset 0 -1px rgba(62, 104, 139, .12);
+  -webkit-backdrop-filter: blur(30px) saturate(150%);
+  backdrop-filter: blur(30px) saturate(150%);
+}
+.theme-dark .team-agent-suggestions,
+.theme-aurora .team-agent-suggestions,
+.theme-oceano .team-agent-suggestions {
+  background: linear-gradient(145deg, rgba(11, 34, 57, .97), rgba(31, 67, 98, .95));
+  border-color: color-mix(in srgb, var(--accent) 42%, rgba(213, 237, 255, .44));
+  box-shadow: 0 22px 44px rgba(1, 10, 22, .48), inset 0 1px rgba(226, 245, 255, .14), inset 0 -1px rgba(1, 14, 28, .34);
+}
+.theme-pink .team-agent-suggestions { background: linear-gradient(145deg, rgba(250, 240, 253, .97), rgba(224, 202, 236, .95)); }
+.theme-sierra .team-agent-suggestions { background: linear-gradient(145deg, rgba(242, 245, 233, .97), rgba(207, 221, 203, .95)); }
+.theme-ambar .team-agent-suggestions { background: linear-gradient(145deg, rgba(61, 46, 36, .97), rgba(41, 29, 26, .95)); }
+.theme-kintsugi .team-agent-suggestions { background: linear-gradient(145deg, rgba(247, 245, 236, .97), rgba(218, 227, 233, .95)); }

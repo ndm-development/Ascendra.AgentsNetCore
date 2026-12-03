@@ -273,3 +273,26 @@ window.ascendraClipboard = {
     area.remove();
   }
 };
+
+window.ascendraTeamConsole = {
+  registerAgentSuggestionDismissal: (element, dotNetReference) => {
+    if (!element) return;
+    const priorHandler = element.__ascendraAgentSuggestionDismissal;
+    if (priorHandler) document.removeEventListener('pointerdown', priorHandler, true);
+
+    const closeOutside = event => {
+      if (!element.isConnected) return;
+      if (!element.contains(event.target)) {
+        dotNetReference.invokeMethodAsync('CloseAgentSuggestionsFromOutside').catch(() => { });
+      }
+    };
+    element.__ascendraAgentSuggestionDismissal = closeOutside;
+    document.addEventListener('pointerdown', closeOutside, true);
+  },
+  unregisterAgentSuggestionDismissal: element => {
+    const handler = element?.__ascendraAgentSuggestionDismissal;
+    if (!handler) return;
+    document.removeEventListener('pointerdown', handler, true);
+    element.__ascendraAgentSuggestionDismissal = null;
+  }
+};

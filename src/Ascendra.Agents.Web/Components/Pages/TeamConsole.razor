@@ -160,7 +160,7 @@
     else
     {
         <section class="team-console__filters glass-card" aria-label="Filtros del equipo">
-            <div class="field team-agent-field">
+            <div class="field team-agent-field" @ref="AgentSearchFieldElement">
                 <label for="team-agent">Agente</label>
                 <input id="team-agent" type="search" @bind="AgentSearch" @bind:event="oninput" @bind:after="OnAgentSearchChanged" @onfocus="OpenAgentSuggestions" placeholder="Escribe el nombre del agente" autocomplete="off" aria-autocomplete="list" aria-expanded="@IsAgentSuggestionsOpen" aria-controls="team-agent-suggestions" />
                 @if (IsAgentSuggestionsOpen)
@@ -368,6 +368,8 @@
     private string AgentSearch { get; set; } = string.Empty;
     private string SelectedAgentId { get; set; } = string.Empty;
     private bool IsAgentSuggestionsOpen { get; set; }
+    private ElementReference AgentSearchFieldElement;
+    private DotNetObjectReference<TeamConsole>? AgentSuggestionsDismissReference;
     private string SelectedStatus { get; set; } = string.Empty;
     private string SelectedPaymentOrigin { get; set; } = string.Empty;
     private string SelectedPromiseType { get; set; } = string.Empty;
@@ -608,6 +610,13 @@
         ResetTablePages();
     }
     private void OpenAgentSuggestions() => IsAgentSuggestionsOpen = true;
+    [JSInvokable]
+    public Task CloseAgentSuggestionsFromOutside()
+    {
+        if (!IsAgentSuggestionsOpen) return Task.CompletedTask;
+        IsAgentSuggestionsOpen = false;
+        return InvokeAsync(StateHasChanged);
+    }
     private void SelectAgent(TeamAgentOption agent)
     {
         AgentSearch = agent.DisplayName;
@@ -1054,6 +1063,8 @@
     {
         if (firstRender)
         {
+            AgentSuggestionsDismissReference = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("ascendraTeamConsole.registerAgentSuggestionDismissal", AgentSearchFieldElement, AgentSuggestionsDismissReference);
             await StartChatAsync();
             return;
         }
@@ -1070,7 +1081,7 @@
         }
     }
 
-    public ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         IsDisposed = true;
         PromiseRegistrations.Changed -= HandlePromiseRegistrationChanged;
@@ -1082,7 +1093,22 @@
             Chat.Changed -= OnChatChanged;
             Chat.Unregister(ConnectionId);
         }
-        return ValueTask.CompletedTask;
+        if (AgentSuggestionsDismissReference is not null)
+        {
+            try
+            {
+                await JS.InvokeVoidAsync("ascendraTeamConsole.unregisterAgentSuggestionDismissal", AgentSearchFieldElement);
+            }
+            catch (JSDisconnectedException)
+            {
+                // El navegador pudo cerrar el circuito antes de retirar el listener.
+            }
+            catch (InvalidOperationException)
+            {
+                // La referencia puede no existir si el componente no llegó a renderizarse.
+            }
+            AgentSuggestionsDismissReference.Dispose();
+        }
     }
 
     private static string StatusClass(string status) => TextNormalization.Normalize(status) switch
