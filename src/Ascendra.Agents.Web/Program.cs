@@ -430,6 +430,7 @@ app.MapGet("/exports/codificacion", async (
     string? agent,
     string? outcome,
     string? channel,
+    string? clientStatus,
     string? phone) =>
 {
     session.Apply(context.User);
@@ -448,6 +449,7 @@ app.MapGet("/exports/codificacion", async (
     var isHistoryExport = exactClient is not null;
     var filtered = source
         .Where(row => (isHistoryExport || Contains(row.ClientId, client))
+            && dispositions.MatchesClientStatus(row.ClientId, clientStatus)
             && (start is null || OperationalClock.Date(row.RecordedAt) >= start)
             && (end is null || OperationalClock.Date(row.RecordedAt) <= end)
             && Contains(row.AgentId, agentId)

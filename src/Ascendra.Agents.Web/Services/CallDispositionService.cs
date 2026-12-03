@@ -20,6 +20,7 @@ public sealed class CallDispositionService : IHostedService
     private const string SummaryIndexFileName = "summary-index-v2.jsonl";
     private static readonly IReadOnlyList<string> AvailableChannels =
         ["Predictivo", "WhatsApp", "Manual", "SMS", "Rebote llamada", "Rebote WhatsApp"];
+    private static readonly IReadOnlyList<string> AvailableClientStatuses = ["Activo", "Inactivo"];
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
     private static readonly IReadOnlyList<CallDispositionDefinition> Definitions =
     [
@@ -91,6 +92,22 @@ public sealed class CallDispositionService : IHostedService
     /// <summary>Catálogo visible; no expone códigos ni pesos al navegador.</summary>
     public IReadOnlyList<CallDispositionCategory> Categories => VisibleCatalog;
     public IReadOnlyList<string> Channels => AvailableChannels;
+    public IReadOnlyList<string> ClientStatuses => AvailableClientStatuses;
+
+    /// <summary>
+    /// El estatus de un cliente proviene siempre de la cartera vigente, no del
+    /// evento histórico de tipificación que se está consultando.
+    /// </summary>
+    public bool MatchesClientStatus(string? clientId, string? status)
+    {
+        if (string.IsNullOrWhiteSpace(status)) return true;
+        var normalizedStatus = AvailableClientStatuses.FirstOrDefault(candidate =>
+            candidate.Equals(status.Trim(), StringComparison.OrdinalIgnoreCase));
+        return normalizedStatus is not null
+            && !string.IsNullOrWhiteSpace(clientId)
+            && _snapshots.Current.PortfolioByClientId.TryGetValue(clientId.Trim(), out var portfolio)
+            && portfolio.Status.Equals(normalizedStatus, StringComparison.OrdinalIgnoreCase);
+    }
 
     public IReadOnlyList<CallDispositionCategory> CategoriesFor(string? channel) => Definitions
         .Where(definition => IsAvailableForChannel(definition, channel))

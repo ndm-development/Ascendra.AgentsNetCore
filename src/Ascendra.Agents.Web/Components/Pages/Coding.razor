@@ -85,6 +85,16 @@
                     <option value="Sin canal">Sin canal</option>
                 </select>
             </div>
+            <div class="field compact-field">
+                <label for="coding-client-status">Estatus del cliente</label>
+                <select id="coding-client-status" @bind="SelectedClientStatus" @bind:after="ResetPage">
+                    <option value="">Todos los clientes</option>
+                    @foreach (var status in Dispositions.ClientStatuses)
+                    {
+                        <option value="@status">@status</option>
+                    }
+                </select>
+            </div>
             <div class="field">
                 <label for="coding-phone">Teléfono</label>
                 <input id="coding-phone" @bind="PhoneQuery" @bind:event="oninput" @bind:after="ResetPage" placeholder="Filtrar teléfono" autocomplete="off" />
@@ -186,6 +196,7 @@
     private string AgentQuery { get; set; } = string.Empty;
     private string SelectedOutcome { get; set; } = string.Empty;
     private string SelectedChannel { get; set; } = string.Empty;
+    private string SelectedClientStatus { get; set; } = string.Empty;
     private string PhoneQuery { get; set; } = string.Empty;
     private int Page { get; set; } = 1;
 
@@ -202,6 +213,7 @@
 
     private MonitorRow[] FilteredRows => SourceRows
         .Where(row => (IsHistoryView || Contains(row.ClientId, ClientQuery))
+            && Dispositions.MatchesClientStatus(row.ClientId, SelectedClientStatus)
             && (StartDate is null || OperationalClock.Date(row.RecordedAt) >= StartDate)
             && (EndDate is null || OperationalClock.Date(row.RecordedAt) <= EndDate)
             && Contains(row.AgentId, AgentIdQuery)
@@ -249,6 +261,7 @@
             AddQuery(query, "agent", AgentQuery);
             AddQuery(query, "outcome", SelectedOutcome);
             AddQuery(query, "channel", SelectedChannel);
+            AddQuery(query, "clientStatus", SelectedClientStatus);
             AddQuery(query, "phone", PhoneQuery);
             return query.Count == 0 ? "/exports/codificacion" : $"/exports/codificacion?{string.Join('&', query)}";
         }
@@ -321,6 +334,7 @@
         AgentQuery = string.Empty;
         SelectedOutcome = string.Empty;
         SelectedChannel = string.Empty;
+        SelectedClientStatus = string.Empty;
         PhoneQuery = string.Empty;
         HistoryClientId = null;
         ClientHistory = [];
