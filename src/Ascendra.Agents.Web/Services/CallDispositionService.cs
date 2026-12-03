@@ -360,8 +360,6 @@ public sealed class CallDispositionService : IHostedService
             await using var reader = await recentCommand.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken)) recent.Add(ReadEntry(reader));
         }
-        recent.Reverse();
-
         CallDispositionEntry? highest = null;
         await using (var highestCommand = new NpgsqlCommand("""
             SELECT disposition.id, disposition.recorded_at, disposition.client_id, disposition.agent_id,
