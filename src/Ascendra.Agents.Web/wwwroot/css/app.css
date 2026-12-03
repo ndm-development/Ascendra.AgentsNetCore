@@ -1187,3 +1187,30 @@ th, td { padding: 10px 12px; }
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
+
+/* Los filtros son una capa de interacción completa: la lista de agentes debe
+   aparecer por encima de la tabla inmediatamente siguiente, no detrás de ella. */
+.team-console__filters {
+  position: relative;
+  z-index: 70;
+}
+.team-console__table {
+  position: relative;
+  z-index: 1;
+}
+
+/* Plotly añade SVGs de hover durante el movimiento del cursor. Los recortamos
+   a su gráfica y aislamos la navegación para que esa capa nunca se proyecte
+   sobre el menú lateral en Monitoreo ni en las vistas de agentes. */
+.plotly-chart,
+.plotly-chart .plot-container,
+.plotly-chart .svg-container,
+.plotly-chart .hoverlayer {
+  overflow: hidden !important;
+  clip-path: inset(0);
+}
+.side-navigation {
+  z-index: 70;
+  transform: translateZ(0);
+  backface-visibility: hidden;
+}
