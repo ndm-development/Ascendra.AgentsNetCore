@@ -165,7 +165,8 @@ public sealed record DeletedPromiseCrossSourceEntry(
 public sealed record PromiseActiveLock(
     string PromiseId,
     DateOnly PromiseDate,
-    string Source);
+    string Source,
+    string AgentId);
 
 public sealed record PromiseClientLookup(
     string ClientId,

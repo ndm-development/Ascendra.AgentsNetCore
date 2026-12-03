@@ -97,9 +97,9 @@ public sealed class PromiseRegistrationService(
         var normalizedAgentName = agent.DisplayName;
         var normalizedAgentId = agent.Id;
         var legacyActivePromise = FindLegacyActivePromise(normalizedClientId);
-        if (legacyActivePromise is not null)
+        if (IsAnotherAgentsActivePromise(legacyActivePromise, agent))
         {
-            throw ActivePromiseException(legacyActivePromise);
+            throw OtherAgentActivePromiseException(legacyActivePromise!);
         }
 
         var createdAt = DateTimeOffset.UtcNow;
@@ -118,9 +118,9 @@ public sealed class PromiseRegistrationService(
 
             var activePromise = await FindStoredActivePromiseAsync(
                 normalizedClientId, connection, transaction, cancellationToken);
-            if (activePromise is not null)
+            if (IsAnotherAgentsActivePromise(activePromise, agent))
             {
-                throw ActivePromiseException(activePromise);
+                throw OtherAgentActivePromiseException(activePromise!);
             }
 
             await using var insert = new NpgsqlCommand("""
@@ -690,60 +690,57 @@ public sealed class PromiseRegistrationService(
         NpgsqlTransaction? transaction,
         CancellationToken cancellationToken)
     {
-        var today = OperationalClock.Date(DateTimeOffset.UtcNow);
         await using var command = new NpgsqlCommand("""
-            SELECT id_promesa, fecha_promesa, estatus
+            SELECT id_promesa, fecha_promesa, estatus, usu_alta
             FROM promesas
-            WHERE origen = 'Ascendra' AND cliente_unico = @clientId AND fecha_promesa >= @today
-            ORDER BY fecha_promesa ASC, id_promesa ASC
-            LIMIT 1;
+            WHERE origen = 'Ascendra' AND cliente_unico = @clientId
+            ORDER BY fecha_promesa ASC, id_promesa ASC;
             """, connection, transaction);
         command.Parameters.AddWithValue("clientId", clientId);
-        command.Parameters.AddWithValue("today", today);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
             var registrationId = reader.GetInt32(0);
             var status = reader.IsDBNull(2) ? "Pendiente de pago" : reader.GetString(2);
-            // Si el corte ya trae esta promesa, el estatus del corte es la
-            // autoridad. Las capturas todavía pendientes permiten otra alta.
+            // Si el corte ya trae esta promesa, el corte aporta su estatus y
+            // titular; esta consulta sólo resuelve capturas aún pendientes.
             if (IsIncludedInCurrentCut(registrationId)) continue;
-            if (!BlocksNewRegistration(status)) continue;
+            if (!IsCurrentPromiseStatus(status)) continue;
 
             return new PromiseActiveLock(
                 registrationId.ToString("D2"),
                 reader.GetFieldValue<DateOnly>(1),
-                "Ascendra · revisar estatus");
+                "Ascendra · revisar estatus",
+                reader.IsDBNull(3) ? string.Empty : reader.GetString(3));
         }
         return null;
     }
 
     private PromiseActiveLock? FindLegacyActivePromise(string clientId)
     {
-        var today = OperationalClock.Date(DateTimeOffset.UtcNow);
         var promises = _snapshots.Current.PromisesByClientId.TryGetValue(clientId, out var entries)
             ? entries
             : [];
         var entry = promises
             .Where(promise => promise.ClientId.Equals(clientId, StringComparison.OrdinalIgnoreCase)
                 && promise.PromiseDate is not null
-                && promise.PromiseDate >= today
-                && BlocksNewRegistration(promise.Status))
+                && IsCurrentPromiseStatus(promise.Status))
             .OrderBy(promise => promise.PromiseDate)
             .ThenBy(promise => promise.Id, StringComparer.OrdinalIgnoreCase)
             .FirstOrDefault();
         return entry is null
             ? null
-            : new PromiseActiveLock(entry.Id, entry.PromiseDate!.Value, "corte · revisar estatus");
+            : new PromiseActiveLock(entry.Id, entry.PromiseDate!.Value, "corte · revisar estatus", entry.AgentId);
     }
 
-    // Activa y Vigente (mostrada como Esperando pago) permiten una nueva
-    // captura. Los estatus conocidos que ya cerraron la promesa tampoco
-    // bloquean; sólo un estatus futuro no reconocido queda protegido.
-    private static bool BlocksNewRegistration(string? status) =>
-        TextNormalization.Normalize(status) is not (
-            "activa" or "vigente" or "esperando pago" or "pendiente de pago"
-            or "incumplida" or "duplicada" or "robada");
+    private static bool IsCurrentPromiseStatus(string? status) =>
+        string.IsNullOrWhiteSpace(status)
+        || TextNormalization.Normalize(status) is "vigente" or "esperando pago" or "pendiente de pago";
+
+    private static bool IsAnotherAgentsActivePromise(PromiseActiveLock? activePromise, AgentUser agent) =>
+        activePromise is not null
+        && agent.IsAgent
+        && !TextNormalization.AgentId(activePromise.AgentId).Equals(agent.Id, StringComparison.OrdinalIgnoreCase);
 
     private async Task<ReconciledStatusResult> ReconciledStatusesAsync(
         AgentDataSnapshot snapshot,
@@ -1042,8 +1039,8 @@ public sealed class PromiseRegistrationService(
 
     private static string NormalizeRequired(string? value, string fallback) =>
         string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
-    private static InvalidOperationException ActivePromiseException(PromiseActiveLock activePromise) =>
-        new($"Este cliente ya tiene una promesa vigente ({activePromise.PromiseId}) para el {activePromise.PromiseDate:dd/MM/yyyy}.");
+    private static InvalidOperationException OtherAgentActivePromiseException(PromiseActiveLock activePromise) =>
+        new($"Este cliente ya tiene una promesa vigente ({activePromise.PromiseId}) para el {activePromise.PromiseDate:dd/MM/yyyy} registrada por otro agente. No puedes guardar una nueva promesa.");
 
     /// <summary>
     /// Una alta, modificación o baja cambia las candidatas del cruce aunque

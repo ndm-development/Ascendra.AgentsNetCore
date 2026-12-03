@@ -172,9 +172,13 @@ else
         {
             <p class="lookup-notice lookup-notice--error" role="status">No encontramos ese CLIENTE_UNICO en la cartera vigente.</p>
         }
-        else if (Lookup?.ActivePromise is { } activePromise)
+        else if (HasActivePromiseFromAnotherAgent && Lookup?.ActivePromise is { } activePromise)
         {
-            <p class="lookup-notice lookup-notice--attention" role="status">Este cliente ya tiene una promesa vigente (@activePromise.PromiseId) para el @activePromise.PromiseDate.ToString("dd/MM/yyyy").</p>
+            <p class="lookup-notice lookup-notice--error" role="status">Este cliente ya tiene una promesa vigente (@activePromise.PromiseId) para el @activePromise.PromiseDate.ToString("dd/MM/yyyy") registrada por otro agente. No puedes guardar una nueva promesa.</p>
+        }
+        else if (Lookup?.ActivePromise is { } ownActivePromise)
+        {
+            <p class="lookup-notice lookup-notice--attention" role="status">Este cliente ya tiene una promesa vigente (@ownActivePromise.PromiseId) para el @ownActivePromise.PromiseDate.ToString("dd/MM/yyyy").</p>
         }
         else if (!string.IsNullOrWhiteSpace(Notice) && !Saved)
         {
@@ -214,29 +218,32 @@ else
     private string ClientName => Lookup is { Exists: true } ? Lookup.ClientName : string.Empty;
     private bool HasValidPhoneNumber => Lookup is { Exists: true }
         && TextNormalization.Phone(ClientNumber).Length == 10;
+    private bool HasActivePromiseFromAnotherAgent => Session.User?.IsAgent == true
+        && Lookup?.ActivePromise is { } activePromise
+        && !TextNormalization.AgentId(activePromise.AgentId).Equals(Session.User.Id, StringComparison.OrdinalIgnoreCase);
     private string SaveButtonLabel => IsSaving ? "Guardando…"
         : Lookup is not { Exists: true } ? "Valida el cliente"
-        : Lookup.ActivePromise is not null ? "Promesa vigente"
+        : HasActivePromiseFromAnotherAgent ? "Promesa de otro agente"
         : !HasValidPhoneNumber ? "Selecciona el teléfono"
         : !HasValidPromiseData ? "Completa los datos"
         : "Registrar promesa";
     private string SaveHint => Lookup is not { Exists: true }
         ? "Valida el cliente"
-        : Lookup.ActivePromise is not null
-            ? "Promesa vigente"
+        : HasActivePromiseFromAnotherAgent
+            ? "Promesa registrada por otro agente"
             : !HasValidPhoneNumber
                 ? "Selecciona el teléfono"
                 : !HasValidPromiseData
                     ? "Completa los datos"
                     : "Listo para guardar";
-    private bool HasValidPromiseData => Lookup is { Exists: true, ActivePromise: null }
+    private bool HasValidPromiseData => Lookup is { Exists: true }
         && HasValidPhoneNumber
         && PromiseDate is not null
         && InitialAmount is not null && InitialAmount >= 0
         && WeeklyAmount is not null && WeeklyAmount >= 0
         && NumberOfWeeks is >= 0 and <= 255
         && PromiseRegistrations.Types.Contains(PromiseType, StringComparer.OrdinalIgnoreCase);
-    private bool CanSave => !IsSaving && HasValidPromiseData;
+    private bool CanSave => !IsSaving && !HasActivePromiseFromAnotherAgent && HasValidPromiseData;
     private string SelectedPhoneNumber
     {
         get => IsUsingCustomPhoneNumber ? CustomPhoneOption : ClientNumber;
