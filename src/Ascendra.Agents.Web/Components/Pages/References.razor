@@ -76,7 +76,7 @@
             }
             <div class="field">
                 <label for="disposition-channel">Canal</label>
-                <select id="disposition-channel" @bind="SelectedChannel" disabled="@(!CanChooseDisposition)">
+                <select id="disposition-channel" @bind="SelectedChannel" @bind:after="OnDispositionChannelChanged" disabled="@(!CanChooseDisposition)">
                     <option value="">Selecciona un canal</option>
                     @foreach (var channel in Dispositions.Channels)
                     {
@@ -88,7 +88,7 @@
                 <label for="disposition-outcome">Tipificación</label>
                 <select id="disposition-outcome" @bind="SelectedOutcome" @bind:after="OnDispositionOutcomeChanged" disabled="@string.IsNullOrWhiteSpace(SelectedChannel)">
                     <option value="">Selecciona una tipificación</option>
-                    @foreach (var category in Dispositions.Categories)
+                    @foreach (var category in Dispositions.CategoriesFor(SelectedChannel))
                     {
                         <optgroup label="@category.Name">
                             @foreach (var result in category.Results)
@@ -282,7 +282,7 @@ else if (Results.Count > 0)
         }
 
         var parts = SelectedOutcome.Split(OutcomeSeparator, 2, StringSplitOptions.None);
-        if (parts.Length != 2 || !Dispositions.ResultsFor(parts[0]).Contains(parts[1], StringComparer.OrdinalIgnoreCase))
+        if (parts.Length != 2 || !Dispositions.ResultsFor(parts[0], SelectedChannel).Contains(parts[1], StringComparer.OrdinalIgnoreCase))
         {
             ResetDispositionOutcome();
             return;
@@ -290,6 +290,18 @@ else if (Results.Count > 0)
 
         SelectedCategory = parts[0];
         SelectedResult = parts[1];
+    }
+
+    private void OnDispositionChannelChanged()
+    {
+        DispositionMessage = null;
+        DispositionSucceeded = false;
+        if (!string.IsNullOrWhiteSpace(SelectedCategory)
+            && !Dispositions.ResultsFor(SelectedCategory, SelectedChannel)
+                .Contains(SelectedResult, StringComparer.OrdinalIgnoreCase))
+        {
+            ResetDispositionOutcome();
+        }
     }
 
     private void ResetDispositionOutcome()

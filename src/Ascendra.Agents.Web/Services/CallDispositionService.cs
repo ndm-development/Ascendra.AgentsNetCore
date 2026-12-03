@@ -19,7 +19,7 @@ public sealed class CallDispositionService : IHostedService
     private const int SchemaVersion = 2;
     private const string SummaryIndexFileName = "summary-index-v2.jsonl";
     private static readonly IReadOnlyList<string> AvailableChannels =
-        ["Predictivo", "WhatsApp", "Manual", "SMS"];
+        ["Predictivo", "WhatsApp", "Manual", "SMS", "Rebote llamada", "Rebote WhatsApp"];
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
     private static readonly IReadOnlyList<CallDispositionDefinition> Definitions =
     [
@@ -36,6 +36,7 @@ public sealed class CallDispositionService : IHostedService
         new("Actualización Datos", "AD01", "Actualización teléfono", 130),
         new("Actualización Datos", "AD02", "Actualización domicilio", 120),
         new("Actualización Datos", "AD03", "Actualización correo", 110),
+        new("WhatsApp", "WA01", "Se envía WhatsApp", 105, "WhatsApp"),
         new("Contacto con Tercero", "TR01", "Mensaje con familiar", 100),
         new("Contacto con Tercero", "TR02", "Mensaje con tercero", 90),
         new("Contacto con Tercero", "TR03", "Desconoce titular", 80),
@@ -91,8 +92,17 @@ public sealed class CallDispositionService : IHostedService
     public IReadOnlyList<CallDispositionCategory> Categories => VisibleCatalog;
     public IReadOnlyList<string> Channels => AvailableChannels;
 
-    public IReadOnlyList<string> ResultsFor(string? category) => Definitions
-        .Where(definition => definition.Category.Equals(category?.Trim(), StringComparison.OrdinalIgnoreCase))
+    public IReadOnlyList<CallDispositionCategory> CategoriesFor(string? channel) => Definitions
+        .Where(definition => IsAvailableForChannel(definition, channel))
+        .GroupBy(definition => definition.Category, StringComparer.OrdinalIgnoreCase)
+        .Select(group => new CallDispositionCategory(
+            group.Key,
+            group.Select(definition => definition.Result).ToArray()))
+        .ToArray();
+
+    public IReadOnlyList<string> ResultsFor(string? category, string? channel = null) => Definitions
+        .Where(definition => definition.Category.Equals(category?.Trim(), StringComparison.OrdinalIgnoreCase)
+            && IsAvailableForChannel(definition, channel))
         .Select(definition => definition.Result)
         .ToArray();
 
@@ -250,19 +260,26 @@ public sealed class CallDispositionService : IHostedService
             throw new InvalidOperationException("Selecciona un cliente y un teléfono válido antes de registrar la llamada.");
         }
 
-        var outcome = Definitions.FirstOrDefault(definition =>
-            definition.Category.Equals(category?.Trim(), StringComparison.OrdinalIgnoreCase)
-            && definition.Result.Equals(result?.Trim(), StringComparison.OrdinalIgnoreCase));
-        if (outcome is null)
-        {
-            throw new InvalidOperationException("Selecciona una categoría y un resultado válidos.");
-        }
-
         var normalizedChannel = AvailableChannels.FirstOrDefault(available =>
             available.Equals(channel?.Trim(), StringComparison.OrdinalIgnoreCase));
         if (normalizedChannel is null)
         {
             throw new InvalidOperationException("Selecciona el canal de la gestión.");
+        }
+
+        var outcome = Definitions.FirstOrDefault(definition =>
+            definition.Category.Equals(category?.Trim(), StringComparison.OrdinalIgnoreCase)
+            && definition.Result.Equals(result?.Trim(), StringComparison.OrdinalIgnoreCase)
+            && IsAvailableForChannel(definition, normalizedChannel));
+        if (outcome is null)
+        {
+            var isWhatsAppOnlyOutcome = Definitions.Any(definition =>
+                definition.Category.Equals(category?.Trim(), StringComparison.OrdinalIgnoreCase)
+                && definition.Result.Equals(result?.Trim(), StringComparison.OrdinalIgnoreCase)
+                && definition.RequiredChannel is not null);
+            throw new InvalidOperationException(isWhatsAppOnlyOutcome
+                ? "La tipificación WhatsApp · Se envía WhatsApp solo está disponible con el canal WhatsApp."
+                : "Selecciona una categoría y un resultado válidos.");
         }
 
         var normalizedComment = NormalizeComment(comment);
@@ -626,6 +643,9 @@ public sealed class CallDispositionService : IHostedService
         stored.Comment ?? string.Empty);
 
     private static string NormalizeClientId(string? value) => (value ?? string.Empty).Trim();
+    private static bool IsAvailableForChannel(CallDispositionDefinition definition, string? channel) =>
+        definition.RequiredChannel is null
+        || definition.RequiredChannel.Equals(channel?.Trim(), StringComparison.OrdinalIgnoreCase);
     private static string NormalizeActorValue(string? value, string fallback) =>
         string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
     private static string NormalizeComment(string? value) => (value ?? string.Empty).Trim();
@@ -652,7 +672,8 @@ public sealed class CallDispositionService : IHostedService
         string Category,
         string Code,
         string Result,
-        int Weight);
+        int Weight,
+        string? RequiredChannel = null);
 
     private sealed record StoredCallDisposition(
         int SchemaVersion,
