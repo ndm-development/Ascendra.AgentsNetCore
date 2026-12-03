@@ -1155,3 +1155,40 @@ th, td { padding: 10px 12px; }
   .app-shell--appearance-open .side-navigation .appearance-control { z-index:161; }
   .app-shell--appearance-open .side-navigation .appearance-menu { z-index:162; }
 }
+
+/* Profundidad de cristal: las tarjetas conservan exactamente su transparencia,
+   pero ganan una sombra ambiental y un filo de luz que las separa del paisaje.
+   No se agregan filtros ni animación continua para no penalizar la fluidez. */
+.glass-card {
+  box-shadow:
+    var(--shadow),
+    0 22px 46px color-mix(in srgb, var(--ink) 12%, transparent),
+    0 2px 8px color-mix(in srgb, var(--accent) 7%, transparent);
+  transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+.glass-card::before {
+  left: 7%;
+  right: 7%;
+  opacity: .9;
+}
+.glass-card:not(.side-navigation):focus-within {
+  border-color: color-mix(in srgb, var(--glass-border) 76%, var(--accent) 24%);
+  box-shadow:
+    var(--shadow),
+    0 24px 48px color-mix(in srgb, var(--ink) 13%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--accent) 10%, transparent);
+}
+@media (hover:hover) and (pointer:fine) {
+  .glass-card:not(.brand-card):not(.side-navigation):hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--glass-border) 72%, var(--accent) 28%);
+    box-shadow:
+      var(--shadow),
+      0 30px 54px color-mix(in srgb, var(--ink) 15%, transparent),
+      0 0 0 1px color-mix(in srgb, var(--accent) 11%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .glass-card { transition: none; }
+  .glass-card:not(.brand-card):not(.side-navigation):hover { transform: none; }
+}
