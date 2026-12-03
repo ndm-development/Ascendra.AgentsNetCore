@@ -181,22 +181,14 @@
                                         </div>
                                     </header>
 
-                                    <section class="chat-recipient-picker" aria-label="Elige a quién escribir">
-                                        <div class="chat-recipient-picker__heading">
-                                            <span>Escribe a</span>
-                                            <small>Elige o escribe el nombre de una persona</small>
-                                        </div>
-                                        <div class="chat-recipient-picker__controls">
-                                            <button type="button" class="chat-recipient-picker__general @(CurrentChatMode == ChatMode.General ? "chat-recipient-picker__general--selected" : string.Empty)" aria-pressed="@(CurrentChatMode == ChatMode.General)" @onclick="SelectGeneralChat">
-                                                <span aria-hidden="true">✦</span> Equipo
-                                                @if (UnreadGeneralCount > 0)
-                                                {
-                                                    <small>@UnreadGeneralCount</small>
-                                                }
-                                            </button>
-                                            <div class="chat-recipient-picker__person">
-                                                <span>Privado</span>
-                                                <input type="search" @bind="ChatRecipientSearch" @bind:event="oninput" @bind:after="OnChatRecipientSearchChanged" @onfocus="OpenChatRecipientSuggestions" placeholder="Escribe un nombre…" autocomplete="off" aria-label="Escribe el destinatario del mensaje privado" aria-autocomplete="list" aria-expanded="@IsChatRecipientSuggestionsOpen" aria-controls="chat-private-recipients" />
+                                    <div class="chat-panel__workspace">
+                                        <aside class="chat-conversation-list" aria-label="Conversaciones">
+                                            <div class="chat-conversation-list__heading">
+                                                <span>Conversaciones</span>
+                                                <small>@(RecentChatRecipients.Count > 0 ? $"{RecentChatRecipients.Count} recientes" : "Nueva conversación")</small>
+                                            </div>
+                                            <div class="chat-recipient-picker__person chat-conversation-search">
+                                                <input type="search" @bind="ChatRecipientSearch" @bind:event="oninput" @bind:after="OnChatRecipientSearchChanged" @onfocus="OpenChatRecipientSuggestions" placeholder="Buscar persona…" autocomplete="off" aria-label="Buscar destinatario de mensaje privado" aria-autocomplete="list" aria-expanded="@IsChatRecipientSuggestionsOpen" aria-controls="chat-private-recipients" />
                                                 @if (IsChatRecipientSuggestionsOpen)
                                                 {
                                                     <div id="chat-private-recipients" class="recipient-suggestions" aria-label="@ChatRecipientSuggestionsLabel">
@@ -211,83 +203,121 @@
                                                             {
                                                                 <button type="button" class="recipient-suggestions__option" aria-pressed="@string.Equals(SelectedChatRecipient, user.Username, StringComparison.OrdinalIgnoreCase)" @onclick="() => SelectChatRecipient(user)">
                                                                     <strong>@user.DisplayName</strong>
-                                                                    <span>Activo · @(IsOnline(user) ? "En línea" : "Sin conexión")</span>
+                                                                    <span>@(IsOnline(user) ? "En línea" : "Sin conexión")</span>
                                                                 </button>
                                                             }
                                                         }
                                                     </div>
                                                 }
                                             </div>
-                                        </div>
-                                    </section>
-
-                                    <div class="chat-thread" @ref="ChatThreadElement" aria-live="polite">
-                                        @if (VisibleChatMessages.Count == 0)
-                                        {
-                                            <p class="chat-thread__empty">@(CurrentChatMode == ChatMode.General ? "Aún no hay mensajes. Saluda al equipo." : string.IsNullOrWhiteSpace(SelectedChatRecipient) ? "Elige una persona para abrir una conversación privada." : "Escribe tu primer mensaje a esta persona.")</p>
-                                        }
-                                        else
-                                        {
-                                            @foreach (var message in VisibleChatMessages)
-                                            {
-                                                <article class="chat-message @(IsOwnMessage(message) ? "chat-message--own" : null)">
-                                                    <div class="chat-message__meta">
-                                                        <strong>@(IsOwnMessage(message) ? "Tú" : message.Sender.DisplayName)</strong>
-                                                        @if (message.Recipient is not null)
-                                                        {
-                                                            <span>para @RecipientLabel(message)</span>
-                                                        }
-                                                        <time datetime="@message.SentAt.ToString("O")">@OperationalClock.Format(message.SentAt, "HH:mm")</time>
-                                                    </div>
-                                                    @if (!string.IsNullOrWhiteSpace(message.Content))
+                                            <div class="chat-conversation-list__items">
+                                                <button type="button" class="chat-conversation @(CurrentChatMode == ChatMode.General ? "chat-conversation--selected" : string.Empty)" aria-pressed="@(CurrentChatMode == ChatMode.General)" @onclick="SelectGeneralChat">
+                                                    <span class="chat-conversation__avatar chat-conversation__avatar--team" aria-hidden="true">✦</span>
+                                                    <span class="chat-conversation__content">
+                                                        <strong>Equipo</strong>
+                                                        <small>@(UnreadGeneralCount > 0 ? "Hay mensajes nuevos" : "Canal general")</small>
+                                                    </span>
+                                                    @if (UnreadGeneralCount > 0)
                                                     {
-                                                        <p>@message.Content</p>
+                                                        <span class="chat-conversation__badge" aria-label="@($"{UnreadGeneralCount} mensaje(s) sin leer")">@UnreadGeneralCount</span>
                                                     }
-                                                    @if (message.Attachment is not null)
-                                                    {
-                                                        <a class="chat-message__image" href="@($"/chat/attachments/{message.Attachment.Id}")" target="_blank" rel="noopener"><img src="@($"/chat/attachments/{message.Attachment.Id}")" alt="Imagen adjunta por @message.Sender.DisplayName" /></a>
-                                                    }
-                                                </article>
-                                            }
-                                        }
-                                    </div>
-
-                                    <form class="chat-composer" @onsubmit="SendChatMessageAsync" @onsubmit:preventDefault="true">
-                                        <div class="chat-composer__body">
-                                            <textarea @bind="ChatDraft" @onkeydown="HandleChatComposerKeyDownAsync" maxlength="500" rows="3" placeholder="Escribe un mensaje…" aria-label="Mensaje"></textarea>
-                                            @if (PendingChatAttachment is not null)
-                                            {
-                                                <div class="chat-composer__attachment">
-                                                    <img src="@ChatAttachmentUrl(PendingChatAttachment)" alt="Imagen lista para enviar" />
-                                                    <span>@PendingChatAttachment.FileName</span>
-                                                    <button type="button" @onclick="RemoveChatAttachment">Quitar</button>
-                                                </div>
-                                            }
-                                        </div>
-                                        <div class="chat-composer__footer">
-                                            @if (!string.IsNullOrWhiteSpace(ChatError))
-                                            {
-                                                <span class="chat-composer__error" role="status">@ChatError</span>
-                                            }
-                                            <div class="chat-composer__actions">
-                                                <button type="button" class="chat-emoji-button" @onclick="ToggleChatEmojiPicker" aria-label="Insertar emoji" aria-expanded="@IsChatEmojiPickerOpen">☺</button>
-                                                @if (IsChatEmojiPickerOpen)
+                                                </button>
+                                                @foreach (var user in RecentChatRecipients)
                                                 {
-                                                    <div class="chat-emoji-picker" role="group" aria-label="Emojis para insertar">
-                                                        @foreach (var emoji in ChatEmojis)
+                                                    var unreadCount = UnreadConversationCount(user);
+                                                    <button type="button" class="chat-conversation @(string.Equals(SelectedChatRecipient, user.Username, StringComparison.OrdinalIgnoreCase) && CurrentChatMode == ChatMode.Private ? "chat-conversation--selected" : string.Empty)" aria-pressed="@string.Equals(SelectedChatRecipient, user.Username, StringComparison.OrdinalIgnoreCase)" @onclick="() => SelectChatRecipient(user)">
+                                                        <span class="chat-conversation__avatar" aria-hidden="true">@ParticipantInitials(user)</span>
+                                                        <span class="chat-conversation__content">
+                                                            <strong>@user.DisplayName</strong>
+                                                            <small>@ConversationPreview(user)</small>
+                                                        </span>
+                                                        <span class="chat-conversation__status @(IsOnline(user) ? "chat-conversation__status--online" : string.Empty)" aria-label="@(IsOnline(user) ? "En línea" : "Sin conexión")"></span>
+                                                        @if (unreadCount > 0)
                                                         {
-                                                            <button type="button" title="@emoji.Label" aria-label="@emoji.Label" @onclick="() => AddChatEmoji(emoji.Value)">@emoji.Value</button>
+                                                            <span class="chat-conversation__badge" aria-label="@($"{unreadCount} mensaje(s) sin leer")">@unreadCount</span>
                                                         }
-                                                    </div>
+                                                    </button>
                                                 }
-                                                <label class="chat-attach-button" title="Adjuntar imagen (máximo 4 MB)">
-                                                    <span aria-hidden="true">▧</span> Imagen
-                                                    <InputFile @key="ChatAttachmentInputKey" OnChange="SelectChatImageAsync" accept="image/png,image/jpeg,image/gif,image/webp" aria-label="Adjuntar imagen" />
-                                                </label>
-                                                <button type="submit" class="chat-send-button" disabled="@(CurrentChatMode == ChatMode.Private && !CanSendPrivateMessage)">Enviar</button>
                                             </div>
-                                        </div>
-                                    </form>
+                                        </aside>
+
+                                        <section class="chat-thread-pane" aria-label="Conversación actual" @onclick="CloseChatRecipientSuggestions">
+                                            <header class="chat-thread-pane__header">
+                                                <span class="chat-thread-pane__avatar" aria-hidden="true">@(CurrentChatMode == ChatMode.General ? "✦" : ParticipantInitials(SelectedChatParticipant))</span>
+                                                <span>
+                                                    <strong>@CurrentChatTitle</strong>
+                                                    <small>@CurrentChatSubtitle</small>
+                                                </span>
+                                            </header>
+                                            <div class="chat-thread" @ref="ChatThreadElement" aria-live="polite">
+                                                @if (VisibleChatMessages.Count == 0)
+                                                {
+                                                    <p class="chat-thread__empty">@(CurrentChatMode == ChatMode.General ? "Aún no hay mensajes. Saluda al equipo." : string.IsNullOrWhiteSpace(SelectedChatRecipient) ? "Busca una persona para iniciar una conversación privada." : "Escribe tu primer mensaje a esta persona.")</p>
+                                                }
+                                                else
+                                                {
+                                                    @foreach (var message in VisibleChatMessages)
+                                                    {
+                                                        <article class="chat-message @(IsOwnMessage(message) ? "chat-message--own" : null)">
+                                                            <div class="chat-message__meta">
+                                                                <strong>@(IsOwnMessage(message) ? "Tú" : message.Sender.DisplayName)</strong>
+                                                                @if (message.Recipient is not null)
+                                                                {
+                                                                    <span>para @RecipientLabel(message)</span>
+                                                                }
+                                                                <time datetime="@message.SentAt.ToString("O")">@OperationalClock.Format(message.SentAt, "HH:mm")</time>
+                                                            </div>
+                                                            @if (!string.IsNullOrWhiteSpace(message.Content))
+                                                            {
+                                                                <p>@message.Content</p>
+                                                            }
+                                                            @if (message.Attachment is not null)
+                                                            {
+                                                                <a class="chat-message__image" href="@($"/chat/attachments/{message.Attachment.Id}")" target="_blank" rel="noopener"><img src="@($"/chat/attachments/{message.Attachment.Id}")" alt="Imagen adjunta por @message.Sender.DisplayName" /></a>
+                                                            }
+                                                        </article>
+                                                    }
+                                                }
+                                            </div>
+
+                                            <form class="chat-composer" @onsubmit="SendChatMessageAsync" @onsubmit:preventDefault="true">
+                                                <div class="chat-composer__body">
+                                                    <textarea @bind="ChatDraft" @onkeydown="HandleChatComposerKeyDownAsync" maxlength="500" rows="3" placeholder="Escribe un mensaje…" aria-label="Mensaje"></textarea>
+                                                    @if (PendingChatAttachment is not null)
+                                                    {
+                                                        <div class="chat-composer__attachment">
+                                                            <img src="@ChatAttachmentUrl(PendingChatAttachment)" alt="Imagen lista para enviar" />
+                                                            <span>@PendingChatAttachment.FileName</span>
+                                                            <button type="button" @onclick="RemoveChatAttachment">Quitar</button>
+                                                        </div>
+                                                    }
+                                                </div>
+                                                <div class="chat-composer__footer">
+                                                    @if (!string.IsNullOrWhiteSpace(ChatError))
+                                                    {
+                                                        <span class="chat-composer__error" role="status">@ChatError</span>
+                                                    }
+                                                    <div class="chat-composer__actions">
+                                                        <button type="button" class="chat-emoji-button" @onclick="ToggleChatEmojiPicker" aria-label="Insertar emoji" aria-expanded="@IsChatEmojiPickerOpen">☺</button>
+                                                        @if (IsChatEmojiPickerOpen)
+                                                        {
+                                                            <div class="chat-emoji-picker" role="group" aria-label="Emojis para insertar">
+                                                                @foreach (var emoji in ChatEmojis)
+                                                                {
+                                                                    <button type="button" title="@emoji.Label" aria-label="@emoji.Label" @onclick="() => AddChatEmoji(emoji.Value)">@emoji.Value</button>
+                                                                }
+                                                            </div>
+                                                        }
+                                                        <label class="chat-attach-button" title="Adjuntar imagen (máximo 4 MB)">
+                                                            <span aria-hidden="true">▧</span> Imagen
+                                                            <InputFile @key="ChatAttachmentInputKey" OnChange="SelectChatImageAsync" accept="image/png,image/jpeg,image/gif,image/webp" aria-label="Adjuntar imagen" />
+                                                        </label>
+                                                        <button type="submit" class="chat-send-button" disabled="@(CurrentChatMode == ChatMode.Private && !CanSendPrivateMessage)">Enviar</button>
+                                                    </div>
+                                                </div>
+                                            </form>
+                                        </section>
+                                    </div>
                                 </aside>
                             }
                         </div>
@@ -460,7 +490,6 @@
         .Where(item => item.LastMessageAt is not null)
         .OrderByDescending(item => item.LastMessageAt)
         .Select(item => item.User)
-        .Take(5)
         .ToArray();
     private IReadOnlyList<ChatParticipant> ChatRecipientSuggestions
     {
@@ -500,6 +529,16 @@
     private int UnreadPrivateCount => UnreadIncomingMessages.Count(message => message.Recipient is not null);
     private bool CanSendPrivateMessage => PrivateConversationRecipients.Any(user =>
         string.Equals(user.Username, SelectedChatRecipient, StringComparison.OrdinalIgnoreCase));
+    private ChatParticipant? SelectedChatParticipant => PrivateConversationRecipients.FirstOrDefault(user =>
+        string.Equals(user.Username, SelectedChatRecipient, StringComparison.OrdinalIgnoreCase));
+    private string CurrentChatTitle => CurrentChatMode == ChatMode.General
+        ? "Equipo"
+        : SelectedChatParticipant?.DisplayName ?? "Nueva conversación";
+    private string CurrentChatSubtitle => CurrentChatMode == ChatMode.General
+        ? $"{OnlineChatUsers.Count} conectados"
+        : SelectedChatParticipant is null
+            ? "Busca una persona para empezar"
+            : IsOnline(SelectedChatParticipant) ? "En línea" : "Conversación privada";
 
     private void ToggleChatPanel()
     {
@@ -541,6 +580,7 @@
         IsChatOpen = false;
         IsAppearanceMenuOpen = false;
         IsChatEmojiPickerOpen = false;
+        IsChatRecipientSuggestionsOpen = false;
     }
 
     private async Task CheckDueRemindersAsync()
@@ -637,15 +677,9 @@
 
     private void OnChatRecipientSearchChanged()
     {
-        CurrentChatMode = ChatMode.Private;
-        var normalizedSearch = TextNormalization.Normalize(ChatRecipientSearch);
-        var exactMatch = PrivateConversationRecipients.FirstOrDefault(user => string.Equals(TextNormalization.Normalize(user.DisplayName), normalizedSearch, StringComparison.Ordinal)
-            || string.Equals(TextNormalization.Normalize(user.Username), normalizedSearch, StringComparison.Ordinal));
-        SelectedChatRecipient = exactMatch?.Username ?? string.Empty;
         IsChatRecipientSuggestionsOpen = true;
         ChatError = null;
         IsChatEmojiPickerOpen = false;
-        MarkVisibleChatMessagesRead();
     }
 
     private void OpenChatRecipientSuggestions() => IsChatRecipientSuggestionsOpen = true;
@@ -654,7 +688,7 @@
     {
         CurrentChatMode = ChatMode.Private;
         SelectedChatRecipient = recipient.Username;
-        ChatRecipientSearch = recipient.DisplayName;
+        ChatRecipientSearch = string.Empty;
         IsChatRecipientSuggestionsOpen = false;
         ScrollChatThreadToBottom = true;
         ChatError = null;
@@ -667,6 +701,30 @@
                 && string.Equals(message.Recipient.Username, recipient.Username, StringComparison.OrdinalIgnoreCase))
             || (string.Equals(message.Sender.Username, recipient.Username, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(message.Recipient.Username, ChatParticipant?.Username, StringComparison.OrdinalIgnoreCase)));
+
+    private int UnreadConversationCount(ChatParticipant recipient) => UnreadIncomingMessages.Count(message =>
+        IsPrivateConversationWith(message, recipient));
+
+    private string ConversationPreview(ChatParticipant recipient)
+    {
+        var latest = ChatState.Messages.LastOrDefault(message => IsPrivateConversationWith(message, recipient));
+        if (latest is null) return "Sin mensajes todavía";
+
+        var prefix = IsOwnMessage(latest) ? "Tú: " : string.Empty;
+        if (string.IsNullOrWhiteSpace(latest.Content)) return $"{prefix}Imagen adjunta";
+        return $"{prefix}{latest.Content.Replace(Environment.NewLine, " ").Trim()}";
+    }
+
+    private static string ParticipantInitials(ChatParticipant? participant)
+    {
+        if (participant is null) return "…";
+        var words = participant.DisplayName
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Take(2)
+            .Select(word => char.ToUpperInvariant(word[0]));
+        var initials = string.Concat(words);
+        return string.IsNullOrWhiteSpace(initials) ? "?" : initials;
+    }
 
     private static bool RecipientMatches(ChatParticipant user, string normalizedSearch) =>
         TextNormalization.Normalize(user.DisplayName).Contains(normalizedSearch, StringComparison.Ordinal)
@@ -681,6 +739,8 @@
             : IsOwnMessage(message) ? message.Recipient.DisplayName : "ti";
 
     private void ToggleChatEmojiPicker() => IsChatEmojiPickerOpen = !IsChatEmojiPickerOpen;
+
+    private void CloseChatRecipientSuggestions() => IsChatRecipientSuggestionsOpen = false;
 
     private void AddChatEmoji(string emoji)
     {
