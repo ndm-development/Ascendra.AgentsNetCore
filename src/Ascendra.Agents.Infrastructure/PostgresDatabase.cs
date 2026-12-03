@@ -194,7 +194,8 @@ public sealed class PostgresDatabase(
             attachment_id uuid NULL,
             attachment_file_name text NULL,
             attachment_content_type text NULL,
-            attachment_length bigint NULL
+            attachment_length bigint NULL,
+            recipient_read_at timestamptz NULL
         );
         CREATE INDEX IF NOT EXISTS ix_chat_messages_sent_at ON chat_messages (sent_at DESC);
         CREATE INDEX IF NOT EXISTS ix_chat_messages_private ON chat_messages (sender_username, recipient_username, sent_at DESC)

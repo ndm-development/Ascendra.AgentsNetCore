@@ -624,5 +624,15 @@ public static class DatabaseMigrations
                 END IF;
             END $$;
             """),
+        new("2026-12-03-12-chat-read-receipts", """
+            -- Cada mensaje privado guarda únicamente el primer instante en
+            -- que su destinatario lo abrió. No aplica a mensajes generales
+            -- ni permite que otro usuario declare una lectura ajena.
+            ALTER TABLE chat_messages
+                ADD COLUMN IF NOT EXISTS recipient_read_at timestamptz NULL;
+            CREATE INDEX IF NOT EXISTS ix_chat_messages_private_unread
+                ON chat_messages (recipient_username, sent_at DESC)
+                WHERE recipient_username IS NOT NULL AND recipient_read_at IS NULL;
+            """),
     ];
 }

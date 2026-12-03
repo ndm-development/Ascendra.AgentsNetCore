@@ -211,7 +211,7 @@
                                                 }
                                             </div>
                                             <div class="chat-conversation-list__items">
-                                                <button type="button" class="chat-conversation @(CurrentChatMode == ChatMode.General ? "chat-conversation--selected" : string.Empty)" aria-pressed="@(CurrentChatMode == ChatMode.General)" @onclick="SelectGeneralChat">
+                                                <button type="button" class="chat-conversation @(CurrentChatMode == ChatMode.General ? "chat-conversation--selected" : string.Empty) @(UnreadGeneralCount > 0 ? "chat-conversation--unread" : string.Empty)" aria-pressed="@(CurrentChatMode == ChatMode.General)" @onclick="SelectGeneralChat">
                                                     <span class="chat-conversation__avatar chat-conversation__avatar--team" aria-hidden="true">✦</span>
                                                     <span class="chat-conversation__content">
                                                         <strong>Equipo</strong>
@@ -225,7 +225,7 @@
                                                 @foreach (var user in RecentChatRecipients)
                                                 {
                                                     var unreadCount = UnreadConversationCount(user);
-                                                    <button type="button" class="chat-conversation @(string.Equals(SelectedChatRecipient, user.Username, StringComparison.OrdinalIgnoreCase) && CurrentChatMode == ChatMode.Private ? "chat-conversation--selected" : string.Empty)" aria-pressed="@string.Equals(SelectedChatRecipient, user.Username, StringComparison.OrdinalIgnoreCase)" @onclick="() => SelectChatRecipient(user)">
+                                                    <button type="button" class="chat-conversation @(string.Equals(SelectedChatRecipient, user.Username, StringComparison.OrdinalIgnoreCase) && CurrentChatMode == ChatMode.Private ? "chat-conversation--selected" : string.Empty) @(unreadCount > 0 ? "chat-conversation--unread" : string.Empty)" aria-pressed="@string.Equals(SelectedChatRecipient, user.Username, StringComparison.OrdinalIgnoreCase)" @onclick="() => SelectChatRecipient(user)">
                                                         <span class="chat-conversation__avatar" aria-hidden="true">@ParticipantInitials(user)</span>
                                                         <span class="chat-conversation__content">
                                                             <strong>@user.DisplayName</strong>
@@ -266,6 +266,10 @@
                                                                     <span>para @RecipientLabel(message)</span>
                                                                 }
                                                                 <time datetime="@message.SentAt.ToString("O")">@OperationalClock.Format(message.SentAt, "HH:mm")</time>
+                                                                @if (IsOwnPrivateMessage(message))
+                                                                {
+                                                                    <span class="chat-message__receipt @(WasReadByRecipient(message) ? "chat-message__receipt--seen" : string.Empty)" title="@(WasReadByRecipient(message) ? "Visto por la persona destinataria" : "Enviado; pendiente de lectura")" aria-label="@(WasReadByRecipient(message) ? "Mensaje visto" : "Mensaje enviado")">@(WasReadByRecipient(message) ? "✓✓ Visto" : "✓ Enviado")</span>
+                                                                }
                                                             </div>
                                                             @if (!string.IsNullOrWhiteSpace(message.Content))
                                                             {
@@ -380,6 +384,7 @@
     private bool ChatRegistered { get; set; }
     private bool IsDisposed { get; set; }
     private readonly HashSet<Guid> ReadChatMessageIds = [];
+    private readonly HashSet<Guid> PendingPrivateReadReceiptIds = [];
     private ChatMode CurrentChatMode { get; set; } = ChatMode.General;
     private string SelectedChatRecipient { get; set; } = string.Empty;
     private string ChatRecipientSearch { get; set; } = string.Empty;
@@ -733,6 +738,10 @@
     private bool IsOwnMessage(ChatMessage message) => ChatParticipant is not null
         && string.Equals(message.Sender.Username, ChatParticipant.Username, StringComparison.OrdinalIgnoreCase);
 
+    private bool IsOwnPrivateMessage(ChatMessage message) => IsOwnMessage(message) && message.Recipient is not null;
+
+    private static bool WasReadByRecipient(ChatMessage message) => message.RecipientReadAt is not null;
+
     private string RecipientLabel(ChatMessage message) =>
         message.Recipient is null
             ? string.Empty
@@ -866,11 +875,34 @@
     {
         if (!IsChatOpen) return;
         var readAnyMessage = false;
+        var privateMessagesToConfirm = new List<Guid>();
         foreach (var message in VisibleChatMessages)
         {
             readAnyMessage |= ReadChatMessageIds.Add(message.Id);
+            if (ChatParticipant is not null
+                && message.RecipientReadAt is null
+                && message.Recipient is not null
+                && string.Equals(message.Recipient.Username, ChatParticipant.Username, StringComparison.OrdinalIgnoreCase)
+                && PendingPrivateReadReceiptIds.Add(message.Id))
+            {
+                privateMessagesToConfirm.Add(message.Id);
+            }
         }
         if (readAnyMessage) _ = PersistReadChatMessagesAsync();
+        if (privateMessagesToConfirm.Count > 0) _ = ConfirmPrivateMessagesReadAsync(privateMessagesToConfirm);
+    }
+
+    private async Task ConfirmPrivateMessagesReadAsync(IReadOnlyList<Guid> messageIds)
+    {
+        if (ChatParticipant is null) return;
+        try
+        {
+            await Chat.MarkPrivateMessagesReadAsync(ChatParticipant, messageIds);
+        }
+        finally
+        {
+            foreach (var messageId in messageIds) PendingPrivateReadReceiptIds.Remove(messageId);
+        }
     }
 
     private async Task<bool> RestoreReadChatMessagesAsync()

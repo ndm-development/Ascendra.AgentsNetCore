@@ -136,6 +136,54 @@ public sealed class EphemeralChatService : IHostedService, IDisposable
         await AddMessageAsync(sender, recipient, content, attachment);
     }
 
+    /// <summary>
+    /// Registra el primer momento en que el destinatario abrió un mensaje
+    /// privado. El remitente puede consultar ese dato como confirmación de
+    /// lectura; ningún tercero puede asignarlo en nombre del destinatario.
+    /// </summary>
+    public async Task MarkPrivateMessagesReadAsync(ChatParticipant reader, IEnumerable<Guid> messageIds)
+    {
+        var candidates = messageIds.Distinct().ToArray();
+        if (candidates.Length == 0) return;
+
+        var receipts = new Dictionary<Guid, DateTimeOffset>();
+        try
+        {
+            await using var connection = await _database.OpenConnectionAsync();
+            await using var command = new NpgsqlCommand("""
+                UPDATE chat_messages
+                SET recipient_read_at = COALESCE(recipient_read_at, now())
+                WHERE id = ANY(@messageIds)
+                  AND recipient_username = @readerUsername
+                  AND recipient_read_at IS NULL
+                RETURNING id, recipient_read_at;
+                """, connection);
+            command.Parameters.AddWithValue("messageIds", NpgsqlDbType.Array | NpgsqlDbType.Uuid, candidates);
+            command.Parameters.AddWithValue("readerUsername", reader.Username);
+            await using var result = await command.ExecuteReaderAsync();
+            while (await result.ReadAsync())
+            {
+                receipts[result.GetGuid(0)] = result.GetFieldValue<DateTimeOffset>(1);
+            }
+        }
+        catch (Exception exception) when (exception is PostgresException or NpgsqlException or TimeoutException)
+        {
+            _logger.LogWarning(exception, "No se pudo registrar la confirmación de lectura del chat.");
+            return;
+        }
+
+        if (receipts.Count == 0) return;
+        lock (_gate)
+        {
+            foreach (var receipt in receipts)
+            {
+                var index = _messages.FindIndex(message => message.Id == receipt.Key);
+                if (index >= 0) _messages[index] = _messages[index] with { RecipientReadAt = receipt.Value };
+            }
+        }
+        NotifyChanged();
+    }
+
     private ChatParticipant? ActiveParticipantFor(string? username)
     {
         if (string.IsNullOrWhiteSpace(username)) return null;
@@ -342,7 +390,8 @@ public sealed class EphemeralChatService : IHostedService, IDisposable
                    sender_username, sender_display_name, sender_role,
                    recipient_username, recipient_display_name, recipient_role,
                    content,
-                   attachment_id, attachment_file_name, attachment_content_type, attachment_length
+                   attachment_id, attachment_file_name, attachment_content_type, attachment_length,
+                   recipient_read_at
             FROM chat_messages
             WHERE sent_at >= @cutoff
             ORDER BY sent_at DESC
@@ -416,7 +465,8 @@ public sealed class EphemeralChatService : IHostedService, IDisposable
             new ChatParticipant(reader.GetString(2), reader.GetString(3), ReadRole(reader.GetString(4))),
             recipient,
             reader.GetString(8),
-            attachment);
+            attachment,
+            reader.IsDBNull(13) ? null : reader.GetFieldValue<DateTimeOffset>(13));
     }
 
     private static ChatUserRole ReadRole(string value) => Enum.TryParse<ChatUserRole>(value, ignoreCase: true, out var role)
@@ -659,7 +709,8 @@ public sealed record ChatMessage(
     ChatParticipant Sender,
     ChatParticipant? Recipient,
     string Content,
-    ChatAttachment? Attachment = null);
+    ChatAttachment? Attachment = null,
+    DateTimeOffset? RecipientReadAt = null);
 
 public sealed record ChatJournal(IReadOnlyList<ChatMessage> Messages);
 
