@@ -14,9 +14,6 @@
 
 @{
     var scope = Queries.FilterByClient(Queries.TeamScope(), ClientQuery);
-    if (_week == 0) _week = Queries.CurrentWeek(scope);
-    if (_week == 0) _week = System.Globalization.ISOWeek.GetWeekOfYear(
-        OperationalClock.Date(DateTimeOffset.UtcNow).ToDateTime(TimeOnly.MinValue));
     var teamPayments = FilterPayments(scope).ToArray();
     var teamPromises = FilterDatabasePromises().ToArray();
     var paymentPageCount = PageCount(teamPayments.Length);
@@ -163,36 +160,52 @@
     else
     {
         <section class="team-console__filters glass-card" aria-label="Filtros del equipo">
-            @if (ActiveSection != TeamSection.Promises)
-            {
-                <div class="field compact-field">
-                    <label for="team-week">Semana</label>
-                    <select id="team-week" @bind="_week" @bind:after="ResetTablePages">
-                        @foreach (var week in scope.Weeks) { <option value="@week">Semana @week</option> }
-                    </select>
-                </div>
-            }
-            <div class="field">
+            <div class="field team-agent-field">
                 <label for="team-agent">Agente</label>
-                <select id="team-agent" @bind="SelectedAgent" @bind:after="ResetTablePages">
-                    <option value="">Todo el equipo</option>
-                    @foreach (var agent in ActiveSection == TeamSection.Promises ? TeamPromiseAgents : Queries.AgentNames(scope)) { <option value="@agent">@agent</option> }
-                </select>
+                <input id="team-agent" type="search" @bind="AgentSearch" @bind:event="oninput" @bind:after="OnAgentSearchChanged" @onfocus="OpenAgentSuggestions" placeholder="Escribe el nombre del agente" autocomplete="off" aria-autocomplete="list" aria-expanded="@IsAgentSuggestionsOpen" aria-controls="team-agent-suggestions" />
+                @if (IsAgentSuggestionsOpen)
+                {
+                    <div id="team-agent-suggestions" class="team-agent-suggestions" aria-label="@AgentSuggestionsLabel">
+                        <span class="team-agent-suggestions__label">@AgentSuggestionsLabel</span>
+                        @if (AgentSuggestions.Count == 0)
+                        {
+                            <p class="team-agent-suggestions__empty">No hay agentes que coincidan.</p>
+                        }
+                        else
+                        {
+                            @foreach (var agent in AgentSuggestions)
+                            {
+                                <button type="button" class="team-agent-suggestions__option" aria-pressed="@string.Equals(SelectedAgentId, agent.Id, StringComparison.OrdinalIgnoreCase)" @onclick="() => SelectAgent(agent)">
+                                    <strong>@agent.DisplayName</strong>
+                                    <span>ID @agent.Id</span>
+                                </button>
+                            }
+                        }
+                    </div>
+                }
             </div>
             <div class="field client-query-field">
                 <label for="team-client">Cliente único</label>
                 <input id="team-client" @bind="ClientQuery" @bind:event="oninput" @bind:after="ResetTablePages" placeholder="Buscar cliente" />
             </div>
-            <div class="field">
-                <label for="team-start">Fecha inicial</label>
-                <input id="team-start" type="date" @bind="StartDate" @bind:after="ResetTablePages" />
-            </div>
-            <div class="field">
-                <label for="team-end">Fecha final</label>
-                <input id="team-end" type="date" @bind="EndDate" @bind:after="ResetTablePages" />
-            </div>
             @if (ActiveSection == TeamSection.Promises)
             {
+                <div class="field">
+                    <label for="team-promise-start">Fecha promesa desde</label>
+                    <input id="team-promise-start" type="date" @bind="PromiseStartDate" @bind:after="ResetTablePages" />
+                </div>
+                <div class="field">
+                    <label for="team-promise-end">Fecha promesa hasta</label>
+                    <input id="team-promise-end" type="date" @bind="PromiseEndDate" @bind:after="ResetTablePages" />
+                </div>
+                <div class="field">
+                    <label for="team-created-start">Fecha creación desde</label>
+                    <input id="team-created-start" type="date" @bind="CreatedStartDate" @bind:after="ResetTablePages" />
+                </div>
+                <div class="field">
+                    <label for="team-created-end">Fecha creación hasta</label>
+                    <input id="team-created-end" type="date" @bind="CreatedEndDate" @bind:after="ResetTablePages" />
+                </div>
                 <div class="field compact-field">
                     <label for="team-promise-id">ID de promesa</label>
                     <input id="team-promise-id" @bind="PromiseIdQuery" @bind:event="oninput" @bind:after="ResetTablePages" inputmode="numeric" maxlength="10" placeholder="Ej. 10020" />
@@ -212,8 +225,18 @@
                     </select>
                 </div>
             }
-            else if (!Session.IsSupervisor)
+            else
             {
+                <div class="field">
+                    <label for="team-payment-start">Fecha de pago desde</label>
+                    <input id="team-payment-start" type="date" @bind="PaymentStartDate" @bind:after="ResetTablePages" />
+                </div>
+                <div class="field">
+                    <label for="team-payment-end">Fecha de pago hasta</label>
+                    <input id="team-payment-end" type="date" @bind="PaymentEndDate" @bind:after="ResetTablePages" />
+                </div>
+                @if (!Session.IsSupervisor)
+                {
                 <div class="field">
                     <label for="team-payment-origin">Clasificación</label>
                     <select id="team-payment-origin" @bind="SelectedPaymentOrigin" @bind:after="ResetTablePages">
@@ -222,6 +245,7 @@
                         <option value="organico">Orgánico</option>
                     </select>
                 </div>
+                }
             }
             <button type="button" class="secondary-button filter-reset" @onclick="ClearFilters">Limpiar filtros</button>
         </section>
@@ -336,18 +360,23 @@
         ("🎄", "Navidad"), ("🎁", "Regalo"), ("🎂", "Cumpleaños"), ("🥳", "Fiesta"), ("👍", "Pulgar arriba"), ("🙏", "Gracias"),
         ("📌", "Importante"), ("⚠️", "Atención"), ("⏱️", "Pendiente"), ("🎯", "Objetivo"), ("🚨", "Alerta"), ("📎", "Adjunto"),
     ];
-    private int _week;
     private const int TeamTablePageSize = 100;
     private int PaymentTablePage { get; set; } = 1;
     private int PromiseTablePage { get; set; } = 1;
     private string ClientQuery { get; set; } = string.Empty;
     private string PromiseIdQuery { get; set; } = string.Empty;
-    private string SelectedAgent { get; set; } = string.Empty;
+    private string AgentSearch { get; set; } = string.Empty;
+    private string SelectedAgentId { get; set; } = string.Empty;
+    private bool IsAgentSuggestionsOpen { get; set; }
     private string SelectedStatus { get; set; } = string.Empty;
     private string SelectedPaymentOrigin { get; set; } = string.Empty;
     private string SelectedPromiseType { get; set; } = string.Empty;
-    private DateOnly? StartDate { get; set; }
-    private DateOnly? EndDate { get; set; }
+    private DateOnly? PaymentStartDate { get; set; }
+    private DateOnly? PaymentEndDate { get; set; }
+    private DateOnly? PromiseStartDate { get; set; }
+    private DateOnly? PromiseEndDate { get; set; }
+    private DateOnly? CreatedStartDate { get; set; }
+    private DateOnly? CreatedEndDate { get; set; }
     private IReadOnlyList<DatabasePromiseEntry> TeamPromises { get; set; } = [];
     private bool AreTeamPromisesLoaded { get; set; }
     private PromiseEditDraft? EditingPromise { get; set; }
@@ -373,12 +402,50 @@
             .Order(StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-    private IReadOnlyList<string> TeamPromiseAgents => TeamPromises
-        .Select(promise => promise.AgentName)
-        .Where(agent => !string.IsNullOrWhiteSpace(agent))
-        .Distinct(StringComparer.OrdinalIgnoreCase)
-        .Order(StringComparer.OrdinalIgnoreCase)
-        .ToArray();
+    private IReadOnlyList<TeamAgentOption> TeamAgentOptions
+    {
+        get
+        {
+            var directoryById = Queries.Snapshot.AgentDirectory
+                .Where(person => !string.IsNullOrWhiteSpace(person.Id))
+                .ToDictionary(person => TextNormalization.AgentId(person.Id), StringComparer.OrdinalIgnoreCase);
+            var candidates = Queries.TeamScope().Payments
+                .Select(payment => new TeamAgentOption(payment.AgentId, payment.Agent))
+                .Concat(Queries.TeamScope().Promises.Select(promise => new TeamAgentOption(promise.AgentId, promise.Agent)))
+                .Concat(TeamPromises.Select(promise => new TeamAgentOption(promise.AgentId, promise.AgentName)));
+
+            return candidates
+                .Select(candidate => candidate with { Id = TextNormalization.AgentId(candidate.Id) })
+                .Where(candidate => !string.IsNullOrWhiteSpace(candidate.Id))
+                .GroupBy(candidate => candidate.Id, StringComparer.OrdinalIgnoreCase)
+                .Select(group =>
+                {
+                    directoryById.TryGetValue(group.Key, out var canonical);
+                    var name = canonical?.DisplayName ?? group
+                        .Select(candidate => candidate.DisplayName)
+                        .FirstOrDefault(name => !string.IsNullOrWhiteSpace(name)) ?? group.Key;
+                    return new TeamAgentOption(group.Key, name);
+                })
+                .OrderBy(agent => agent.DisplayName, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
+    }
+    private IReadOnlyList<TeamAgentOption> AgentSuggestions
+    {
+        get
+        {
+            var query = TextNormalization.Normalize(AgentSearch);
+            return TeamAgentOptions
+                .Where(agent => string.IsNullOrWhiteSpace(query)
+                    || TextNormalization.Normalize(agent.DisplayName).Contains(query, StringComparison.Ordinal)
+                    || TextNormalization.Normalize(agent.Id).Contains(query, StringComparison.Ordinal))
+                .Take(8)
+                .ToArray();
+        }
+    }
+    private string AgentSuggestionsLabel => string.IsNullOrWhiteSpace(AgentSearch)
+        ? "Agentes disponibles"
+        : "Coincidencias";
     private IReadOnlyList<string> TeamPromiseStatuses => TeamPromises
         .Select(promise => promise.Status)
         .Where(status => !string.IsNullOrWhiteSpace(status))
@@ -471,19 +538,27 @@
         _ => "",
     };
 
-    private bool HasDateRange => StartDate is not null || EndDate is not null;
+    private bool HasPaymentDateRange => PaymentStartDate is not null || PaymentEndDate is not null;
+    private bool HasPromiseDateRange => PromiseStartDate is not null || PromiseEndDate is not null;
+    private bool HasCreatedDateRange => CreatedStartDate is not null || CreatedEndDate is not null;
     private bool HasClientSearch => !string.IsNullOrWhiteSpace(ClientQuery);
     private bool HasPromiseIdSearch => !string.IsNullOrWhiteSpace(PromiseIdQuery);
-    private string PeriodLabel => HasDateRange
-        ? $"{StartDate?.ToString("dd/MM/yyyy") ?? "Inicio"} — {EndDate?.ToString("dd/MM/yyyy") ?? "Hoy"}"
-        : $"Semana {_week}";
-    private string PromisePeriodLabel => HasDateRange
-        ? PeriodLabel
+    private string PeriodLabel => HasPaymentDateRange
+        ? $"Fecha de pago · {DateRangeLabel(PaymentStartDate, PaymentEndDate)}"
+        : "Historial completo";
+    private string PromisePeriodLabel => HasPromiseDateRange || HasCreatedDateRange
+        ? string.Join(" · ", new[]
+        {
+            HasPromiseDateRange ? $"Promesa: {DateRangeLabel(PromiseStartDate, PromiseEndDate)}" : null,
+            HasCreatedDateRange ? $"Creación: {DateRangeLabel(CreatedStartDate, CreatedEndDate)}" : null,
+        }.Where(label => label is not null))
         : HasClientSearch
             ? $"Historial completo · {ClientQuery.Trim()}"
             : HasPromiseIdSearch
                 ? $"Promesa {PromiseIdQuery.Trim()}"
                 : "Historial completo";
+    private static string DateRangeLabel(DateOnly? start, DateOnly? end) =>
+        $"{start?.ToString("dd/MM/yyyy") ?? "Inicio"} — {end?.ToString("dd/MM/yyyy") ?? "Hoy"}";
     private static int PageCount(int itemCount) => Math.Max(1, (int)Math.Ceiling(itemCount / (double)TeamTablePageSize));
     private void SetPaymentTablePage(int page) => PaymentTablePage = Math.Max(1, page);
     private void SetPromiseTablePage(int page) => PromiseTablePage = Math.Max(1, page);
@@ -492,35 +567,54 @@
         PaymentTablePage = 1;
         PromiseTablePage = 1;
     }
-    private static int LatestPaymentWeek(ScopedOperations scope)
-    {
-        var weeks = scope.Payments.Select(payment => payment.Week)
-            .Where(week => week.HasValue).Select(week => week!.Value)
-            .Distinct().Order().ToArray();
-        var currentDate = OperationalClock.Date(DateTimeOffset.UtcNow);
-        if (weeks.Length == 0) return ISOWeek.GetWeekOfYear(currentDate.ToDateTime(TimeOnly.MinValue));
-        var currentWeek = ISOWeek.GetWeekOfYear(currentDate.ToDateTime(TimeOnly.MinValue));
-        return weeks.Where(week => week <= currentWeek).DefaultIfEmpty(weeks[^1]).Last();
-    }
     private IEnumerable<PaymentRecord> FilterPayments(ScopedOperations scope) => scope.Payments.Where(payment =>
-        (!HasDateRange || payment.ReceivedOn is not null)
-        && (!HasDateRange || StartDate is null || payment.ReceivedOn >= StartDate)
-        && (!HasDateRange || EndDate is null || payment.ReceivedOn <= EndDate)
-        && (HasDateRange || payment.Week == _week)
-        && (string.IsNullOrWhiteSpace(SelectedAgent) || payment.Agent.Equals(SelectedAgent, StringComparison.OrdinalIgnoreCase))
+        (PaymentStartDate is null || payment.ReceivedOn >= PaymentStartDate)
+        && (PaymentEndDate is null || payment.ReceivedOn <= PaymentEndDate)
+        && MatchesSelectedAgent(payment.AgentId, payment.Agent)
         && (string.IsNullOrWhiteSpace(SelectedPaymentOrigin)
             || SelectedPaymentOrigin == "organico" && IsOrganicPayment(payment)
             || SelectedPaymentOrigin == "equipo" && !IsOrganicPayment(payment)));
     private IEnumerable<DatabasePromiseEntry> FilterDatabasePromises() => TeamPromises.Where(promise =>
         (string.IsNullOrWhiteSpace(ClientQuery) || promise.ClientId.Contains(ClientQuery.Trim(), StringComparison.OrdinalIgnoreCase))
         && MatchesPromiseId(promise, PromiseIdQuery)
-        // Las promesas de equipo son siempre un historial completo. El rango
-        // de fechas, si se indica, es la única restricción temporal.
-        && (StartDate is null || promise.PromiseDate >= StartDate)
-        && (EndDate is null || promise.PromiseDate <= EndDate)
-        && (string.IsNullOrWhiteSpace(SelectedAgent) || promise.AgentName.Equals(SelectedAgent, StringComparison.OrdinalIgnoreCase))
+        && (PromiseStartDate is null || promise.PromiseDate >= PromiseStartDate)
+        && (PromiseEndDate is null || promise.PromiseDate <= PromiseEndDate)
+        && (CreatedStartDate is null || OperationalClock.Date(promise.CreatedAt) >= CreatedStartDate)
+        && (CreatedEndDate is null || OperationalClock.Date(promise.CreatedAt) <= CreatedEndDate)
+        && MatchesSelectedAgent(promise.AgentId, promise.AgentName)
         && (string.IsNullOrWhiteSpace(SelectedStatus) || promise.Status.Equals(SelectedStatus, StringComparison.OrdinalIgnoreCase))
         && (string.IsNullOrWhiteSpace(SelectedPromiseType) || promise.PromiseType.Equals(SelectedPromiseType, StringComparison.OrdinalIgnoreCase)));
+    private bool MatchesSelectedAgent(string agentId, string agentName)
+    {
+        if (!string.IsNullOrWhiteSpace(SelectedAgentId))
+        {
+            return TextNormalization.AgentId(agentId)
+                .Equals(SelectedAgentId, StringComparison.OrdinalIgnoreCase);
+        }
+
+        var query = TextNormalization.Normalize(AgentSearch);
+        return string.IsNullOrWhiteSpace(query)
+            || TextNormalization.Normalize(agentName).Contains(query, StringComparison.Ordinal)
+            || TextNormalization.Normalize(agentId).Contains(query, StringComparison.Ordinal);
+    }
+    private void OnAgentSearchChanged()
+    {
+        var normalizedSearch = TextNormalization.Normalize(AgentSearch);
+        var exact = TeamAgentOptions.FirstOrDefault(agent =>
+            agent.Id.Equals(AgentSearch.Trim(), StringComparison.OrdinalIgnoreCase)
+            || TextNormalization.Normalize(agent.DisplayName).Equals(normalizedSearch, StringComparison.Ordinal));
+        SelectedAgentId = exact?.Id ?? string.Empty;
+        IsAgentSuggestionsOpen = true;
+        ResetTablePages();
+    }
+    private void OpenAgentSuggestions() => IsAgentSuggestionsOpen = true;
+    private void SelectAgent(TeamAgentOption agent)
+    {
+        AgentSearch = agent.DisplayName;
+        SelectedAgentId = agent.Id;
+        IsAgentSuggestionsOpen = false;
+        ResetTablePages();
+    }
     private static bool MatchesPromiseId(DatabasePromiseEntry promise, string? promiseId) =>
         string.IsNullOrWhiteSpace(promiseId)
         || int.TryParse(promiseId.Trim(), out var id) && promise.IdPromise == id;
@@ -585,14 +679,8 @@
     {
         ActiveSection = section;
         IsEmojiPickerOpen = false;
-        if (section == TeamSection.Payments)
-        {
-            // La fuente de pagos puede cerrarse antes que la de promesas.
-            // Al entrar, elegimos su último corte disponible y evitamos que
-            // una semana de promesas sin pagos muestre una tabla vacía.
-            _week = LatestPaymentWeek(Queries.TeamScope());
-            PaymentTablePage = 1;
-        }
+        IsAgentSuggestionsOpen = false;
+        if (section == TeamSection.Payments) PaymentTablePage = 1;
         if (section == TeamSection.Promises && !AreTeamPromisesLoaded)
         {
             await ReloadTeamPromisesAsync();
@@ -891,12 +979,18 @@
     {
         ClientQuery = string.Empty;
         PromiseIdQuery = string.Empty;
-        SelectedAgent = string.Empty;
+        AgentSearch = string.Empty;
+        SelectedAgentId = string.Empty;
+        IsAgentSuggestionsOpen = false;
         SelectedStatus = string.Empty;
         SelectedPaymentOrigin = string.Empty;
         SelectedPromiseType = string.Empty;
-        StartDate = null;
-        EndDate = null;
+        PaymentStartDate = null;
+        PaymentEndDate = null;
+        PromiseStartDate = null;
+        PromiseEndDate = null;
+        CreatedStartDate = null;
+        CreatedEndDate = null;
         ResetTablePages();
     }
 
@@ -905,18 +999,25 @@
         var query = new List<string>
         {
             $"client={Uri.EscapeDataString(ClientQuery)}",
-            $"agent={Uri.EscapeDataString(SelectedAgent)}",
+            $"agentId={Uri.EscapeDataString(SelectedAgentId)}",
+            $"agentSearch={Uri.EscapeDataString(AgentSearch)}",
         };
-        if (kind != "promises") query.Insert(0, $"week={_week}");
-        if (StartDate is not null) query.Add($"start={StartDate:yyyy-MM-dd}");
-        if (EndDate is not null) query.Add($"end={EndDate:yyyy-MM-dd}");
         if (kind == "promises")
         {
+            if (PromiseStartDate is not null) query.Add($"promiseStart={PromiseStartDate:yyyy-MM-dd}");
+            if (PromiseEndDate is not null) query.Add($"promiseEnd={PromiseEndDate:yyyy-MM-dd}");
+            if (CreatedStartDate is not null) query.Add($"createdStart={CreatedStartDate:yyyy-MM-dd}");
+            if (CreatedEndDate is not null) query.Add($"createdEnd={CreatedEndDate:yyyy-MM-dd}");
             query.Add($"promiseId={Uri.EscapeDataString(PromiseIdQuery)}");
             query.Add($"status={Uri.EscapeDataString(SelectedStatus)}");
             query.Add($"promiseType={Uri.EscapeDataString(SelectedPromiseType)}");
         }
-        else query.Add($"origin={Uri.EscapeDataString(SelectedPaymentOrigin)}");
+        else
+        {
+            if (PaymentStartDate is not null) query.Add($"start={PaymentStartDate:yyyy-MM-dd}");
+            if (PaymentEndDate is not null) query.Add($"end={PaymentEndDate:yyyy-MM-dd}");
+            query.Add($"origin={Uri.EscapeDataString(SelectedPaymentOrigin)}");
+        }
         return $"/exports/team/{kind}?{string.Join('&', query)}";
     }
 
@@ -996,5 +1097,6 @@
 
     private enum TeamSection { Messages, Promises, Payments }
     private enum ChatMode { General, Private, Monitor }
+    private sealed record TeamAgentOption(string Id, string DisplayName);
     private sealed record PersistedChatReadState(bool HasState, string[] Ids);
 }

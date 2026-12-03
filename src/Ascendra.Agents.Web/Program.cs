@@ -297,9 +297,9 @@ app.MapGet("/exports/team/payments", (
     DashboardSession session,
     DashboardQueries queries,
     ExcelExportService exports,
-    int? week,
     string? client,
-    string? agent,
+    string? agentId,
+    string? agentSearch,
     DateOnly? start,
     DateOnly? end,
     string? origin) =>
@@ -310,15 +310,17 @@ app.MapGet("/exports/team/payments", (
         return Results.BadRequest("La fecha inicial no puede ser posterior a la fecha final.");
 
     var scope = queries.FilterByClient(queries.TeamScope(), client);
-    var useDateRange = start is not null || end is not null;
-    var selectedWeek = week is > 0 ? week.Value : queries.CurrentWeek(scope);
+    var selectedAgentId = TextNormalization.AgentId(agentId);
+    var normalizedAgentSearch = TextNormalization.Normalize(agentSearch);
     var classification = TextNormalization.Normalize(origin);
     var payments = scope.Payments
-        .Where(payment => (!useDateRange || payment.ReceivedOn is not null)
-            && (!useDateRange || start is null || payment.ReceivedOn >= start)
-            && (!useDateRange || end is null || payment.ReceivedOn <= end)
-            && (useDateRange || payment.Week == selectedWeek)
-            && (string.IsNullOrWhiteSpace(agent) || payment.Agent.Equals(agent, StringComparison.OrdinalIgnoreCase))
+        .Where(payment => (start is null || payment.ReceivedOn >= start)
+            && (end is null || payment.ReceivedOn <= end)
+            && (string.IsNullOrWhiteSpace(selectedAgentId)
+                ? string.IsNullOrWhiteSpace(normalizedAgentSearch)
+                    || TextNormalization.Normalize(payment.Agent).Contains(normalizedAgentSearch, StringComparison.Ordinal)
+                    || TextNormalization.Normalize(payment.AgentId).Contains(normalizedAgentSearch, StringComparison.Ordinal)
+                : TextNormalization.AgentId(payment.AgentId).Equals(selectedAgentId, StringComparison.OrdinalIgnoreCase))
             && (classification.Length == 0
                 || classification == "organico" && (TextNormalization.IsOrganic(payment.Agent) || TextNormalization.IsOrganic(payment.AssignmentType))
                 || classification == "equipo" && !TextNormalization.IsOrganic(payment.Agent) && !TextNormalization.IsOrganic(payment.AssignmentType)))
@@ -336,31 +338,42 @@ app.MapGet("/exports/team/promises", async (
     ExcelExportService exports,
     string? client,
     string? promiseId,
-    string? agent,
+    string? agentId,
+    string? agentSearch,
     string? status,
     string? promiseType,
-    DateOnly? start,
-    DateOnly? end,
+    DateOnly? promiseStart,
+    DateOnly? promiseEnd,
+    DateOnly? createdStart,
+    DateOnly? createdEnd,
     CancellationToken cancellationToken) =>
 {
     session.Apply(context.User);
     if (!session.HasFullAccess) return Results.Forbid();
-    if (start is not null && end is not null && start > end)
-        return Results.BadRequest("La fecha inicial no puede ser posterior a la fecha final.");
+    if (promiseStart is not null && promiseEnd is not null && promiseStart > promiseEnd)
+        return Results.BadRequest("La fecha inicial de promesa no puede ser posterior a la fecha final.");
+    if (createdStart is not null && createdEnd is not null && createdStart > createdEnd)
+        return Results.BadRequest("La fecha inicial de creación no puede ser posterior a la fecha final.");
 
     var hasPromiseIdSearch = !string.IsNullOrWhiteSpace(promiseId);
     var selectedPromiseId = int.TryParse(promiseId?.Trim(), out var parsedPromiseId)
         ? parsedPromiseId
         : -1;
+    var selectedAgentId = TextNormalization.AgentId(agentId);
+    var normalizedAgentSearch = TextNormalization.Normalize(agentSearch);
     var promises = (await registrations.GetAllForTeamAsync(cancellationToken))
         .Where(promise =>
             (string.IsNullOrWhiteSpace(client) || promise.ClientId.Contains(client.Trim(), StringComparison.OrdinalIgnoreCase))
             && (!hasPromiseIdSearch || promise.IdPromise == selectedPromiseId)
-            // El Excel coincide con la consola: siempre exporta el historial
-            // completo de promesas, salvo que haya un rango explícito.
-            && (start is null || promise.PromiseDate >= start)
-            && (end is null || promise.PromiseDate <= end)
-            && (string.IsNullOrWhiteSpace(agent) || promise.AgentName.Equals(agent, StringComparison.OrdinalIgnoreCase))
+            && (promiseStart is null || promise.PromiseDate >= promiseStart)
+            && (promiseEnd is null || promise.PromiseDate <= promiseEnd)
+            && (createdStart is null || OperationalClock.Date(promise.CreatedAt) >= createdStart)
+            && (createdEnd is null || OperationalClock.Date(promise.CreatedAt) <= createdEnd)
+            && (string.IsNullOrWhiteSpace(selectedAgentId)
+                ? string.IsNullOrWhiteSpace(normalizedAgentSearch)
+                    || TextNormalization.Normalize(promise.AgentName).Contains(normalizedAgentSearch, StringComparison.Ordinal)
+                    || TextNormalization.Normalize(promise.AgentId).Contains(normalizedAgentSearch, StringComparison.Ordinal)
+                : TextNormalization.AgentId(promise.AgentId).Equals(selectedAgentId, StringComparison.OrdinalIgnoreCase))
             && (string.IsNullOrWhiteSpace(status) || promise.Status.Equals(status, StringComparison.OrdinalIgnoreCase))
             && (string.IsNullOrWhiteSpace(promiseType) || promise.PromiseType.Equals(promiseType, StringComparison.OrdinalIgnoreCase)))
         .ToArray();
