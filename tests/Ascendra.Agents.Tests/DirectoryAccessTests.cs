@@ -202,6 +202,8 @@ internal sealed class EmptyOperationalProcessingRepository : IOperationalProcess
         CancellationToken cancellationToken = default) => throw new NotSupportedException();
     public Task<OperationalProcessingCurrent?> ReadCurrentMetadataAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult<OperationalProcessingCurrent?>(null);
+    public Task<bool> TryEstablishPaymentIncrementalBaselineAsync(OperationalProcessingCurrent current,
+        string nonPaymentFingerprint, DateOnly cutoff, CancellationToken cancellationToken = default) => Task.FromResult(false);
     public Task<OperationalProcessingRun?> ReadCurrentAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult<OperationalProcessingRun?>(null);
     public Task<OperationalProcessingRun> SaveAsync(string sourceFingerprint, string nonPaymentFingerprint,

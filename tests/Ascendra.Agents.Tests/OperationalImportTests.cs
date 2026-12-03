@@ -280,6 +280,48 @@ public sealed class OperationalImportTests
         Assert.Equal(2L, await Scalar(source, "SELECT count(*) FROM crm_proceso_promesas_vigentes"));
     }
 
+    [PostgresFact]
+    public async Task VerifiedLegacyCutStartsWithDirectedPaymentRecalculation()
+    {
+        await using var test = await TestDatabase.CreateAsync();
+        await using var source = NpgsqlDataSource.Create(test.ConnectionString);
+        await using (var initialized = await test.Database.OpenConnectionAsync()) { }
+        var imports = new OperationalImportService(new PostgresOperationalImportRepository(source));
+        var paymentColumns = new[]
+        {
+            new ImportColumn("cliente_unico", "Cliente_Unico", ImportValueType.Text),
+            new ImportColumn("fecha_recepcion", "Fecha_Recepción", ImportValueType.Timestamp),
+            new ImportColumn("recuperacion_por_gestion", "Recuperación_por_Gestión", ImportValueType.Decimal),
+            new ImportColumn("semana", "Semana", ImportValueType.Integer),
+        };
+        await imports.ImportAsync(new("pagos", "pagos/2026/semana-32", "Semana32.xlsx", "Segmento", "payments-32",
+            paymentColumns, [new(2, ["001", new DateTime(2026, 8, 3), 100m, 32]), new(3, ["002", new DateTime(2026, 8, 3), 100m, 32])]));
+        await imports.ImportAsync(new("cartera", "cartera", "Cartera.xlsx", "Cartera", "portfolio-v1",
+            [new("cliente_unico", "Cliente_Unico", ImportValueType.Text), new("nombre_cte", "Nombre", ImportValueType.Text),
+             new("producto", "Producto", ImportValueType.Text), new("saldo_total", "Saldo", ImportValueType.Decimal)],
+            [new(2, ["001", "Cliente uno", "Producto", 10m]), new(3, ["002", "Cliente dos", "Producto", 20m])]));
+        await imports.ImportAsync(new("catalogo_agentes", "catalogo", "Agentes.xlsx", "Agentes", "agents-v1",
+            [new("agente_id", "Agente_ID", ImportValueType.Text), new("agente", "Agente", ImportValueType.Text)],
+            [new(2, ["10", "Alicia López García"])]));
+
+        var processing = new OperationalProcessingService(new PostgresOperationalProcessingRepository(test.Database));
+        var first = await processing.ProcessAsync(new(2026, 8, 10));
+        await using (var clear = source.CreateCommand("UPDATE crm_proceso_ejecuciones SET huella_fuentes_sin_pagos=NULL WHERE id_ejecucion=@id"))
+        {
+            clear.Parameters.AddWithValue("id", first.Id);
+            await clear.ExecuteNonQueryAsync();
+        }
+        await imports.ImportAsync(new("pagos", "pagos/2026/semana-33", "Semana33.xlsx", "Segmento", "payments-33",
+            paymentColumns, [new(2, ["001", new DateTime(2026, 8, 10), 20m, 33])]));
+
+        var incremental = await processing.ProcessPaymentsIncrementallyAsync(new(2026, 8, 10), ["001"]);
+
+        Assert.NotEqual(first.Id, incremental.Id);
+        Assert.Equal(3, incremental.Counts.Payments);
+        Assert.Equal(1L, await Scalar(source, "SELECT count(*) FROM crm_proceso_pagos_vigentes WHERE cliente_unico='002'"));
+        Assert.NotNull(await Scalar(source, "SELECT huella_fuentes_sin_pagos FROM crm_proceso_ejecuciones WHERE id_ejecucion=@id", ("id", incremental.Id)));
+    }
+
     private static DataImportBatch Batch() => new("pagos", "pagos/2026/semana-48", "Semana48.xlsx", "Segmento", "source-hash",
         [new("cliente_unico", "Cliente_Unico", ImportValueType.Text), new("anio", "Año", ImportValueType.Integer),
             new("semana", "Semana", ImportValueType.Integer), new("recuperacion_por_gestion", "Recuperación_por_Gestión", ImportValueType.Decimal)],
@@ -288,6 +330,13 @@ public sealed class OperationalImportTests
     private static async Task<object?> Scalar(NpgsqlDataSource dataSource, string sql)
     {
         await using var command = dataSource.CreateCommand(sql);
+        return await command.ExecuteScalarAsync();
+    }
+
+    private static async Task<object?> Scalar(NpgsqlDataSource dataSource, string sql, params (string Name, object Value)[] parameters)
+    {
+        await using var command = dataSource.CreateCommand(sql);
+        foreach (var (name, value) in parameters) command.Parameters.AddWithValue(name, value);
         return await command.ExecuteScalarAsync();
     }
 }

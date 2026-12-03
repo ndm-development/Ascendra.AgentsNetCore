@@ -75,10 +75,9 @@ public static class OperationalProcessingRules
 {
     // Cambiar esta versión obliga a recalcular el corte aun cuando los lotes
     // fuente no hayan cambiado: las salidas también dependen de las reglas.
-    // Fuerza un corte completo inicial al desplegar el recálculo incremental.
-    // Ese corte deja una huella separada de las fuentes no relacionadas con
-    // pagos; las cargas semanales siguientes ya pueden ser dirigidas.
-    public const string Version = "2026-12-02-incremental-payments-v3";
+    // El recálculo dirigido sólo modifica la infraestructura de publicación,
+    // no las reglas ni sus salidas; conserva por ello la versión del corte.
+    public const string Version = "2026-11-28-client-history-v2";
 
     public static OperationalProcessingResult Process(
         IReadOnlyList<OperationalPayment> payments,

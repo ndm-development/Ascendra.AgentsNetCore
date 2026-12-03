@@ -110,6 +110,56 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
         return new OperationalProcessingCurrent(id, fingerprint, completed, NullableText(reader, 3));
     }
 
+    public async Task<bool> TryEstablishPaymentIncrementalBaselineAsync(OperationalProcessingCurrent current,
+        string nonPaymentFingerprint, DateOnly cutoff, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await database.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await ExecuteAsync(connection, transaction, "SET LOCAL lock_timeout = '5s'; SELECT pg_advisory_xact_lock(831731, 3);", cancellationToken);
+
+        // El corte heredado sólo puede reutilizarse si fue publicado después
+        // de cualquier modificación de cartera/referencias/padrón/promesas.
+        // Los pagos no se revisan aquí: precisamente son el alcance dirigido
+        // y se validan de nuevo antes de publicar el corte nuevo.
+        var sourceSuffix = $":{RuleVersion}:{cutoff:yyyyMMdd}";
+        await using var command = new NpgsqlCommand("""
+            WITH actual AS (
+                SELECT current.id_ejecucion, current.actualizado_en
+                FROM crm_proceso_actual current
+                WHERE current.id=true
+            )
+            UPDATE crm_proceso_ejecuciones run
+            SET huella_fuentes_sin_pagos=@fingerprint
+            FROM actual
+            WHERE run.id_ejecucion=actual.id_ejecucion
+              AND run.id_ejecucion=@id
+              AND run.huella_fuentes=@sourceFingerprint
+              AND run.huella_fuentes_sin_pagos IS NULL
+              AND right(run.huella_fuentes, char_length(@sourceSuffix))=@sourceSuffix
+              AND NOT EXISTS (
+                  SELECT 1 FROM crm_import_lotes lote
+                  WHERE lote.vigente IS TRUE AND lote.conjunto <> 'pagos'
+                    AND lote.cargado_en > actual.actualizado_en)
+              AND NOT EXISTS (
+                  SELECT 1 FROM crm_agent_directory directorio
+                  WHERE directorio.updated_at > actual.actualizado_en)
+              AND NOT EXISTS (
+                  SELECT 1 FROM promesas promesa
+                  WHERE greatest(promesa.fecha_creacion, coalesce(promesa.fecha_modificacion, promesa.fecha_creacion))
+                        > actual.actualizado_en)
+              AND NOT EXISTS (
+                  SELECT 1 FROM promesas_historial historial
+                  WHERE historial.registrado_en > actual.actualizado_en);
+            """, connection, transaction);
+        command.Parameters.AddWithValue("fingerprint", nonPaymentFingerprint);
+        command.Parameters.AddWithValue("id", current.Id);
+        command.Parameters.AddWithValue("sourceFingerprint", current.SourceFingerprint);
+        command.Parameters.AddWithValue("sourceSuffix", sourceSuffix);
+        var established = await command.ExecuteNonQueryAsync(cancellationToken) == 1;
+        await transaction.CommitAsync(cancellationToken);
+        return established;
+    }
+
     public async Task<OperationalProcessingRun?> ReadCurrentAsync(CancellationToken cancellationToken = default)
     {
         await using var connection = await database.OpenConnectionAsync(cancellationToken);
@@ -216,6 +266,10 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
             await transaction.CommitAsync(cancellationToken);
             return new OperationalProcessingRun(previousId, sourceFingerprint, previousCompleted.Value, result, counts);
         }
+        var currentNonPaymentSource = await NonPaymentSourceFingerprintAsync(connection, transaction, cancellationToken);
+        if (!nonPaymentFingerprint.StartsWith($"{currentNonPaymentSource}:{RuleVersion}:", StringComparison.Ordinal))
+            throw new OperationalProcessingFullRebuildRequiredException(
+                "Cambió una fuente ajena a pagos durante el recálculo dirigido.");
         if (!await PaymentScopeIsCompleteAsync(connection, transaction, previousId, normalizedClients, cancellationToken))
             throw new OperationalProcessingFullRebuildRequiredException(
                 "Llegaron o cambiaron pagos fuera del alcance de la carga dirigida.");
@@ -308,14 +362,18 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
     }
 
     private static async Task<string> SourceFingerprintAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
-        => await SourceFingerprintAsync(connection, includePayments: true, cancellationToken);
+        => await SourceFingerprintAsync(connection, includePayments: true, transaction: null, cancellationToken);
 
     private static async Task<string> NonPaymentSourceFingerprintAsync(NpgsqlConnection connection,
         CancellationToken cancellationToken)
-        => await SourceFingerprintAsync(connection, includePayments: false, cancellationToken);
+        => await SourceFingerprintAsync(connection, includePayments: false, transaction: null, cancellationToken);
+
+    private static async Task<string> NonPaymentSourceFingerprintAsync(NpgsqlConnection connection,
+        NpgsqlTransaction transaction, CancellationToken cancellationToken)
+        => await SourceFingerprintAsync(connection, includePayments: false, transaction, cancellationToken);
 
     private static async Task<string> SourceFingerprintAsync(NpgsqlConnection connection, bool includePayments,
-        CancellationToken cancellationToken)
+        NpgsqlTransaction? transaction, CancellationToken cancellationToken)
     {
         var paymentFilter = includePayments ? string.Empty : " AND conjunto <> 'pagos'";
         await using var command = new NpgsqlCommand("""
@@ -328,7 +386,7 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
                           FROM crm_agent_directory directorio), ''),
                 coalesce((SELECT md5(coalesce(string_agg(md5((to_jsonb(p) - 'estatus')::text), '' ORDER BY id_promesa), ''))
                           FROM promesas p), '')));
-            """.Replace("%PAYMENT_FILTER%", paymentFilter, StringComparison.Ordinal), connection);
+            """.Replace("%PAYMENT_FILTER%", paymentFilter, StringComparison.Ordinal), connection, transaction);
         return (string)(await command.ExecuteScalarAsync(cancellationToken))!;
     }
 

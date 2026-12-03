@@ -48,6 +48,12 @@ public interface IOperationalProcessingRepository
         CancellationToken cancellationToken = default);
     /// <summary>Metadatos del corte actual sin reconstruir sus colecciones.</summary>
     Task<OperationalProcessingCurrent?> ReadCurrentMetadataAsync(CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Aprovecha un corte heredado como base dirigida sólo cuando la auditoría
+    /// confirma que sus fuentes ajenas a pagos no cambiaron desde su publicación.
+    /// </summary>
+    Task<bool> TryEstablishPaymentIncrementalBaselineAsync(OperationalProcessingCurrent current,
+        string nonPaymentFingerprint, DateOnly cutoff, CancellationToken cancellationToken = default);
     Task<OperationalProcessingRun?> ReadCurrentAsync(CancellationToken cancellationToken = default);
     Task<OperationalProcessingRun> SaveAsync(string sourceFingerprint, string nonPaymentFingerprint,
         OperationalProcessingResult result,
@@ -126,17 +132,21 @@ public sealed class OperationalProcessingService(IOperationalProcessingRepositor
                 return await repository.ReadCurrentAsync(cancellationToken)
                     ?? throw new InvalidOperationException("El corte actual ya no está disponible.");
 
-            // Un corte creado antes de esta optimización no tiene la huella
-            // separada. La primera ejecución se hace completa para establecer
-            // la base comparable; nunca inferimos que cartera/promesas siguen
-            // iguales sin evidencia.
-            if (current?.NonPaymentFingerprint is null)
-                return await ProcessFullWithinGateAsync(cutoff, cancellationToken);
-
             var input = await repository.ReadPaymentIncrementalInputAsync(scope, cancellationToken);
             fingerprint = $"{input.SourceFingerprint}:{OperationalProcessingRules.Version}:{cutoff:yyyyMMdd}";
             var nonPaymentFingerprint = NonPaymentFingerprint(input, cutoff);
-            if (!string.Equals(current.NonPaymentFingerprint, nonPaymentFingerprint, StringComparison.Ordinal))
+            // Las versiones previas ya tienen un corte completo válido, sólo
+            // carecen de la huella separada. Se establece sin reprocesar todos
+            // los pagos únicamente si la base confirma que cartera, promesas
+            // y padrón no cambiaron desde ese corte. De lo contrario la ruta
+            // completa sigue siendo obligatoria.
+            if (current?.NonPaymentFingerprint is null)
+            {
+                if (current is null || !await repository.TryEstablishPaymentIncrementalBaselineAsync(
+                        current, nonPaymentFingerprint, cutoff, cancellationToken))
+                    return await ProcessFullWithinGateAsync(cutoff, cancellationToken);
+            }
+            else if (!string.Equals(current.NonPaymentFingerprint, nonPaymentFingerprint, StringComparison.Ordinal))
                 return await ProcessFullWithinGateAsync(cutoff, cancellationToken);
 
             var result = OperationalProcessingRules.Process(input.Payments, input.Promises, input.Portfolio,

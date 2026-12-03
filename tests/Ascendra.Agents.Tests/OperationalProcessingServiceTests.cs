@@ -59,6 +59,42 @@ public sealed class OperationalProcessingServiceTests
     }
 
     [Fact]
+    public async Task VerifiedLegacyCutUsesTheDirectedPathWithoutAFirstFullRebuild()
+    {
+        var date = new DateOnly(2026, 12, 2);
+        var repository = new IncrementalRepository(
+            current: new(Guid.NewGuid(), $"payments-before:{OperationalProcessingRules.Version}:20261202", DateTimeOffset.UtcNow),
+            source: "payments-after", nonPaymentSource: "other-sources", canEstablishLegacyBaseline: true);
+        var service = new OperationalProcessingService(repository);
+
+        await service.ProcessPaymentsIncrementallyAsync(date, ["CLIENTE-1"]);
+
+        Assert.Equal(1, repository.BaselineAttempts);
+        Assert.Equal(1, repository.IncrementalReads);
+        Assert.Equal(1, repository.IncrementalSaves);
+        Assert.Equal(0, repository.FullReads);
+        Assert.Equal(0, repository.FullSaves);
+    }
+
+    [Fact]
+    public async Task LegacyCutWithoutVerifiedBaselineFallsBackToFullRebuild()
+    {
+        var date = new DateOnly(2026, 12, 2);
+        var repository = new IncrementalRepository(
+            current: new(Guid.NewGuid(), $"payments-before:{OperationalProcessingRules.Version}:20261202", DateTimeOffset.UtcNow),
+            source: "payments-after", nonPaymentSource: "other-sources", canEstablishLegacyBaseline: false);
+        var service = new OperationalProcessingService(repository);
+
+        await service.ProcessPaymentsIncrementallyAsync(date, ["CLIENTE-1"]);
+
+        Assert.Equal(1, repository.BaselineAttempts);
+        Assert.Equal(1, repository.IncrementalReads);
+        Assert.Equal(0, repository.IncrementalSaves);
+        Assert.Equal(1, repository.FullReads);
+        Assert.Equal(1, repository.FullSaves);
+    }
+
+    [Fact]
     public async Task ConcurrentPaymentScopeConflictFallsBackToFullCutBeforePublishing()
     {
         var date = new DateOnly(2026, 12, 2);
@@ -93,6 +129,8 @@ public sealed class OperationalProcessingServiceTests
         public Task<OperationalProcessingCurrent?> ReadCurrentMetadataAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(_current is null ? null : new OperationalProcessingCurrent(
                 _current.Id, _current.SourceFingerprint, _current.CompletedAt));
+        public Task<bool> TryEstablishPaymentIncrementalBaselineAsync(OperationalProcessingCurrent current,
+            string nonPaymentFingerprint, DateOnly cutoff, CancellationToken cancellationToken = default) => Task.FromResult(false);
         public Task<OperationalProcessingRun?> ReadCurrentAsync(CancellationToken cancellationToken = default) => Task.FromResult(_current);
         public Task<OperationalProcessingRun> SaveAsync(string sourceFingerprint, string nonPaymentFingerprint,
             OperationalProcessingResult result,
@@ -108,7 +146,7 @@ public sealed class OperationalProcessingServiceTests
     }
 
     private sealed class IncrementalRepository(OperationalProcessingCurrent current, string source, string nonPaymentSource,
-        bool requireFullOnIncrementalSave = false)
+        bool requireFullOnIncrementalSave = false, bool canEstablishLegacyBaseline = false)
         : IOperationalProcessingRepository
     {
         private OperationalProcessingCurrent? _current = current;
@@ -116,6 +154,7 @@ public sealed class OperationalProcessingServiceTests
         public int IncrementalReads { get; private set; }
         public int FullSaves { get; private set; }
         public int IncrementalSaves { get; private set; }
+        public int BaselineAttempts { get; private set; }
         public IReadOnlyList<string> LastClients { get; private set; } = [];
 
         public Task<string> ReadSourceFingerprintAsync(CancellationToken cancellationToken = default) => Task.FromResult(source);
@@ -133,6 +172,14 @@ public sealed class OperationalProcessingServiceTests
         }
         public Task<OperationalProcessingCurrent?> ReadCurrentMetadataAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(_current);
+        public Task<bool> TryEstablishPaymentIncrementalBaselineAsync(OperationalProcessingCurrent current,
+            string nonPaymentFingerprint, DateOnly cutoff, CancellationToken cancellationToken = default)
+        {
+            BaselineAttempts++;
+            if (!canEstablishLegacyBaseline) return Task.FromResult(false);
+            _current = current with { NonPaymentFingerprint = nonPaymentFingerprint };
+            return Task.FromResult(true);
+        }
         public Task<OperationalProcessingRun?> ReadCurrentAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<OperationalProcessingRun?>(null);
         public Task<OperationalProcessingRun> SaveAsync(string sourceFingerprint, string nonPaymentFingerprint,
