@@ -1177,3 +1177,13 @@ th, td { padding: 10px 12px; }
     0 24px 48px color-mix(in srgb, var(--ink) 13%, transparent),
     0 0 0 1px color-mix(in srgb, var(--accent) 10%, transparent);
 }
+
+/* Plotly repinta una capa SVG global al mostrar sus tooltips. En Safari/Chrome,
+   combinarla con backdrop-filter en la navegación podía dejar una franja clara
+   sobre el menú. El panel conserva su cristal translúcido y sus reflejos, pero
+   se compone de forma aislada y sin ese filtro costoso. */
+.side-navigation {
+  isolation: isolate;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
