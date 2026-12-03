@@ -198,11 +198,17 @@ internal sealed class EmptyOperationalProcessingRepository : IOperationalProcess
         Task.FromResult(string.Empty);
     public Task<OperationalProcessingInput> ReadInputAsync(CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
+    public Task<OperationalProcessingInput> ReadPaymentIncrementalInputAsync(IReadOnlyCollection<string> clientIds,
+        CancellationToken cancellationToken = default) => throw new NotSupportedException();
     public Task<OperationalProcessingCurrent?> ReadCurrentMetadataAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult<OperationalProcessingCurrent?>(null);
     public Task<OperationalProcessingRun?> ReadCurrentAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult<OperationalProcessingRun?>(null);
-    public Task<OperationalProcessingRun> SaveAsync(string sourceFingerprint, OperationalProcessingResult result,
+    public Task<OperationalProcessingRun> SaveAsync(string sourceFingerprint, string nonPaymentFingerprint,
+        OperationalProcessingResult result,
+        CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    public Task<OperationalProcessingRun> SavePaymentIncrementalAsync(string sourceFingerprint,
+        string nonPaymentFingerprint, IReadOnlyCollection<string> clientIds, OperationalProcessingResult result,
         CancellationToken cancellationToken = default) => throw new NotSupportedException();
 }
 

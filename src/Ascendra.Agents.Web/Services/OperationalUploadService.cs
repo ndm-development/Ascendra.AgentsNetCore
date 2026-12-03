@@ -54,12 +54,18 @@ public sealed class OperationalUploadService(
         }
 
         var processingStopwatch = Stopwatch.StartNew();
-        var run = await processing.ProcessAsync(OperationalClock.Date(DateTimeOffset.UtcNow), cancellationToken);
-        logger.LogInformation("Carga {Kind}: cruces {ProcessingMs} ms, total {TotalMs} ms; cartera {Portfolio}, contactos {Contacts}, pagos {Payments}, promesas {Promises}.",
-            preview.Kind, processingStopwatch.ElapsedMilliseconds, total.ElapsedMilliseconds, run.Result.Portfolio.Count,
-            run.Result.Contacts.Count, run.Result.Payments.Count, run.Result.Promises.Count);
-        return new OperationalUploadResult(preview.Kind, preview.FileName, results, run.Id, run.Result.Portfolio.Count,
-            run.Result.Contacts.Count, run.Result.Payments.Count, run.Result.Promises.Count);
+        var canProcessPaymentsIncrementally = preview.Kind == OperationalUploadKind.Payments
+            && results.All(result => !result.ReplacedCurrentSource);
+        var run = canProcessPaymentsIncrementally
+            ? await processing.ProcessPaymentsIncrementallyAsync(OperationalClock.Date(DateTimeOffset.UtcNow),
+                PaymentClientIds(preview.Batches), cancellationToken)
+            : await processing.ProcessAsync(OperationalClock.Date(DateTimeOffset.UtcNow), cancellationToken);
+        var counts = run.Counts;
+        logger.LogInformation("Carga {Kind}: {Mode} {ProcessingMs} ms, total {TotalMs} ms; cartera {Portfolio}, contactos {Contacts}, pagos {Payments}, promesas {Promises}.",
+            preview.Kind, canProcessPaymentsIncrementally ? "recálculo dirigido" : "recalculo completo", processingStopwatch.ElapsedMilliseconds,
+            total.ElapsedMilliseconds, counts.Portfolio, counts.Contacts, counts.Payments, counts.Promises);
+        return new OperationalUploadResult(preview.Kind, preview.FileName, results, run.Id, counts.Portfolio,
+            counts.Contacts, counts.Payments, counts.Promises);
     }
 
     private static void Validate(OperationalUploadKind kind, IReadOnlyList<DataImportBatch> batches)
@@ -81,6 +87,19 @@ public sealed class OperationalUploadService(
     {
         var index = batch.Columns.ToList().FindIndex(column => column.Name == "recuperacion_por_gestion");
         return index < 0 ? null : batch.Rows.Sum(row => row.Values[index] as decimal? ?? 0m);
+    }
+
+    private static IReadOnlyList<string> PaymentClientIds(IReadOnlyList<DataImportBatch> batches)
+    {
+        var clients = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var batch in batches)
+        {
+            var column = batch.Columns.ToList().FindIndex(value => value.Name == "cliente_unico");
+            if (column < 0) throw new InvalidDataException("Cada pago debe incluir CLIENTE_UNICO.");
+            foreach (var row in batch.Rows)
+                clients.Add((row.Values[column]?.ToString() ?? string.Empty).Trim().ToUpperInvariant());
+        }
+        return clients.ToArray();
     }
 
     private static UploadSource SourceFor(OperationalUploadKind kind) => kind switch

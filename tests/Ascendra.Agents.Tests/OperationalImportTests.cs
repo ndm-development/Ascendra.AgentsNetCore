@@ -101,7 +101,8 @@ public sealed class OperationalImportTests
         var service = new OperationalImportService(new PostgresOperationalImportRepository(dataSource));
         await service.ImportAsync(Batch());
         var revised = Batch() with { Fingerprint = "revision-2", Rows = [new(2, ["001", 2026, 48, 20m])] };
-        await service.ImportAsync(revised);
+        var revisedResult = await service.ImportAsync(revised);
+        Assert.True(revisedResult.ReplacedCurrentSource);
         Assert.Equal(3L, await Scalar(dataSource, "SELECT count(*) FROM crm_pagos"));
         Assert.Equal(1L, await Scalar(dataSource, "SELECT count(*) FROM crm_pagos_vigentes"));
         Assert.Equal(20m, await Scalar(dataSource, "SELECT sum(recuperacion_por_gestion) FROM crm_pagos_vigentes"));
@@ -219,6 +220,64 @@ public sealed class OperationalImportTests
         Assert.All(afterPortfolioChange.Result.Contacts.Where(contact => contact.ClientId == "001"),
             contact => Assert.Equal("Cliente DB", contact.ClientName));
         Assert.Equal("Cliente DB", Assert.Single(afterPortfolioChange.Result.Promises).ClientName);
+    }
+
+    [PostgresFact]
+    public async Task NewPaymentWeekRecalculatesOnlyAffectedClientsAndKeepsTheCompleteCut()
+    {
+        await using var test = await TestDatabase.CreateAsync();
+        await using var source = NpgsqlDataSource.Create(test.ConnectionString);
+        await using (var initialized = await test.Database.OpenConnectionAsync()) { }
+        var imports = new OperationalImportService(new PostgresOperationalImportRepository(source));
+        var paymentColumns = new[]
+        {
+            new ImportColumn("cliente_unico", "Cliente_Unico", ImportValueType.Text),
+            new ImportColumn("fecha_recepcion", "Fecha_Recepción", ImportValueType.Timestamp),
+            new ImportColumn("recuperacion_por_gestion", "Recuperación_por_Gestión", ImportValueType.Decimal),
+            new ImportColumn("semana", "Semana", ImportValueType.Integer),
+        };
+        await imports.ImportAsync(new("pagos", "pagos/2026/semana-32", "Semana32.xlsx", "Segmento", "payments-32",
+            paymentColumns,
+            [new(2, ["001", new DateTime(2026, 8, 3), 100m, 32]),
+             new(3, ["002", new DateTime(2026, 8, 3), 100m, 32])]));
+        await imports.ImportAsync(new("cartera", "cartera", "Cartera.xlsx", "Cartera", "portfolio-incremental",
+            [new("cliente_unico", "Cliente_Unico", ImportValueType.Text), new("nombre_cte", "Nombre", ImportValueType.Text),
+             new("producto", "Producto", ImportValueType.Text), new("saldo_total", "Saldo", ImportValueType.Decimal)],
+            [new(2, ["001", "Cliente uno", "Producto", 10m]), new(3, ["002", "Cliente dos", "Producto", 20m])]));
+        await imports.ImportAsync(new("referencias", "referencias", "Referencias.xlsx", "Dashboard", "references-incremental",
+            [new("cliente_unico", "Cliente_Unico", ImportValueType.Text), new("telefono_1", "Teléfono", ImportValueType.Text),
+             new("referencia", "Referencia", ImportValueType.Text), new("parentesco", "Parentesco", ImportValueType.Text)],
+            [new(2, ["001", "5511111111", "Referencia", "Amiga"])]));
+        await imports.ImportAsync(new("catalogo_agentes", "catalogo", "Agentes.xlsx", "Agentes", "agents-incremental",
+            [new("agente_id", "Agente_ID", ImportValueType.Text), new("agente", "Agente", ImportValueType.Text)],
+            [new(2, ["10", "Alicia López García"])]));
+        await using (var connection = await test.Database.OpenConnectionAsync())
+        await using (var command = new NpgsqlCommand("""
+            INSERT INTO promesas (cliente_unico, agente, numero_cliente, fecha_promesa, monto_inicial, monto_semanal,
+                tipo_promesa, numero_semanas, fecha_creacion, usu_alta, estatus)
+            VALUES ('001', 'Alicia López García', '5511111111', '2026-08-03', 1, 1, 'Parcial', 1,
+                '2026-08-01 15:00:00+00', '10', 'Pendiente de pago'),
+                   ('002', 'Alicia López García', '5522222222', '2026-08-03', 1, 1, 'Parcial', 1,
+                '2026-08-01 15:00:00+00', '10', 'Pendiente de pago');
+            """, connection))
+        {
+            await command.ExecuteNonQueryAsync();
+        }
+
+        var processing = new OperationalProcessingService(new PostgresOperationalProcessingRepository(test.Database));
+        var first = await processing.ProcessAsync(new(2026, 8, 10));
+        await imports.ImportAsync(new("pagos", "pagos/2026/semana-33", "Semana33.xlsx", "Segmento", "payments-33",
+            paymentColumns, [new(2, ["001", new DateTime(2026, 8, 10), 20m, 33])]));
+
+        var incremental = await processing.ProcessPaymentsIncrementallyAsync(new(2026, 8, 10), ["001"]);
+
+        Assert.NotEqual(first.Id, incremental.Id);
+        Assert.Equal(2, incremental.Result.Payments.Count);
+        Assert.Equal(3, incremental.Counts.Payments);
+        Assert.Equal(2, incremental.Counts.Promises);
+        Assert.Equal(3L, await Scalar(source, "SELECT count(*) FROM crm_proceso_pagos_vigentes"));
+        Assert.Equal(1L, await Scalar(source, "SELECT count(*) FROM crm_proceso_pagos_vigentes WHERE cliente_unico='002'"));
+        Assert.Equal(2L, await Scalar(source, "SELECT count(*) FROM crm_proceso_promesas_vigentes"));
     }
 
     private static DataImportBatch Batch() => new("pagos", "pagos/2026/semana-48", "Semana48.xlsx", "Segmento", "source-hash",

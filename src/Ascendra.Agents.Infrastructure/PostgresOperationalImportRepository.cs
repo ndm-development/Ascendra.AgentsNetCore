@@ -50,6 +50,7 @@ public sealed class PostgresOperationalImportRepository : IOperationalImportRepo
         await Execute(string.Join('\n', batch.Columns.Select(column =>
             $"ALTER TABLE public.{Quote(table)} ADD COLUMN IF NOT EXISTS {Quote(column.Name)} {SqlType(column.Type)} NULL;")));
         await ValidateSchemaAsync(connection, transaction, table, batch.Columns, cancellationToken);
+        await EnsureClientIndexAsync(table, batch.Columns, Execute);
         await Execute($"""
             CREATE OR REPLACE VIEW public.{Quote(table + "_vigentes")} AS
             SELECT lote.archivo_origen AS _archivo_origen, lote.hoja_origen AS _hoja_origen,
@@ -76,6 +77,18 @@ public sealed class PostgresOperationalImportRepository : IOperationalImportRepo
             await VerifyAsync(connection, transaction, table, existingId.Value, batch, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return new(batch.Dataset, batch.SourceKey, batch.Rows.Count, Imported: false, Current: current);
+        }
+        var replacesCurrent = false;
+        await using (var currentSource = new NpgsqlCommand("""
+            SELECT EXISTS (
+                SELECT 1 FROM crm_import_lotes
+                WHERE conjunto=@dataset AND clave_origen=@source AND vigente IS TRUE
+            );
+            """, connection, transaction))
+        {
+            currentSource.Parameters.AddWithValue("dataset", batch.Dataset);
+            currentSource.Parameters.AddWithValue("source", batch.SourceKey);
+            replacesCurrent = await currentSource.ExecuteScalarAsync(cancellationToken) is true;
         }
         var id = Guid.NewGuid();
         await using (var insert = new NpgsqlCommand("""
@@ -129,7 +142,7 @@ public sealed class PostgresOperationalImportRepository : IOperationalImportRepo
             await publish.ExecuteNonQueryAsync(cancellationToken);
         }
         await transaction.CommitAsync(cancellationToken);
-        return new(batch.Dataset, batch.SourceKey, batch.Rows.Count, Imported: true, Current: true);
+        return new(batch.Dataset, batch.SourceKey, batch.Rows.Count, Imported: true, Current: true, replacesCurrent);
     }
 
     private static async Task VerifyAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string table,
@@ -238,6 +251,16 @@ public sealed class PostgresOperationalImportRepository : IOperationalImportRepo
             if (column is not null && reader.GetString(1) != SqlType(column.Type))
                 throw new InvalidOperationException($"El tipo de {table}.{name} cambió respecto a la importación anterior.");
         }
+    }
+
+    private static Task EnsureClientIndexAsync(string table, IReadOnlyList<ImportColumn> columns, Func<string, Task> execute)
+    {
+        if (!columns.Any(column => column.Name == "cliente_unico") || table is not "crm_pagos" and not "crm_cartera")
+            return Task.CompletedTask;
+        var index = table == "crm_pagos"
+            ? "ix_crm_pagos_cliente_unico_normalizado"
+            : "ix_crm_cartera_cliente_unico_normalizado";
+        return execute($"CREATE INDEX IF NOT EXISTS {index} ON public.{Quote(table)} (upper(btrim(coalesce(cliente_unico, ''))));");
     }
 
     private static string Quote(string name) => '"' + name + '"';

@@ -599,5 +599,30 @@ public static class DatabaseMigrations
                 END IF;
             END $$;
             """),
+        new("2026-12-02-11-incremental-payment-processing", """
+            -- Una ejecución completa registra esta huella al desplegar la
+            -- optimización. Después, una carga semanal puede comprobar que
+            -- cartera, promesas y padrón no cambiaron antes de reutilizar el
+            -- corte previo para los clientes no afectados.
+            ALTER TABLE crm_proceso_ejecuciones
+                ADD COLUMN IF NOT EXISTS huella_fuentes_sin_pagos text NULL;
+
+            CREATE INDEX IF NOT EXISTS ix_promesas_cliente_unico_normalizado
+                ON promesas (upper(btrim(coalesce(cliente_unico, ''))));
+
+            -- Las tablas de importación se crean dinámicamente al recibir su
+            -- primer archivo. En una base ya operativa existen y se indexan
+            -- aquí; para una base nueva el importador crea el mismo índice.
+            DO $$ BEGIN
+                IF to_regclass('public.crm_pagos') IS NOT NULL THEN
+                    EXECUTE 'CREATE INDEX IF NOT EXISTS ix_crm_pagos_cliente_unico_normalizado '
+                         || 'ON public.crm_pagos (upper(btrim(coalesce(cliente_unico, ''''))))';
+                END IF;
+                IF to_regclass('public.crm_cartera') IS NOT NULL THEN
+                    EXECUTE 'CREATE INDEX IF NOT EXISTS ix_crm_cartera_cliente_unico_normalizado '
+                         || 'ON public.crm_cartera (upper(btrim(coalesce(cliente_unico, ''''))))';
+                END IF;
+            END $$;
+            """),
     ];
 }
