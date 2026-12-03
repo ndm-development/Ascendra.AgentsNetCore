@@ -1234,4 +1234,8 @@ th, td { padding: 10px 12px; }
 .theme-pink .team-agent-suggestions { background: linear-gradient(145deg, rgba(250, 240, 253, .97), rgba(224, 202, 236, .95)); }
 .theme-sierra .team-agent-suggestions { background: linear-gradient(145deg, rgba(242, 245, 233, .97), rgba(207, 221, 203, .95)); }
 .theme-ambar .team-agent-suggestions { background: linear-gradient(145deg, rgba(61, 46, 36, .97), rgba(41, 29, 26, .95)); }
-.theme-kintsugi .team-agent-suggestions { background: linear-gradient(145deg, rgba(247, 245, 236, .97), rgba(218, 227, 233, .95)); }
+.theme-kintsugi .team-agent-suggestions {
+  background: linear-gradient(145deg, rgba(64, 61, 55, .98), rgba(32, 34, 34, .96));
+  border-color: rgba(205, 163, 66, .58);
+  box-shadow: 0 22px 44px rgba(0, 0, 0, .46), inset 0 1px rgba(255, 231, 176, .18), inset 0 -1px rgba(0, 0, 0, .34);
+}
