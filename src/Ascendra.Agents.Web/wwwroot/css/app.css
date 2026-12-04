@@ -1703,7 +1703,7 @@ th, td { padding: 10px 12px; }
 
 /* Microinteracciones de cristal: el acabado responde al toque con luz, borde
    y profundidad, sin desplazar ningún elemento. Es sólo CSS local; no suma
-   imágenes, trabajo de red ni animaciones continuas al panel operativo. */
+   imágenes, trabajo de red ni animaciones permanentes al panel operativo. */
 @media (prefers-reduced-motion: no-preference) {
   .primary-button,
   .secondary-button,
@@ -1755,4 +1755,55 @@ th, td { padding: 10px 12px; }
     filter: saturate(1.04) brightness(.98);
     transform: none;
   }
+}
+
+/* Firma visual puntual: al entrar con mouse en una tarjeta, un único reflejo
+   cruza su filo superior. No mueve el contenido ni se repite mientras la
+   tarjeta permanece quieta; el navegador sólo anima esa capa de 2 px. */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .glass-card:not(.side-navigation):not(.brand-card) {
+    transition:
+      border-color .18s ease,
+      box-shadow .18s ease;
+  }
+
+  .glass-card:not(.side-navigation):not(.brand-card)::before {
+    left: 7%;
+    right: 7%;
+    height: 2px;
+    border-radius: 999px;
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      transparent 36%,
+      color-mix(in srgb, var(--accent) 42%, transparent) 46%,
+      color-mix(in srgb, #fff 82%, var(--accent-soft)) 50%,
+      color-mix(in srgb, var(--accent) 42%, transparent) 54%,
+      transparent 64%,
+      transparent 100%
+    );
+    background-position: 100% 0;
+    background-size: 250% 100%;
+    box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+
+  .glass-card:not(.side-navigation):not(.brand-card):hover,
+  .glass-card:not(.side-navigation):not(.brand-card):focus-within {
+    border-color: color-mix(in srgb, var(--glass-border) 62%, var(--accent) 38%);
+    box-shadow:
+      var(--shadow),
+      0 24px 48px color-mix(in srgb, var(--ink) 13%, transparent),
+      0 0 0 1px color-mix(in srgb, var(--accent) 13%, transparent),
+      0 10px 24px color-mix(in srgb, var(--accent) 10%, transparent);
+  }
+
+  .glass-card:not(.side-navigation):not(.brand-card):hover::before {
+    animation: ascendra-card-glint .62s cubic-bezier(.22, .61, .36, 1) both;
+  }
+}
+
+@keyframes ascendra-card-glint {
+  from { opacity: .25; background-position: 100% 0; }
+  36% { opacity: 1; }
+  to { opacity: .78; background-position: 0 0; }
 }
