@@ -1700,3 +1700,59 @@ th, td { padding: 10px 12px; }
   color: var(--accent-strong);
   text-shadow: 0 1px color-mix(in srgb, var(--glass-control) 52%, transparent);
 }
+
+/* Microinteracciones de cristal: el acabado responde al toque con luz, borde
+   y profundidad, sin desplazar ningún elemento. Es sólo CSS local; no suma
+   imágenes, trabajo de red ni animaciones continuas al panel operativo. */
+@media (prefers-reduced-motion: no-preference) {
+  .primary-button,
+  .secondary-button,
+  .theme-button,
+  .logout-button,
+  .side-navigation .nav-tab,
+  .team-navigation__link,
+  .chat-panel__close,
+  .side-navigation__collapse {
+    transition:
+      color .14s ease,
+      background-color .14s ease,
+      border-color .14s ease,
+      box-shadow .14s ease,
+      filter .14s ease;
+  }
+
+  .primary-button:hover:not(:disabled),
+  .secondary-button:hover,
+  .theme-button:hover,
+  .logout-button:hover,
+  .chat-panel__close:hover,
+  .side-navigation__collapse:hover {
+    transform: none;
+  }
+
+  .primary-button:hover:not(:disabled) {
+    box-shadow:
+      0 12px 24px color-mix(in srgb, var(--accent) 25%, transparent),
+      inset 0 1px rgba(255, 255, 255, .36);
+  }
+
+  .secondary-button:hover,
+  .theme-button:hover,
+  .logout-button:hover {
+    box-shadow:
+      0 7px 16px color-mix(in srgb, var(--accent) 13%, transparent),
+      inset 0 1px rgba(255, 255, 255, .58);
+  }
+
+  .primary-button:active:not(:disabled),
+  .secondary-button:active,
+  .theme-button:active,
+  .logout-button:active,
+  .side-navigation .nav-tab:active,
+  .team-navigation__link:active,
+  .chat-panel__close:active,
+  .side-navigation__collapse:active {
+    filter: saturate(1.04) brightness(.98);
+    transform: none;
+  }
+}
