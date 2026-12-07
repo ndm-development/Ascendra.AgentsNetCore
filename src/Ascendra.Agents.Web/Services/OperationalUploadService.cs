@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 using Ascendra.Agents.Web.Infrastructure;
+using Npgsql;
 
 namespace Ascendra.Agents.Web.Services;
 
@@ -54,11 +55,9 @@ public sealed class OperationalUploadService(
         }
 
         var processingStopwatch = Stopwatch.StartNew();
-        var canProcessPaymentsIncrementally = preview.Kind == OperationalUploadKind.Payments
-            && results.All(result => !result.ReplacedCurrentSource);
+        var canProcessPaymentsIncrementally = preview.Kind == OperationalUploadKind.Payments;
         var run = canProcessPaymentsIncrementally
-            ? await processing.ProcessPaymentsIncrementallyAsync(OperationalClock.Date(DateTimeOffset.UtcNow),
-                PaymentClientIds(preview.Batches), cancellationToken)
+            ? await ProcessPaymentsWithRetryAsync(PaymentClientIds(preview.Batches, results), cancellationToken)
             : await processing.ProcessAsync(OperationalClock.Date(DateTimeOffset.UtcNow), cancellationToken);
         var counts = run.Counts;
         logger.LogInformation("Carga {Kind}: {Mode} {ProcessingMs} ms, total {TotalMs} ms; cartera {Portfolio}, contactos {Contacts}, pagos {Payments}, promesas {Promises}.",
@@ -89,9 +88,13 @@ public sealed class OperationalUploadService(
         return index < 0 ? null : batch.Rows.Sum(row => row.Values[index] as decimal? ?? 0m);
     }
 
-    private static IReadOnlyList<string> PaymentClientIds(IReadOnlyList<DataImportBatch> batches)
+    private static IReadOnlyList<string> PaymentClientIds(IReadOnlyList<DataImportBatch> batches,
+        IReadOnlyList<DataImportResult> results)
     {
         var clients = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var result in results)
+        foreach (var clientId in result.AffectedClientIds ?? [])
+            if (!string.IsNullOrWhiteSpace(clientId)) clients.Add(clientId.Trim().ToUpperInvariant());
         foreach (var batch in batches)
         {
             var column = batch.Columns.ToList().FindIndex(value => value.Name == "cliente_unico");
@@ -100,6 +103,28 @@ public sealed class OperationalUploadService(
                 clients.Add((row.Values[column]?.ToString() ?? string.Empty).Trim().ToUpperInvariant());
         }
         return clients.ToArray();
+    }
+
+    private async Task<OperationalProcessingRun> ProcessPaymentsWithRetryAsync(IReadOnlyList<string> clientIds,
+        CancellationToken cancellationToken)
+    {
+        const int attempts = 4;
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await processing.ProcessPaymentsIncrementallyAsync(OperationalClock.Date(DateTimeOffset.UtcNow),
+                    clientIds, cancellationToken);
+            }
+            catch (PostgresException exception) when (exception.SqlState == "55P03" && attempt < attempts)
+            {
+                var delay = TimeSpan.FromSeconds(attempt * 2);
+                logger.LogWarning(exception,
+                    "Carga de pagos esperando el corte activo; reintento {Attempt}/{Attempts} en {DelaySeconds} s.",
+                    attempt, attempts, delay.TotalSeconds);
+                await Task.Delay(delay, cancellationToken);
+            }
+        }
     }
 
     private static UploadSource SourceFor(OperationalUploadKind kind) => kind switch

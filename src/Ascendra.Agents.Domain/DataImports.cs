@@ -6,7 +6,7 @@ public sealed record ImportRow(int SourceRow, IReadOnlyList<object?> Values, str
 public sealed record DataImportBatch(string Dataset, string SourceKey, string FileName, string SheetName,
     string Fingerprint, IReadOnlyList<ImportColumn> Columns, IReadOnlyList<ImportRow> Rows, string? UploadedBy = null);
 public sealed record DataImportResult(string Dataset, string SourceKey, int Rows, bool Imported, bool Current,
-    bool ReplacedCurrentSource = false);
+    bool ReplacedCurrentSource = false, IReadOnlyList<string>? AffectedClientIds = null);
 
 public static class OperationalDatasets
 {

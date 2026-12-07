@@ -112,6 +112,29 @@ public sealed class OperationalImportTests
     }
 
     [PostgresFact]
+    public async Task PaymentRevisionReturnsClientsFromEveryVersionOfItsWeek()
+    {
+        await using var test = await TestDatabase.CreateAsync();
+        await using var dataSource = NpgsqlDataSource.Create(test.ConnectionString);
+        var service = new OperationalImportService(new PostgresOperationalImportRepository(dataSource));
+        var original = Batch() with
+        {
+            Rows = [new(2, ["001", 2026, 48, 100.25m]), new(3, ["002", 2026, 48, 50m])]
+        };
+        await service.ImportAsync(original);
+
+        var revision = original with
+        {
+            Fingerprint = "revision-client-scope",
+            Rows = [new(2, ["001", 2026, 48, 20m])]
+        };
+        var result = await service.ImportAsync(revision);
+
+        Assert.True(result.ReplacedCurrentSource);
+        Assert.Equal(["001", "002"], result.AffectedClientIds);
+    }
+
+    [PostgresFact]
     public async Task AllNewColumnsExceptPrimaryKeysAcceptNullAndBusinessNullsStayNull()
     {
         await using var test = await TestDatabase.CreateAsync();
