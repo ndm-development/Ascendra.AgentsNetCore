@@ -1,6 +1,7 @@
 @page "/usuarios"
 @attribute [Authorize(Roles = OperationalPermissions.DirectoryManagementRoles)]
 @inject AgentDirectoryService DirectoryService
+@inject AgentRestDayService RestDayService
 @inject Microsoft.Extensions.Options.IOptions<AgentDirectoryOptions> DirectoryOptions
 @inject AuthenticationStateProvider Authentication
 @inject ExcelSnapshotStore Snapshots
@@ -59,6 +60,44 @@
                 }</tbody>
             </table></div>
         </section>
+        <section class="glass-card directory-panel rest-days-panel" aria-label="Descansos semanales">
+            <div class="directory-heading rest-days-heading">
+                <div><p class="eyebrow">OPERACIÓN SEMANAL</p><h2>Descansos</h2>
+                    <p>Asigna un día recurrente por persona. El historial se conserva en PostgreSQL.</p></div>
+                <p class="rest-days-count">@RestDays.Count descanso@(RestDays.Count == 1 ? string.Empty : "s") asignado@(RestDays.Count == 1 ? string.Empty : "s")</p>
+            </div>
+            <div class="rest-days-editor">
+                <div class="field"><label for="rest-agent">Persona activa</label><select id="rest-agent" @bind="RestAgentId" disabled="@Busy">
+                    <option value="">Selecciona una persona</option>
+                    @foreach (var person in AssignablePeople) { <option value="@person.Id">@person.DisplayName · @person.Id</option> }
+                </select></div>
+                <div class="field"><label for="rest-day">Día de descanso</label><select id="rest-day" @bind="RestDayValue" disabled="@Busy">
+                    @foreach (var day in AgentRestDayRules.Days) { <option value="@((short)day)">@AgentRestDayRules.Label(day)</option> }
+                </select></div>
+                <div class="rest-days-editor__action"><button type="button" class="secondary-button" @onclick="SaveRestDayAsync" disabled="@(Busy || string.IsNullOrWhiteSpace(RestAgentId))">Guardar descanso</button></div>
+            </div>
+            @if (RestDays.Count == 0)
+            {
+                <p class="rest-days-empty">Aún no hay descansos asignados.</p>
+            }
+            else
+            {
+                <div class="directory-table"><table>
+                    <thead><tr><th>Persona</th><th>Día asignado</th><th>Estado</th><th>Acción</th></tr></thead>
+                    <tbody>@foreach (var assignment in RestDays)
+                    {
+                        var person = Rows.FirstOrDefault(row => row.Id.Equals(assignment.AgentId, StringComparison.OrdinalIgnoreCase));
+                        <tr><td>@(person?.DisplayName ?? assignment.AgentId)<span class="rest-days-id"> · @assignment.AgentId</span></td>
+                            <td>@AgentRestDayRules.Label(assignment.Day)</td><td>@(person?.IsActive == true ? "Activo" : "Histórico")</td>
+                            <td class="rest-days-actions">
+                                @if (person is { IsActive: true }) { <button type="button" class="secondary-button" @onclick="() => EditRestDay(assignment)" disabled="@Busy">Editar</button> }
+                                <button type="button" class="secondary-button" @onclick="() => RequestRestDayRemoval(assignment)" disabled="@Busy">Quitar</button>
+                            </td>
+                        </tr>
+                    }</tbody>
+                </table></div>
+            }
+        </section>
     }
 </section>
 
@@ -66,8 +105,13 @@
     Message="El cambio actualizará el usuario, estado o rol de esta persona y puede cerrar sus sesiones abiertas."
     ConfirmLabel="Guardar cambio" IsBusy="Busy" Error="@Error" OnCancel="CancelConfirmation" OnConfirm="SaveAsync" />
 
+<ConfirmationDialog IsOpen="ConfirmRestDayRemoval" Eyebrow="OPERACIÓN SEMANAL" Title="Retirar descanso"
+    Message="La asignación vigente se retirará, pero su historial seguirá disponible en PostgreSQL."
+    ConfirmLabel="Retirar descanso" IsBusy="Busy" Error="@Error" OnCancel="CancelRestDayRemoval" OnConfirm="RemoveRestDayAsync" />
+
 @code {
     private IReadOnlyList<AgentDirectoryRecord> Rows = [];
+    private IReadOnlyList<AgentRestDayAssignment> RestDays = [];
     private PersonEditor? Editor;
     private string ActorId = string.Empty;
     private string Search = string.Empty;
@@ -75,9 +119,15 @@
     private string? Success;
     private bool Busy;
     private bool ConfirmSave;
+    private bool ConfirmRestDayRemoval;
+    private AgentRestDayAssignment? RestDayToRemove;
+    private string RestAgentId = string.Empty;
+    private string RestDayValue = ((short)AgentRestDay.Monday).ToString();
 
     private IEnumerable<AgentDirectoryRecord> VisibleRows => Rows.Where(person => string.IsNullOrWhiteSpace(Search)
         || $"{person.Id} {person.DisplayName} {person.DisplayAlias} {person.Username}".Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase));
+    private IEnumerable<AgentDirectoryRecord> AssignablePeople => Rows.Where(person => person.IsActive)
+        .OrderBy(person => person.DisplayName, StringComparer.OrdinalIgnoreCase);
 
     protected override async Task OnInitializedAsync()
     {
@@ -92,8 +142,12 @@
         if (Busy) return;
         Busy = true;
         Error = null;
-        try { Rows = (await DirectoryService.GetForManagementAsync(ActorId)).Directory; }
-        catch (InvalidOperationException exception) { Rows = []; Error = exception.Message; }
+        try
+        {
+            Rows = (await DirectoryService.GetForManagementAsync(ActorId)).Directory;
+            RestDays = await RestDayService.GetForManagementAsync(ActorId);
+        }
+        catch (InvalidOperationException exception) { Rows = []; RestDays = []; Error = exception.Message; }
         catch (Exception exception) when (exception is Npgsql.NpgsqlException or TimeoutException)
         { Error = "No se pudo consultar el padrón. Intenta nuevamente."; }
         finally { Busy = false; }
@@ -103,6 +157,19 @@
     private void NewPerson() { Editor = new(); Error = Success = null; }
     private void CancelEdit() { Editor = null; ConfirmSave = false; Error = null; }
     private void CancelConfirmation() { ConfirmSave = false; Error = null; }
+    private void EditRestDay(AgentRestDayAssignment assignment)
+    {
+        RestAgentId = assignment.AgentId;
+        RestDayValue = ((short)assignment.Day).ToString();
+        Error = Success = null;
+    }
+    private void RequestRestDayRemoval(AgentRestDayAssignment assignment)
+    {
+        RestDayToRemove = assignment;
+        ConfirmRestDayRemoval = true;
+        Error = Success = null;
+    }
+    private void CancelRestDayRemoval() { RestDayToRemove = null; ConfirmRestDayRemoval = false; Error = null; }
     private async Task RequestSave()
     {
         var previous = Rows.FirstOrDefault(person => person.Id == Editor?.Id);
@@ -129,6 +196,51 @@
         catch (InvalidOperationException exception) { Error = exception.Message; }
         catch (Exception exception) when (exception is Npgsql.NpgsqlException or TimeoutException)
         { Error = "No se pudo guardar el cambio. Actualiza el padrón para comprobar su estado antes de reintentar."; }
+        finally { Busy = false; }
+    }
+
+    private async Task SaveRestDayAsync()
+    {
+        if (Busy || string.IsNullOrWhiteSpace(RestAgentId)) return;
+        if (!short.TryParse(RestDayValue, out var rawDay) || !AgentRestDayRules.Days.Contains((AgentRestDay)rawDay))
+        {
+            Error = "Selecciona un día de descanso válido.";
+            return;
+        }
+        Busy = true;
+        Error = null;
+        try
+        {
+            var existing = RestDays.SingleOrDefault(item => item.AgentId.Equals(RestAgentId, StringComparison.OrdinalIgnoreCase));
+            var saved = await RestDayService.SaveForManagementAsync(
+                new AgentRestDayAssignment(RestAgentId, (AgentRestDay)rawDay, existing?.Revision ?? 0), ActorId);
+            RestDays = RestDays.Where(item => !item.AgentId.Equals(saved.AgentId, StringComparison.OrdinalIgnoreCase))
+                .Append(saved).OrderBy(item => item.Day).ThenBy(item => item.AgentId, StringComparer.OrdinalIgnoreCase).ToArray();
+            Success = $"El descanso de {AgentRestDayRules.Label(saved.Day).ToLowerInvariant()} quedó asignado con historial.";
+        }
+        catch (InvalidOperationException exception) { Error = exception.Message; }
+        catch (Exception exception) when (exception is Npgsql.NpgsqlException or TimeoutException)
+        { Error = "No se pudo guardar el descanso. Actualiza la sección antes de reintentar."; }
+        finally { Busy = false; }
+    }
+
+    private async Task RemoveRestDayAsync()
+    {
+        if (Busy || RestDayToRemove is null) return;
+        Busy = true;
+        Error = null;
+        try
+        {
+            var removed = RestDayToRemove;
+            await RestDayService.RemoveForManagementAsync(removed.AgentId, removed.Revision, ActorId);
+            RestDays = RestDays.Where(item => !item.AgentId.Equals(removed.AgentId, StringComparison.OrdinalIgnoreCase)).ToArray();
+            RestDayToRemove = null;
+            ConfirmRestDayRemoval = false;
+            Success = "El descanso vigente se retiró y su historial se conserva.";
+        }
+        catch (InvalidOperationException exception) { Error = exception.Message; }
+        catch (Exception exception) when (exception is Npgsql.NpgsqlException or TimeoutException)
+        { Error = "No se pudo retirar el descanso. Actualiza la sección antes de reintentar."; }
         finally { Busy = false; }
     }
 

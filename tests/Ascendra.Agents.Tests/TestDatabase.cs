@@ -24,6 +24,8 @@ public sealed class TestDatabase : IAsyncDisposable
     public PostgresDatabase Database { get; }
     public PostgresAgentDirectoryRepository Repository { get; }
     public AgentDirectoryService Service { get; }
+    public PostgresAgentRestDayRepository RestDayRepository { get; }
+    public AgentRestDayService RestDayService { get; }
 
     private TestDatabase(string admin, string name, string connectionString)
     {
@@ -31,6 +33,8 @@ public sealed class TestDatabase : IAsyncDisposable
         Database = NewDatabase();
         Repository = new(Database);
         Service = new(Repository);
+        RestDayRepository = new(Database);
+        RestDayService = new(RestDayRepository, Service);
     }
 
     public PostgresDatabase NewDatabase() => new(new ConfigurationBuilder().AddInMemoryCollection(
@@ -52,7 +56,8 @@ public sealed class TestDatabase : IAsyncDisposable
 
     public async Task<long> CountAsync(string table)
     {
-        if (table is not ("crm_agent_directory" or "crm_agent_directory_history" or "crm_agent_directory_imports" or "application_schema_migrations"))
+        if (table is not ("crm_agent_directory" or "crm_agent_directory_history" or "crm_agent_directory_imports"
+            or "crm_agent_rest_days" or "crm_agent_rest_days_history" or "application_schema_migrations"))
             throw new ArgumentException("Unknown test table.");
         await using var connection = await Database.OpenConnectionAsync();
         await using var command = new NpgsqlCommand($"SELECT COUNT(*) FROM {table}", connection);

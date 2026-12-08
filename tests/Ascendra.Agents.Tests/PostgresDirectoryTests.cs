@@ -138,8 +138,10 @@ public sealed class PostgresDirectoryTests
         await using var connection = await test.Database.OpenConnectionAsync();
         // Represent an installed legacy schema with an existing promise and a persistent tombstone.
         await using (var prepare = new NpgsqlCommand("""
+            DROP TABLE IF EXISTS crm_agent_rest_days_history, crm_agent_rest_days;
             DROP TABLE crm_agent_directory_history, crm_agent_directory_imports, crm_agent_directory;
-            DELETE FROM application_schema_migrations WHERE migration_id='2026-11-27-01-crm-agent-directory';
+            DELETE FROM application_schema_migrations
+            WHERE migration_id IN ('2026-11-27-01-crm-agent-directory', '2026-12-08-13-agent-rest-days');
             INSERT INTO promesas (id_promesa, cliente_unico, numero_cliente, fecha_promesa, numero_semanas,
                 fecha_creacion, usu_alta, agente, origen, id_promesa_origen)
                 VALUES (123, 'CLIENTE-PRUEBA', 'NUMERO-PRUEBA', DATE '2026-11-27', 0,

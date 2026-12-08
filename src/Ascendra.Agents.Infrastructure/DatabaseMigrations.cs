@@ -634,5 +634,35 @@ public static class DatabaseMigrations
                 ON chat_messages (recipient_username, sent_at DESC)
                 WHERE recipient_username IS NOT NULL AND recipient_read_at IS NULL;
             """),
+        new("2026-12-08-13-agent-rest-days", """
+            -- Un descanso es semanal y recurrente. La persona se identifica
+            -- exclusivamente por su ID canónico, nunca por nombre visible.
+            CREATE TABLE IF NOT EXISTS crm_agent_rest_days (
+                agent_id varchar(20) PRIMARY KEY
+                    REFERENCES crm_agent_directory(id) ON DELETE RESTRICT,
+                rest_day smallint NOT NULL CHECK (rest_day BETWEEN 1 AND 7),
+                revision bigint NOT NULL DEFAULT 1 CHECK (revision > 0),
+                assigned_at timestamptz NOT NULL DEFAULT now(),
+                assigned_by varchar(20) NOT NULL,
+                updated_at timestamptz NOT NULL DEFAULT now(),
+                updated_by varchar(20) NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS ix_crm_agent_rest_days_day
+                ON crm_agent_rest_days (rest_day, agent_id);
+
+            -- Mantiene los cambios aun si una persona deja de estar activa
+            -- o si se retira su asignación vigente.
+            CREATE TABLE IF NOT EXISTS crm_agent_rest_days_history (
+                id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                agent_id varchar(20) NOT NULL,
+                action text NOT NULL,
+                recorded_at timestamptz NOT NULL DEFAULT now(),
+                recorded_by varchar(20) NOT NULL,
+                previous_data jsonb NULL,
+                new_data jsonb NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS ix_crm_agent_rest_days_history_agent
+                ON crm_agent_rest_days_history (agent_id, recorded_at DESC, id DESC);
+            """),
     ];
 }

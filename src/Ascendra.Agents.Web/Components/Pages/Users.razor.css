@@ -8,4 +8,15 @@
 .directory-table { overflow-x: auto; margin-top: 1rem; }
 .directory-table table { width: 100%; border-collapse: collapse; text-align: left; }
 .directory-table th, .directory-table td { padding: .7rem; border-bottom: 1px solid rgba(120, 140, 165, .25); }
+.rest-days-panel { display: grid; gap: .8rem; }
+.rest-days-heading { padding: 0; }
+.rest-days-heading h2 { margin: .25rem 0; }
+.rest-days-heading p { margin: 0; }
+.rest-days-count { color: var(--muted); font-weight: 700; white-space: nowrap; }
+.rest-days-editor { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(11rem, .8fr) auto; align-items: end; gap: 1rem; }
+.rest-days-editor__action { padding-bottom: .05rem; }
+.rest-days-empty { margin: .25rem 0 0; color: var(--muted); }
+.rest-days-id { color: var(--muted); font-size: .9em; }
+.rest-days-actions { display: flex; flex-wrap: wrap; gap: .45rem; }
+@media (max-width: 780px) { .rest-days-editor { grid-template-columns: 1fr; } .rest-days-editor__action { padding-bottom: 0; } }
 @media (max-width: 640px) { .directory-fields { grid-template-columns: 1fr; } .directory-heading { align-items: flex-start; flex-direction: column; } }

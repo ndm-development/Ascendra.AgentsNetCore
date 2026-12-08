@@ -99,6 +99,8 @@ builder.Services.AddSingleton<OperationalWorkbookReader>();
 builder.Services.AddSingleton<OperationalUploadService>();
 builder.Services.AddSingleton<IAgentDirectoryRepository, PostgresAgentDirectoryRepository>();
 builder.Services.AddSingleton<AgentDirectoryService>();
+builder.Services.AddSingleton<IAgentRestDayRepository, PostgresAgentRestDayRepository>();
+builder.Services.AddSingleton<AgentRestDayService>();
 builder.Services.AddSingleton<IHeadcountDirectorySource, PostgresHeadcountDirectorySource>();
 builder.Services.AddHostedService<AgentDirectoryBootstrapService>();
 builder.Services.AddHostedService<ExcelRefreshService>();
