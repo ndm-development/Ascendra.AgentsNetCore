@@ -664,5 +664,119 @@ public static class DatabaseMigrations
             CREATE INDEX IF NOT EXISTS ix_crm_agent_rest_days_history_agent
                 ON crm_agent_rest_days_history (agent_id, recorded_at DESC, id DESC);
             """),
+        new("2026-12-08-14-initial-agent-rest-days", """
+            -- Carga inicial validada contra el padrón activo. Los datos
+            -- provienen del archivo Descansos.xlsx recibido el 8 de diciembre
+            -- de 2026. El nombre no interviene en la asociación: sólo el ID.
+            DO $$
+            BEGIN
+                -- Comparte el candado de escrituras del padrón para no cruzar
+                -- esta carga con una edición manual de descansos.
+                PERFORM pg_advisory_xact_lock(831731, 1);
+
+                IF EXISTS (
+                    SELECT 1
+                    FROM (VALUES
+                        ('21534', 7::smallint), ('21512', 2::smallint),
+                        ('21550', 3::smallint), ('18857', 7::smallint),
+                        ('21484', 4::smallint), ('21411', 2::smallint),
+                        ('21506', 3::smallint), ('21559', 2::smallint),
+                        ('21560', 2::smallint), ('21593', 7::smallint),
+                        ('20408', 3::smallint), ('21667', 5::smallint),
+                        ('21611', 7::smallint), ('21704', 4::smallint),
+                        ('21705', 4::smallint), ('21791', 4::smallint),
+                        ('21790', 5::smallint), ('21794', 3::smallint),
+                        ('21796', 4::smallint), ('21842', 3::smallint),
+                        ('21844', 5::smallint), ('17422', 4::smallint),
+                        ('21925', 2::smallint), ('21935', 3::smallint),
+                        ('21990', 3::smallint), ('22035', 4::smallint),
+                        ('22058', 5::smallint), ('22103', 3::smallint),
+                        ('22105', 2::smallint), ('22106', 4::smallint),
+                        ('19995', 2::smallint), ('22111', 4::smallint),
+                        ('1722', 2::smallint), ('14653', 3::smallint),
+                        ('22194', 4::smallint), ('22196', 2::smallint),
+                        ('22193', 3::smallint), ('22222', 2::smallint),
+                        ('22223', 3::smallint), ('22224', 4::smallint),
+                        ('22225', 4::smallint)
+                    ) AS source(agent_id, rest_day)
+                    LEFT JOIN crm_agent_directory directory ON directory.id = source.agent_id
+                    WHERE directory.id IS NULL OR directory.is_active IS NOT TRUE
+                ) THEN
+                    RAISE EXCEPTION 'La carga inicial de descansos contiene una persona inexistente o inactiva.';
+                END IF;
+
+                IF EXISTS (
+                    SELECT 1
+                    FROM crm_agent_rest_days current_assignment
+                    INNER JOIN (VALUES
+                        ('21534', 7::smallint), ('21512', 2::smallint),
+                        ('21550', 3::smallint), ('18857', 7::smallint),
+                        ('21484', 4::smallint), ('21411', 2::smallint),
+                        ('21506', 3::smallint), ('21559', 2::smallint),
+                        ('21560', 2::smallint), ('21593', 7::smallint),
+                        ('20408', 3::smallint), ('21667', 5::smallint),
+                        ('21611', 7::smallint), ('21704', 4::smallint),
+                        ('21705', 4::smallint), ('21791', 4::smallint),
+                        ('21790', 5::smallint), ('21794', 3::smallint),
+                        ('21796', 4::smallint), ('21842', 3::smallint),
+                        ('21844', 5::smallint), ('17422', 4::smallint),
+                        ('21925', 2::smallint), ('21935', 3::smallint),
+                        ('21990', 3::smallint), ('22035', 4::smallint),
+                        ('22058', 5::smallint), ('22103', 3::smallint),
+                        ('22105', 2::smallint), ('22106', 4::smallint),
+                        ('19995', 2::smallint), ('22111', 4::smallint),
+                        ('1722', 2::smallint), ('14653', 3::smallint),
+                        ('22194', 4::smallint), ('22196', 2::smallint),
+                        ('22193', 3::smallint), ('22222', 2::smallint),
+                        ('22223', 3::smallint), ('22224', 4::smallint),
+                        ('22225', 4::smallint)
+                    ) AS source(agent_id, rest_day)
+                        ON source.agent_id = current_assignment.agent_id
+                    WHERE current_assignment.rest_day <> source.rest_day
+                ) THEN
+                    RAISE EXCEPTION 'Ya existe un descanso distinto para una persona de la carga inicial.';
+                END IF;
+            END $$;
+
+            WITH source(agent_id, rest_day) AS (
+                VALUES
+                    ('21534', 7::smallint), ('21512', 2::smallint),
+                    ('21550', 3::smallint), ('18857', 7::smallint),
+                    ('21484', 4::smallint), ('21411', 2::smallint),
+                    ('21506', 3::smallint), ('21559', 2::smallint),
+                    ('21560', 2::smallint), ('21593', 7::smallint),
+                    ('20408', 3::smallint), ('21667', 5::smallint),
+                    ('21611', 7::smallint), ('21704', 4::smallint),
+                    ('21705', 4::smallint), ('21791', 4::smallint),
+                    ('21790', 5::smallint), ('21794', 3::smallint),
+                    ('21796', 4::smallint), ('21842', 3::smallint),
+                    ('21844', 5::smallint), ('17422', 4::smallint),
+                    ('21925', 2::smallint), ('21935', 3::smallint),
+                    ('21990', 3::smallint), ('22035', 4::smallint),
+                    ('22058', 5::smallint), ('22103', 3::smallint),
+                    ('22105', 2::smallint), ('22106', 4::smallint),
+                    ('19995', 2::smallint), ('22111', 4::smallint),
+                    ('1722', 2::smallint), ('14653', 3::smallint),
+                    ('22194', 4::smallint), ('22196', 2::smallint),
+                    ('22193', 3::smallint), ('22222', 2::smallint),
+                    ('22223', 3::smallint), ('22224', 4::smallint),
+                    ('22225', 4::smallint)
+            ), inserted AS (
+                INSERT INTO crm_agent_rest_days
+                    (agent_id, rest_day, revision, assigned_by, updated_by)
+                SELECT agent_id, rest_day, 1, 'carga-xlsx', 'carga-xlsx'
+                FROM source
+                ON CONFLICT (agent_id) DO NOTHING
+                RETURNING agent_id, rest_day, revision
+            )
+            INSERT INTO crm_agent_rest_days_history
+                (agent_id, action, recorded_by, previous_data, new_data)
+            SELECT agent_id,
+                   'Carga inicial XLSX',
+                   'carga-xlsx',
+                   NULL,
+                   jsonb_build_object('AgentId', agent_id, 'Day', rest_day, 'Revision', revision)
+            FROM inserted;
+            """),
     ];
 }
