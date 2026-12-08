@@ -278,7 +278,8 @@ public sealed record ClientDispositionSummary(
     string Category,
     string Result,
     string Channel,
-    string Phone);
+    string Phone,
+    int Weight = 0);
 
 public sealed record AgentDataSnapshot(
     string Version,

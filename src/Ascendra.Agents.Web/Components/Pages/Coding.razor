@@ -102,7 +102,7 @@
             <button type="button" class="secondary-button coding-console__clear" @onclick="ClearFilters">Limpiar filtros</button>
         </section>
 
-        @if (FilteredRows.Length == 0)
+        @if (FilteredRows.Count == 0)
         {
             <section class="empty-state glass-card">
                 <h2>@EmptyStateTitle</h2>
@@ -117,7 +117,7 @@
                         <p class="eyebrow">@(IsHistoryView ? "HISTORIAL COMPLETO" : "DISPOSICIÓN DE MAYOR PESO")</p>
                         <h2>@TableTitle</h2>
                     </div>
-                    <span class="coding-console__count">@FilteredRows.Length registros</span>
+                    <span class="coding-console__count">@FilteredRows.Count registros</span>
                 </div>
 
                 <div class="table-wrap">
@@ -199,6 +199,7 @@
     private string SelectedClientStatus { get; set; } = string.Empty;
     private string PhoneQuery { get; set; } = string.Empty;
     private int Page { get; set; } = 1;
+    private IReadOnlyList<MonitorRow> FilteredRows { get; set; } = [];
 
     private bool IsHistoryView => !string.IsNullOrWhiteSpace(HistoryClientId)
         && HistoryClientId.Equals(ClientQuery.Trim(), StringComparison.OrdinalIgnoreCase);
@@ -211,20 +212,7 @@
             summary.ClientId, summary.RecordedAt, summary.AgentId, summary.AgentName,
             summary.Category, summary.Result, summary.Channel, summary.Phone, string.Empty));
 
-    private MonitorRow[] FilteredRows => SourceRows
-        .Where(row => (IsHistoryView || Contains(row.ClientId, ClientQuery))
-            && Dispositions.MatchesClientStatus(row.ClientId, SelectedClientStatus)
-            && (StartDate is null || OperationalClock.Date(row.RecordedAt) >= StartDate)
-            && (EndDate is null || OperationalClock.Date(row.RecordedAt) <= EndDate)
-            && Contains(row.AgentId, AgentIdQuery)
-            && Contains(row.AgentName, AgentQuery)
-            && (string.IsNullOrWhiteSpace(SelectedOutcome) || OutcomeValue(row) == SelectedOutcome)
-            && (string.IsNullOrWhiteSpace(SelectedChannel) || row.Channel.Equals(SelectedChannel, StringComparison.OrdinalIgnoreCase))
-            && Contains(row.Phone, PhoneQuery))
-        .OrderByDescending(row => row.RecordedAt)
-        .ToArray();
-
-    private int TotalPages => Math.Max(1, (int)Math.Ceiling(FilteredRows.Length / (double)PageSize));
+    private int TotalPages => Math.Max(1, (int)Math.Ceiling(FilteredRows.Count / (double)PageSize));
     private IEnumerable<MonitorRow> CurrentPage => FilteredRows
         .Skip((Page - 1) * PageSize)
         .Take(PageSize);
@@ -284,6 +272,7 @@
         try
         {
             Summaries = await Dispositions.GetHighestWeightSummariesAsync();
+            RefreshFilteredRows();
         }
         catch (Exception)
         {
@@ -302,6 +291,7 @@
         {
             ClientHistory = await Dispositions.GetFullHistoryAsync(HistoryClientId);
         }
+        RefreshFilteredRows();
         StateHasChanged();
     });
 
@@ -318,11 +308,13 @@
         {
             HistoryClientId = null;
             ClientHistory = [];
+            RefreshFilteredRows();
             return;
         }
 
         HistoryClientId = selectedClient.ClientId;
         ClientHistory = await Dispositions.GetFullHistoryAsync(selectedClient.ClientId);
+        RefreshFilteredRows();
     }
 
     private void ClearFilters()
@@ -339,11 +331,31 @@
         HistoryClientId = null;
         ClientHistory = [];
         Page = 1;
+        RefreshFilteredRows();
     }
 
-    private void ResetPage() => Page = 1;
+    private void ResetPage()
+    {
+        Page = 1;
+        RefreshFilteredRows();
+    }
     private void PreviousPage() => Page = Math.Max(1, Page - 1);
     private void NextPage() => Page = Math.Min(TotalPages, Page + 1);
+    private void RefreshFilteredRows()
+    {
+        FilteredRows = SourceRows
+            .Where(row => (IsHistoryView || Contains(row.ClientId, ClientQuery))
+                && Dispositions.MatchesClientStatus(row.ClientId, SelectedClientStatus)
+                && (StartDate is null || OperationalClock.Date(row.RecordedAt) >= StartDate)
+                && (EndDate is null || OperationalClock.Date(row.RecordedAt) <= EndDate)
+                && Contains(row.AgentId, AgentIdQuery)
+                && Contains(row.AgentName, AgentQuery)
+                && (string.IsNullOrWhiteSpace(SelectedOutcome) || OutcomeValue(row) == SelectedOutcome)
+                && (string.IsNullOrWhiteSpace(SelectedChannel) || row.Channel.Equals(SelectedChannel, StringComparison.OrdinalIgnoreCase))
+                && Contains(row.Phone, PhoneQuery))
+            .OrderByDescending(row => row.RecordedAt)
+            .ToArray();
+    }
     private static void AddQuery(ICollection<string> query, string name, string? value)
     {
         if (!string.IsNullOrWhiteSpace(value)) query.Add($"{name}={Uri.EscapeDataString(value.Trim())}");

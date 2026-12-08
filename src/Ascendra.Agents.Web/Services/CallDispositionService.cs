@@ -103,10 +103,17 @@ public sealed class CallDispositionService : IHostedService
         if (string.IsNullOrWhiteSpace(status)) return true;
         var normalizedStatus = AvailableClientStatuses.FirstOrDefault(candidate =>
             candidate.Equals(status.Trim(), StringComparison.OrdinalIgnoreCase));
-        return normalizedStatus is not null
-            && !string.IsNullOrWhiteSpace(clientId)
-            && _snapshots.Current.PortfolioByClientId.TryGetValue(clientId.Trim(), out var portfolio)
-            && portfolio.Status.Equals(normalizedStatus, StringComparison.OrdinalIgnoreCase);
+        if (normalizedStatus is null || string.IsNullOrWhiteSpace(clientId)) return false;
+
+        // En Codificación, Activo/Inactivo significa que el CLIENTE_UNICO
+        // continúa —o no— en la cartera vigente. No depende de la etiqueta
+        // libre ESTATUS, que puede llegar como ACTIVA, ACTIVO u otros valores
+        // de la fuente operativa.
+        var isInCurrentPortfolio = _snapshots.Current.PortfolioByClientId
+            .ContainsKey(clientId.Trim());
+        return normalizedStatus.Equals("Activo", StringComparison.OrdinalIgnoreCase)
+            ? isInCurrentPortfolio
+            : !isInCurrentPortfolio;
     }
 
     public IReadOnlyList<CallDispositionCategory> CategoriesFor(string? channel) => Definitions
@@ -126,38 +133,50 @@ public sealed class CallDispositionService : IHostedService
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         const string importKey = "call-dispositions-jsonl-to-postgres-v1";
-        if (await _database.HasCompletedImportAsync(importKey, cancellationToken)) return;
-
-        var imported = 0;
-        if (Directory.Exists(_storageDirectory))
+        if (!await _database.HasCompletedImportAsync(importKey, cancellationToken))
         {
-            await using var connection = await _database.OpenConnectionAsync(cancellationToken);
-            foreach (var path in Directory.EnumerateFiles(_storageDirectory, "*.jsonl")
-                .Where(path => !IsSummaryIndexFile(path)))
+            var imported = 0;
+            if (Directory.Exists(_storageDirectory))
             {
-                await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite,
-                    bufferSize: 8 * 1024, useAsync: true);
-                using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-                while (await reader.ReadLineAsync(cancellationToken) is { } line)
+                await using var connection = await _database.OpenConnectionAsync(cancellationToken);
+                foreach (var path in Directory.EnumerateFiles(_storageDirectory, "*.jsonl")
+                    .Where(path => !IsSummaryIndexFile(path)))
                 {
-                    if (string.IsNullOrWhiteSpace(line)) continue;
-                    try
+                    await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite,
+                        bufferSize: 8 * 1024, useAsync: true);
+                    using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+                    while (await reader.ReadLineAsync(cancellationToken) is { } line)
                     {
-                        var stored = JsonSerializer.Deserialize<StoredCallDisposition>(line, SerializerOptions);
-                        if (stored is null || string.IsNullOrWhiteSpace(stored.ClientId)) continue;
-                        await InsertDispositionAsync(connection, stored, ignoreExisting: true, cancellationToken: cancellationToken);
-                        imported++;
-                    }
-                    catch (JsonException)
-                    {
-                        _logger.LogWarning("Se ignoró una línea incompleta durante la migración de tipificaciones a PostgreSQL.");
+                        if (string.IsNullOrWhiteSpace(line)) continue;
+                        try
+                        {
+                            var stored = JsonSerializer.Deserialize<StoredCallDisposition>(line, SerializerOptions);
+                            if (stored is null || string.IsNullOrWhiteSpace(stored.ClientId)) continue;
+                            await InsertDispositionAsync(connection, stored, ignoreExisting: true, cancellationToken: cancellationToken);
+                            imported++;
+                        }
+                        catch (JsonException)
+                        {
+                            _logger.LogWarning("Se ignoró una línea incompleta durante la migración de tipificaciones a PostgreSQL.");
+                        }
                     }
                 }
             }
+
+            await _database.MarkImportCompletedAsync(importKey, cancellationToken);
+            _logger.LogInformation("Se migraron {DispositionCount} tipificaciones históricas a PostgreSQL.", imported);
         }
 
-        await _database.MarkImportCompletedAsync(importKey, cancellationToken);
-        _logger.LogInformation("Se migraron {DispositionCount} tipificaciones históricas a PostgreSQL.", imported);
+        // Evita que el primer acceso de Gerencia a Codificación tenga que
+        // construir el consolidado completo mientras espera la pantalla.
+        try
+        {
+            await GetHighestWeightSummariesAsync(cancellationToken);
+        }
+        catch (Exception exception) when (exception is PostgresException or NpgsqlException or TimeoutException)
+        {
+            _logger.LogWarning(exception, "No se pudo precalentar el consolidado de codificación; se reintentará al abrirlo.");
+        }
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
@@ -180,7 +199,8 @@ public sealed class CallDispositionService : IHostedService
                 SELECT DISTINCT ON (disposition.client_id)
                        disposition.client_id, disposition.recorded_at, disposition.agent_id,
                        COALESCE(canonical.agente, disposition.agent_name),
-                       disposition.category, disposition.result, disposition.channel, disposition.phone
+                       disposition.category, disposition.result, disposition.channel, disposition.phone,
+                       disposition.weight
                 FROM call_dispositions disposition
                 LEFT JOIN crm_agentes_canonicos canonical
                     ON lower(btrim(canonical.agente_id)) = lower(btrim(disposition.agent_id))
@@ -197,7 +217,8 @@ public sealed class CallDispositionService : IHostedService
                     reader.GetString(4),
                     reader.GetString(5),
                     reader.GetString(6),
-                    reader.GetString(7)));
+                    reader.GetString(7),
+                    reader.GetInt32(8)));
             }
             _summaryCache = summaries
                 .OrderBy(summary => summary.ClientId, StringComparer.OrdinalIgnoreCase)
@@ -345,9 +366,7 @@ public sealed class CallDispositionService : IHostedService
             gate.Release();
         }
 
-        await _summaryIndexGate.WaitAsync(cancellationToken);
-        try { _summaryCache = null; }
-        finally { _summaryIndexGate.Release(); }
+        await UpdateSummaryCacheAsync(stored, cancellationToken);
 
         NotifyChanged();
         return await GetHistoryAsync(normalizedClientId, cancellationToken);
@@ -361,6 +380,35 @@ public sealed class CallDispositionService : IHostedService
         {
             try { handler(); }
             catch { /* Un monitor desconectado no bloquea al resto. */ }
+        }
+    }
+
+    /// <summary>
+    /// Mantiene caliente el consolidado cuando llega una gestión nueva. Así la
+    /// siguiente apertura de Codificación no repite un DISTINCT ON global de
+    /// todos los clientes sólo para incorporar un evento conocido.
+    /// </summary>
+    private async Task UpdateSummaryCacheAsync(StoredCallDisposition stored, CancellationToken cancellationToken)
+    {
+        await _summaryIndexGate.WaitAsync(cancellationToken);
+        try
+        {
+            if (_summaryCache is null) return;
+
+            var candidate = ToSummary(ToStoredSummary(stored));
+            var current = _summaryCache.FirstOrDefault(summary =>
+                summary.ClientId.Equals(candidate.ClientId, StringComparison.OrdinalIgnoreCase));
+            if (current is not null && !IsHigher(candidate, current)) return;
+
+            _summaryCache = _summaryCache
+                .Where(summary => !summary.ClientId.Equals(candidate.ClientId, StringComparison.OrdinalIgnoreCase))
+                .Append(candidate)
+                .OrderBy(summary => summary.ClientId, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
+        finally
+        {
+            _summaryIndexGate.Release();
         }
     }
 
@@ -611,6 +659,10 @@ public sealed class CallDispositionService : IHostedService
         candidate.Weight > current.Weight
         || candidate.Weight == current.Weight && candidate.RecordedAt > current.RecordedAt;
 
+    private static bool IsHigher(ClientDispositionSummary candidate, ClientDispositionSummary current) =>
+        candidate.Weight > current.Weight
+        || candidate.Weight == current.Weight && candidate.RecordedAt > current.RecordedAt;
+
     private static StoredDispositionSummary ToStoredSummary(StoredCallDisposition stored) => new(
         stored.ClientId,
         stored.RecordedAt,
@@ -630,7 +682,8 @@ public sealed class CallDispositionService : IHostedService
         stored.Category,
         stored.Result,
         stored.Channel,
-        stored.Phone);
+        stored.Phone,
+        stored.Weight);
 
     private static CallDispositionEntry ReadEntry(NpgsqlDataReader reader) => new(
         reader.GetGuid(0),
