@@ -25,6 +25,25 @@ public sealed class PostgresAgentRestDayRepository(PostgresDatabase database) : 
         return rows.AsReadOnly();
     }
 
+    public async Task<AgentRestDayAssignment?> ReadForAgentAsync(string agentId,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedAgentId = IdentityNormalization.AgentId(agentId);
+        if (string.IsNullOrWhiteSpace(normalizedAgentId)) return null;
+
+        await using var connection = await database.OpenConnectionAsync(cancellationToken);
+        await using var command = new NpgsqlCommand("""
+            SELECT agent_id, rest_day, revision
+            FROM crm_agent_rest_days
+            WHERE lower(agent_id) = lower(@agent);
+            """, connection);
+        command.Parameters.AddWithValue("agent", normalizedAgentId);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        return await reader.ReadAsync(cancellationToken)
+            ? new AgentRestDayAssignment(reader.GetString(0), (AgentRestDay)reader.GetInt16(1), reader.GetInt64(2))
+            : null;
+    }
+
     public async Task<AgentRestDayAssignment> SaveAsync(AgentRestDayAssignment assignment, string editorId,
         long expectedRevision, CancellationToken cancellationToken = default)
     {

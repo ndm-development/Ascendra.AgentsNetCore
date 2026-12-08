@@ -5,6 +5,7 @@ namespace Ascendra.Agents.Application;
 public interface IAgentRestDayRepository
 {
     Task<IReadOnlyList<AgentRestDayAssignment>> ReadAsync(CancellationToken cancellationToken = default);
+    Task<AgentRestDayAssignment?> ReadForAgentAsync(string agentId, CancellationToken cancellationToken = default);
     Task<AgentRestDayAssignment> SaveAsync(AgentRestDayAssignment assignment, string editorId,
         long expectedRevision, CancellationToken cancellationToken = default);
     Task RemoveAsync(string agentId, string editorId, long expectedRevision,
@@ -30,8 +31,7 @@ public sealed class AgentRestDayService(
         string agentId, CancellationToken cancellationToken = default)
     {
         var user = await directory.RequireActiveAsync(agentId, cancellationToken);
-        return (await repository.ReadAsync(cancellationToken)).SingleOrDefault(assignment =>
-            assignment.AgentId.Equals(user.Id, StringComparison.OrdinalIgnoreCase));
+        return await repository.ReadForAgentAsync(user.Id, cancellationToken);
     }
 
     public async Task<AgentRestDayAssignment> SaveForManagementAsync(

@@ -11,6 +11,8 @@ public sealed class PostgresAgentRestDayTests
         await using var test = await TestDatabase.CreateAsync();
         await test.Service.SeedIfEmptyAsync(TestDatabase.Roster, "source");
 
+        Assert.Null(await test.RestDayService.GetForAgentAsync("A"));
+
         var assigned = await test.RestDayService.SaveForManagementAsync(
             new AgentRestDayAssignment("A", AgentRestDay.Wednesday), "M");
         Assert.Equal(1, assigned.Revision);
