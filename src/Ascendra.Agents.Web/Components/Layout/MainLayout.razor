@@ -7,6 +7,7 @@
 @inject IJSRuntime JS
 @inject EphemeralChatService Chat
 @inject FollowUpReminderService Reminders
+@inject AgentRestDayService RestDays
 @inject Microsoft.Extensions.Options.IOptions<AgentDirectoryOptions> DirectoryOptions
 
 <AuthorizeView Context="auth">
@@ -69,14 +70,13 @@
                 <div class="side-navigation__footer">
                     <div class="side-navigation__quick-actions">
                         <div class="chat-control" @onclick:stopPropagation="true">
-                            <button type="button" class="chat-button" @onclick="ToggleChatPanel" aria-expanded="@IsChatOpen" aria-controls="ascendra-chat-panel">
+                            <button type="button" class="chat-button chat-button--icon" @onclick="ToggleChatPanel" aria-expanded="@IsChatOpen" aria-controls="ascendra-chat-panel" title="Abrir chat" aria-label="Abrir chat">
                                 <span class="chat-button__mark" aria-hidden="true">
                                     <svg viewBox="0 0 24 24" focusable="false">
                                         <path d="M6.6 5.75h10.8a2.85 2.85 0 0 1 2.85 2.85v5.25a2.85 2.85 0 0 1-2.85 2.85h-5.2l-4.45 2.85.78-2.85H6.6a2.85 2.85 0 0 1-2.85-2.85V8.6A2.85 2.85 0 0 1 6.6 5.75Z" />
                                         <path d="M8.25 11.2h.01M12 11.2h.01M15.75 11.2h.01" />
                                     </svg>
                                 </span>
-                                Chat
                                 @if (UnreadChatCount > 0)
                                 {
                                     <span class="chat-button__badge" aria-label="@($"{UnreadChatCount} mensaje(s) nuevo(s)")">@UnreadChatCount</span>
@@ -85,6 +85,29 @@
                         </div>
                         @if (Session.User?.IsAgent == true)
                         {
+                            @if (AssignedRestDay is not null)
+                            {
+                                <div class="rest-day-control" @onclick:stopPropagation="true">
+                                    <button type="button" class="rest-day-button" @onclick="ToggleRestDayCard" aria-expanded="@IsRestDayCardOpen" aria-controls="ascendra-rest-day-card" title="Ver mi descanso semanal" aria-label="Ver mi descanso semanal">
+                                        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                            <path d="M4 18V9.5M4 14h16v4M7 14v-2.1A1.9 1.9 0 0 1 8.9 10.9h1.2a1.9 1.9 0 0 1 1.9 1.9V14M12 14v-3.25a1.9 1.9 0 0 1 1.9-1.9h2.2a1.9 1.9 0 0 1 1.9 1.9V14M4 18v2M20 18v2" />
+                                            <path d="M15 4.5h3l-2 2h2.5" />
+                                        </svg>
+                                    </button>
+                                    @if (IsRestDayCardOpen)
+                                    {
+                                        <aside id="ascendra-rest-day-card" class="rest-day-popover" aria-label="Tu descanso semanal">
+                                            <span class="rest-day-popover__glow" aria-hidden="true"></span>
+                                            <span class="rest-day-popover__sleep" aria-hidden="true">z<span>z</span><span>z</span></span>
+                                            <div class="rest-day-popover__copy">
+                                                <p>MI DESCANSO SEMANAL</p>
+                                                <strong>@AgentRestDayRules.Label(AssignedRestDay.Day)</strong>
+                                                <span>Tu pausa recurrente</span>
+                                            </div>
+                                        </aside>
+                                    }
+                                </div>
+                            }
                             <div class="reminder-control" @onclick:stopPropagation="true">
                                 <button type="button" class="@ReminderButtonClass" @onclick="OpenReminderPlanner" title="@ReminderButtonLabel" aria-label="@ReminderButtonLabel">
                                     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -399,6 +422,8 @@
     private CancellationTokenSource? ReminderPollingCancellation { get; set; }
     private Task? ReminderPollingTask { get; set; }
     private List<FollowUpReminder> ReminderAlerts { get; } = [];
+    private AgentRestDayAssignment? AssignedRestDay { get; set; }
+    private bool IsRestDayCardOpen { get; set; }
     private string ReminderButtonClass => ReminderAlerts.Count > 0
         ? "reminder-button reminder-button--alert"
         : "reminder-button";
@@ -444,6 +469,7 @@
     {
         IsSideNavigationCollapsed = !IsSideNavigationCollapsed;
         IsAppearanceMenuOpen = false;
+        IsRestDayCardOpen = false;
         RefreshChartsAfterRender = true;
         try
         {
@@ -459,6 +485,7 @@
     private void ToggleAppearanceMenu()
     {
         IsAppearanceMenuOpen = !IsAppearanceMenuOpen;
+        IsRestDayCardOpen = false;
     }
     private void SelectAppearance(AppearanceMode appearance)
     {
@@ -549,6 +576,7 @@
     {
         IsChatOpen = !IsChatOpen;
         IsAppearanceMenuOpen = false;
+        IsRestDayCardOpen = false;
         IsChatEmojiPickerOpen = false;
         ChatError = null;
         if (IsChatOpen)
@@ -571,6 +599,15 @@
         Navigation.NavigateTo("/seguimientos");
     }
 
+    private void ToggleRestDayCard()
+    {
+        IsRestDayCardOpen = !IsRestDayCardOpen;
+        IsChatOpen = false;
+        IsAppearanceMenuOpen = false;
+        IsChatEmojiPickerOpen = false;
+        IsChatRecipientSuggestionsOpen = false;
+    }
+
     private async Task HandleChatComposerKeyDownAsync(KeyboardEventArgs arguments)
     {
         if (arguments.Key.Equals("Enter", StringComparison.Ordinal)
@@ -584,8 +621,29 @@
     {
         IsChatOpen = false;
         IsAppearanceMenuOpen = false;
+        IsRestDayCardOpen = false;
         IsChatEmojiPickerOpen = false;
         IsChatRecipientSuggestionsOpen = false;
+    }
+
+    private async Task LoadRestDayAsync()
+    {
+        var agentId = Session.User is { IsAgent: true } user ? user.Id : null;
+        if (string.IsNullOrWhiteSpace(agentId)) return;
+
+        try
+        {
+            AssignedRestDay = await RestDays.GetForAgentAsync(agentId);
+            if (AssignedRestDay is not null && !IsDisposed) await InvokeAsync(StateHasChanged);
+        }
+        catch (Npgsql.NpgsqlException)
+        {
+            // La navegación sigue disponible aunque esta consulta auxiliar no responda.
+        }
+        catch (TimeoutException)
+        {
+            // Se reintentará al abrir una nueva sesión de la aplicación.
+        }
     }
 
     private async Task CheckDueRemindersAsync()
@@ -987,6 +1045,7 @@
             await StartChatAsync();
             await CheckDueRemindersAsync();
             StartReminderPolling();
+            await LoadRestDayAsync();
         }
 
         if (ScrollChatThreadToBottom && IsChatOpen)

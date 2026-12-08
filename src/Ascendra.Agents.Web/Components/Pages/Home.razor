@@ -5,7 +5,6 @@
 @inject DashboardSession Session
 @inject ExcelSnapshotStore Snapshots
 @inject NavigationManager Navigation
-@inject AgentRestDayService RestDays
 
 @{
     var scope = Queries.FilterByClient(Queries.Scope(), ClientQuery);
@@ -38,20 +37,7 @@
 }
 else
 {
-<section class="operations-filter-card glass-card agent-collections-filters recovery-filter-card @(_restDay is not null ? "recovery-filter-card--with-rest" : null)" aria-label="Filtros de mi recuperación">
-    @if (_restDay is not null)
-    {
-        <aside class="rest-day-indicator" aria-label="Tu descanso semanal es @AgentRestDayRules.Label(_restDay.Day)">
-            <span class="rest-day-indicator__icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" focusable="false"><path d="M7 3v3m10-3v3M4.5 9h15M6.5 5.5h11A1.5 1.5 0 0 1 19 7v11a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 18V7a1.5 1.5 0 0 1 1.5-1.5ZM8.5 13h7M12 10v6" /></svg>
-            </span>
-            <span class="rest-day-indicator__copy">
-                <span>Tu descanso</span>
-                <strong>@AgentRestDayRules.Label(_restDay.Day)</strong>
-            </span>
-            <small>Semanal</small>
-        </aside>
-    }
+<section class="operations-filter-card glass-card agent-collections-filters recovery-filter-card" aria-label="Filtros de mi recuperación">
     <div class="field compact-field">
         <label for="week">Semana</label>
         <select id="week" @bind="_week" @bind:after="SelectWeek" disabled="@isClientHistoryView">
@@ -166,26 +152,10 @@ else
     private bool HasRedirectedPrivilegedLanding { get; set; }
     private ChartModel? _personalRecoveryChart;
     private string? _personalRecoveryChartKey;
-    private AgentRestDayAssignment? _restDay;
 
-    protected override async Task OnInitializedAsync()
+    protected override void OnInitialized()
     {
         Snapshots.Changed += HandleSnapshotChanged;
-        var agentId = Session.User is { IsAgent: true } user ? user.Id : null;
-        if (string.IsNullOrWhiteSpace(agentId)) return;
-
-        try
-        {
-            _restDay = await RestDays.GetForAgentAsync(agentId);
-        }
-        catch (Npgsql.NpgsqlException)
-        {
-            // El tablero sigue disponible aunque la lectura auxiliar no responda.
-        }
-        catch (TimeoutException)
-        {
-            // El descanso volverá a aparecer al abrir de nuevo la vista.
-        }
     }
 
     protected override Task OnAfterRenderAsync(bool firstRender)
