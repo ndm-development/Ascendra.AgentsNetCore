@@ -1,24 +1,30 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Ascendra">
   <defs>
-    <linearGradient id="ascendra-base" x1="8" y1="5" x2="56" y2="60" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#17365a"/>
-      <stop offset=".56" stop-color="#0b203b"/>
-      <stop offset="1" stop-color="#071426"/>
+    <radialGradient id="ascendra-orbit" cx="32" cy="26" r="38" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#123a66"/>
+      <stop offset=".58" stop-color="#092744"/>
+      <stop offset="1" stop-color="#06182c"/>
+    </radialGradient>
+    <linearGradient id="ascendra-pulse" x1="18" y1="50" x2="43" y2="14" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#04b6ad"/>
+      <stop offset=".52" stop-color="#13e3d4"/>
+      <stop offset="1" stop-color="#8cfdf2"/>
     </linearGradient>
-    <linearGradient id="ascendra-mark" x1="19" y1="15" x2="45" y2="49" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#eaf8ff"/>
-      <stop offset=".38" stop-color="#86dbff"/>
-      <stop offset="1" stop-color="#5388f1"/>
-    </linearGradient>
-    <linearGradient id="ascendra-beam" x1="23" y1="34" x2="42" y2="39" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#54d7ff"/>
-      <stop offset="1" stop-color="#b9ecff"/>
-    </linearGradient>
+    <filter id="ascendra-glow" x="-35%" y="-35%" width="170%" height="170%">
+      <feGaussianBlur stdDeviation="1.15" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
   </defs>
-  <rect x="2" y="2" width="60" height="60" rx="18" fill="url(#ascendra-base)"/>
-  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="17.25" fill="none" stroke="#8ed8ff" stroke-opacity=".45" stroke-width="1.5"/>
-  <path d="M15.2 48.8 28.1 15.2h7.8l13 33.6h-8.3l-2.8-7.5H26.3l-2.8 7.5Zm14-14h5.8l-2.9-8.5Z" fill="url(#ascendra-mark)"/>
-  <path d="M24.5 39.1h15" fill="none" stroke="url(#ascendra-beam)" stroke-linecap="round" stroke-width="3.1"/>
-  <path d="m32 11.7 3.5 3.6-3.5 3.5-3.5-3.5Z" fill="#d7f6ff"/>
-  <path d="M45.7 17.1h4.6" fill="none" stroke="#e4b65c" stroke-linecap="round" stroke-width="2.4"/>
+  <rect x="2" y="2" width="60" height="60" rx="18" fill="url(#ascendra-orbit)"/>
+  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="17.25" fill="none" stroke="#7deee6" stroke-opacity=".36" stroke-width="1.5"/>
+  <g fill="url(#ascendra-pulse)" filter="url(#ascendra-glow)">
+    <circle cx="32" cy="12" r="2.15"/>
+    <circle cx="28" cy="18" r="2.35"/><circle cx="36" cy="18" r="2.35"/>
+    <circle cx="24" cy="24" r="2.45"/><circle cx="29" cy="24" r="2.1"/><circle cx="35" cy="24" r="2.1"/><circle cx="40" cy="24" r="2.45"/>
+    <circle cx="21" cy="30" r="2.35"/><circle cx="26" cy="30" r="2.15"/><circle cx="38" cy="30" r="2.15"/><circle cx="43" cy="30" r="2.35"/>
+    <circle cx="18" cy="37" r="2.55"/><circle cx="23" cy="37" r="2.25"/><circle cx="28" cy="37" r="2.15"/><circle cx="32" cy="37" r="2.35"/><circle cx="36" cy="37" r="2.15"/><circle cx="41" cy="37" r="2.25"/><circle cx="46" cy="37" r="2.55"/>
+    <circle cx="16" cy="44" r="2.45"/><circle cx="21" cy="44" r="2.2"/><circle cx="43" cy="44" r="2.2"/><circle cx="48" cy="44" r="2.45"/>
+    <circle cx="14" cy="51" r="2.15"/><circle cx="19" cy="51" r="2.35"/><circle cx="45" cy="51" r="2.35"/><circle cx="50" cy="51" r="2.15"/>
+  </g>
+  <circle cx="48.5" cy="14.5" r="1.5" fill="#e8ba62"/>
 </svg>
