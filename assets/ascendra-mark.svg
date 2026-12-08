@@ -10,14 +10,14 @@
       <stop offset=".52" stop-color="#13e3d4"/>
       <stop offset="1" stop-color="#8cfdf2"/>
     </linearGradient>
-    <filter id="ascendra-glow" x="-35%" y="-35%" width="170%" height="170%">
-      <feGaussianBlur stdDeviation="1.15" result="blur"/>
+    <filter id="ascendra-glow" x="-24%" y="-24%" width="148%" height="148%">
+      <feGaussianBlur stdDeviation=".7" result="blur"/>
       <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
   </defs>
-  <rect x="2" y="2" width="60" height="60" rx="18" fill="url(#ascendra-orbit)"/>
-  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="17.25" fill="none" stroke="#7deee6" stroke-opacity=".36" stroke-width="1.5"/>
-  <g fill="url(#ascendra-pulse)" filter="url(#ascendra-glow)">
+  <rect x="6" y="6" width="52" height="52" rx="15" fill="url(#ascendra-orbit)"/>
+  <rect x="6.75" y="6.75" width="50.5" height="50.5" rx="14.25" fill="none" stroke="#7deee6" stroke-opacity=".32" stroke-width="1.5"/>
+  <g transform="translate(8 8) scale(.75)" fill="url(#ascendra-pulse)" filter="url(#ascendra-glow)">
     <circle cx="32" cy="12" r="2.15"/>
     <circle cx="28" cy="18" r="2.35"/><circle cx="36" cy="18" r="2.35"/>
     <circle cx="24" cy="24" r="2.45"/><circle cx="29" cy="24" r="2.1"/><circle cx="35" cy="24" r="2.1"/><circle cx="40" cy="24" r="2.45"/>
@@ -25,6 +25,6 @@
     <circle cx="18" cy="37" r="2.55"/><circle cx="23" cy="37" r="2.25"/><circle cx="28" cy="37" r="2.15"/><circle cx="32" cy="37" r="2.35"/><circle cx="36" cy="37" r="2.15"/><circle cx="41" cy="37" r="2.25"/><circle cx="46" cy="37" r="2.55"/>
     <circle cx="16" cy="44" r="2.45"/><circle cx="21" cy="44" r="2.2"/><circle cx="43" cy="44" r="2.2"/><circle cx="48" cy="44" r="2.45"/>
     <circle cx="14" cy="51" r="2.15"/><circle cx="19" cy="51" r="2.35"/><circle cx="45" cy="51" r="2.35"/><circle cx="50" cy="51" r="2.15"/>
+    <circle cx="48.5" cy="14.5" r="1.5" fill="#e8ba62"/>
   </g>
-  <circle cx="48.5" cy="14.5" r="1.5" fill="#e8ba62"/>
 </svg>
