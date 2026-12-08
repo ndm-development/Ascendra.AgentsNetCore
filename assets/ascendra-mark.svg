@@ -12,6 +12,6 @@
   </defs>
   <circle cx="32" cy="32" r="21" fill="url(#ascendra-orbit)"/>
   <circle cx="32" cy="32" r="20.25" fill="none" stroke="#b9d5ec" stroke-opacity=".48" stroke-width="1.5"/>
-  <path d="M39.4 28.3c-2.45-3.35-5.65-5.05-9.45-5.05-6.15 0-10.55 4.55-10.55 10.8 0 5.85 4.15 9.9 9.65 9.9 4.7 0 8.45-2.8 10.3-7.15v5.2c0 4.05 2.35 6.8 5.9 6.8 3.2 0 5.4-2.15 5.4-5.1" fill="none" stroke="url(#ascendra-script)" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.45"/>
-  <path d="M30.1 29.7c2.55 0 4.4 1.85 4.4 4.35 0 2.55-1.85 4.4-4.4 4.4s-4.4-1.85-4.4-4.4c0-2.5 1.85-4.35 4.4-4.35Z" fill="url(#ascendra-script)"/>
+  <ellipse cx="28.15" cy="34.1" rx="8.55" ry="10.25" fill="none" stroke="url(#ascendra-script)" stroke-width="3.4"/>
+  <path d="M36.55 25.4v16.45c0 3.5 1.55 5.35 4.2 5.35 1.55 0 2.9-.65 3.9-1.9" fill="none" stroke="url(#ascendra-script)" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.4"/>
 </svg>
