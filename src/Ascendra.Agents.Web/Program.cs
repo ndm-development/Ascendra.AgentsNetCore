@@ -110,6 +110,7 @@ builder.Services.AddSingleton<MonitoringService>();
 builder.Services.AddHostedService<HistoricalPromiseImportService>();
 builder.Services.AddHostedService(provider => provider.GetRequiredService<EphemeralChatService>());
 builder.Services.AddHostedService(provider => provider.GetRequiredService<CallDispositionService>());
+builder.Services.AddHostedService(provider => provider.GetRequiredService<MonitoringService>());
 
 var app = builder.Build();
 

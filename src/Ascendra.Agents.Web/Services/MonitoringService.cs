@@ -10,13 +10,127 @@ namespace Ascendra.Agents.Web.Services;
 /// eventos reales de PostgreSQL y nunca exponen gestiones individuales fuera
 /// de las pantallas autorizadas.
 /// </summary>
-public sealed class MonitoringService(PostgresDatabase database, ExcelSnapshotStore snapshots)
+public sealed class MonitoringService(
+    PostgresDatabase database,
+    ExcelSnapshotStore snapshots,
+    CallDispositionService dispositions,
+    PromiseRegistrationService promiseRegistrations,
+    ILogger<MonitoringService> logger) : IHostedService
 {
+    private static readonly TimeSpan SnapshotCacheLifetime = TimeSpan.FromSeconds(30);
+    private const int MaxCachedSnapshots = 24;
+    private readonly SemaphoreSlim _snapshotGate = new(1, 1);
+    private readonly object _cacheGate = new();
+    private readonly Dictionary<MonitoringFilters, CachedSnapshot> _snapshotsByFilter = [];
+    private MonitoringCatalog? _catalog;
+
     public async Task<MonitoringSnapshot> GetSnapshotAsync(
         MonitoringFilters filters,
+        bool forceRefresh = false,
         CancellationToken cancellationToken = default)
     {
+        var normalizedFilters = NormalizeFilters(filters);
+        if (!forceRefresh && TryGetCachedSnapshot(normalizedFilters, out var cached)) return cached;
+
+        // Evita que el primer dibujo y los refrescos simultáneos repitan la
+        // misma lectura agregada. Las respuestas ya en memoria no toman este
+        // candado y continúan siendo inmediatas.
+        await _snapshotGate.WaitAsync(cancellationToken);
+        try
+        {
+            if (!forceRefresh && TryGetCachedSnapshot(normalizedFilters, out cached)) return cached;
+
+            var snapshot = await ReadSnapshotAsync(normalizedFilters, cancellationToken);
+            CacheSnapshot(normalizedFilters, snapshot);
+            return snapshot;
+        }
+        finally
+        {
+            _snapshotGate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Conserva los indicadores en memoria sólo mientras siguen vigentes. Las
+    /// altas, modificaciones y cortes nuevos invalidan este estado enseguida.
+    /// </summary>
+    public void Invalidate()
+    {
+        lock (_cacheGate)
+        {
+            _catalog = null;
+            _snapshotsByFilter.Clear();
+        }
+    }
+
+    public Task StartAsync(CancellationToken cancellationToken)
+    {
+        dispositions.Changed += Invalidate;
+        promiseRegistrations.Changed += Invalidate;
+        snapshots.Changed += Invalidate;
+
+        // La precarga no bloquea que Ascendra esté disponible. En una visita
+        // normal el corte semanal ya está preparado antes de abrir Monitoreo.
+        _ = WarmDefaultSnapshotAsync();
+        return Task.CompletedTask;
+    }
+
+    public Task StopAsync(CancellationToken cancellationToken)
+    {
+        dispositions.Changed -= Invalidate;
+        promiseRegistrations.Changed -= Invalidate;
+        snapshots.Changed -= Invalidate;
+        return Task.CompletedTask;
+    }
+
+    private async Task WarmDefaultSnapshotAsync()
+    {
+        try
+        {
+            var today = OperationalClock.Date(DateTimeOffset.UtcNow);
+            await GetSnapshotAsync(new MonitoringFilters(
+                today.AddDays(-6), today, null, null, null, null, null));
+        }
+        catch (Exception exception)
+        {
+            // Es una optimización: nunca debe impedir iniciar la aplicación ni
+            // impedir que la pantalla haga su lectura normal posteriormente.
+            logger.LogDebug(exception, "No se pudo precargar el monitoreo operativo.");
+        }
+    }
+
+    private async Task<MonitoringSnapshot> ReadSnapshotAsync(
+        MonitoringFilters filters,
+        CancellationToken cancellationToken)
+    {
         await using var connection = await database.OpenConnectionAsync(cancellationToken);
+        var catalog = await ReadCatalogAsync(connection, cancellationToken);
+        var agentCatalog = new MonitoringAgentCatalog(snapshots.Current, catalog.RawAgents);
+        var dispositionsByAgent = agentCatalog.Aggregate(
+            await ReadDispositionCountsAsync(connection, filters, cancellationToken), filters.AgentKey);
+        var promisesByAgent = agentCatalog.Aggregate(
+            await ReadPromiseCountsAsync(connection, filters, cancellationToken), filters.AgentKey);
+        return new MonitoringSnapshot(
+            agentCatalog.ListAgents(),
+            catalog.PromiseTypes,
+            catalog.PromiseStatuses,
+            catalog.DispositionCategories,
+            catalog.DispositionChannels,
+            dispositionsByAgent,
+            promisesByAgent);
+    }
+
+    private async Task<MonitoringCatalog> ReadCatalogAsync(
+        NpgsqlConnection connection,
+        CancellationToken cancellationToken)
+    {
+        lock (_cacheGate)
+        {
+            if (_catalog is not null) return _catalog;
+        }
+
+        // Estas listas no dependen del rango de fechas. Sólo se vuelven a
+        // consultar después de un cambio real y no en cada entrada a la vista.
         var rawAgents = await ReadAgentIdentitiesAsync(connection, """
             SELECT agent_id, agent_name
             FROM (
@@ -29,8 +143,6 @@ public sealed class MonitoringService(PostgresDatabase database, ExcelSnapshotSt
                 FROM promesas
             ) AS agents;
             """, cancellationToken);
-        var agentCatalog = new MonitoringAgentCatalog(snapshots.Current, rawAgents);
-        var agents = agentCatalog.ListAgents();
         var promiseTypes = await ReadStringsAsync(connection, """
             SELECT DISTINCT NULLIF(BTRIM(tipo_promesa), '')
             FROM promesas
@@ -55,12 +167,11 @@ public sealed class MonitoringService(PostgresDatabase database, ExcelSnapshotSt
             WHERE NULLIF(BTRIM(channel), '') IS NOT NULL
             ORDER BY 1;
             """, cancellationToken);
-
-        var dispositions = agentCatalog.Aggregate(
-            await ReadDispositionCountsAsync(connection, filters, cancellationToken), filters.AgentKey);
-        var promises = agentCatalog.Aggregate(
-            await ReadPromiseCountsAsync(connection, filters, cancellationToken), filters.AgentKey);
-        return new MonitoringSnapshot(agents, promiseTypes, promiseStatuses, categories, channels, dispositions, promises);
+        var catalog = new MonitoringCatalog(rawAgents, promiseTypes, promiseStatuses, categories, channels);
+        lock (_cacheGate)
+        {
+            return _catalog ??= catalog;
+        }
     }
 
     public ChartModel AgentCountChart(
@@ -232,6 +343,62 @@ public sealed class MonitoringService(PostgresDatabase database, ExcelSnapshotSt
         {
             Value = string.IsNullOrWhiteSpace(value) ? DBNull.Value : value.Trim(),
         });
+
+    private bool TryGetCachedSnapshot(MonitoringFilters filters, out MonitoringSnapshot snapshot)
+    {
+        lock (_cacheGate)
+        {
+            if (_snapshotsByFilter.TryGetValue(filters, out var cached)
+                && DateTimeOffset.UtcNow - cached.CachedAt <= SnapshotCacheLifetime)
+            {
+                snapshot = cached.Snapshot;
+                return true;
+            }
+        }
+
+        snapshot = default!;
+        return false;
+    }
+
+    private void CacheSnapshot(MonitoringFilters filters, MonitoringSnapshot snapshot)
+    {
+        lock (_cacheGate)
+        {
+            if (_snapshotsByFilter.Count >= MaxCachedSnapshots)
+            {
+                foreach (var key in _snapshotsByFilter
+                             .OrderBy(pair => pair.Value.CachedAt)
+                             .Take(_snapshotsByFilter.Count - MaxCachedSnapshots + 1)
+                             .Select(pair => pair.Key)
+                             .ToArray())
+                {
+                    _snapshotsByFilter.Remove(key);
+                }
+            }
+
+            _snapshotsByFilter[filters] = new CachedSnapshot(snapshot, DateTimeOffset.UtcNow);
+        }
+    }
+
+    private static MonitoringFilters NormalizeFilters(MonitoringFilters filters) => new(
+        filters.StartDate,
+        filters.EndDate,
+        NormalizeFilterText(filters.AgentKey),
+        NormalizeFilterText(filters.PromiseType),
+        NormalizeFilterText(filters.PromiseStatus),
+        NormalizeFilterText(filters.DispositionCategory),
+        NormalizeFilterText(filters.DispositionChannel));
+
+    private static string? NormalizeFilterText(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private sealed record CachedSnapshot(MonitoringSnapshot Snapshot, DateTimeOffset CachedAt);
+    private sealed record MonitoringCatalog(
+        IReadOnlyList<RawAgentIdentity> RawAgents,
+        IReadOnlyList<string> PromiseTypes,
+        IReadOnlyList<string> PromiseStatuses,
+        IReadOnlyList<string> DispositionCategories,
+        IReadOnlyList<string> DispositionChannels);
 
     private sealed record RawAgentIdentity(string AgentId, string AgentName);
     private sealed record RawAgentCount(string AgentId, string AgentName, int Count);

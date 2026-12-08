@@ -188,21 +188,21 @@ else
     private async Task RefreshNowAsync()
     {
         Notice = null;
-        await ReloadAsync();
+        await ReloadAsync(forceRefresh: true);
     }
 
-    private Task ReloadAsync() => LoadSnapshotAsync(new MonitoringFilters(
+    private Task ReloadAsync(bool forceRefresh = false) => LoadSnapshotAsync(new MonitoringFilters(
         StartDate,
         EndDate,
         SelectedAgent,
         SelectedPromiseType,
         SelectedPromiseStatus,
         SelectedDispositionCategory,
-        SelectedDispositionChannel));
+        SelectedDispositionChannel), forceRefresh);
 
-    private async Task LoadSnapshotAsync(MonitoringFilters filters)
+    private async Task LoadSnapshotAsync(MonitoringFilters filters, bool forceRefresh = false)
     {
-        Snapshot = await MonitorService.GetSnapshotAsync(filters);
+        Snapshot = await MonitorService.GetSnapshotAsync(filters, forceRefresh);
     }
 
     private async Task RefreshPeriodicallyAsync(CancellationToken cancellationToken)
