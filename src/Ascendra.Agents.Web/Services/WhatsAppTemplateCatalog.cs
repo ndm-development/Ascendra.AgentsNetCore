@@ -36,7 +36,8 @@ public sealed partial class WhatsAppTemplateCatalog(IHostEnvironment environment
         {
             personalized = AgentPattern().Replace(personalized, agentShortName);
         }
-        return GreetingPattern().Replace(personalized, Greeting(now));
+        personalized = GreetingPattern().Replace(personalized, Greeting(now));
+        return AddClientNamePrefix(templateValue, client.ClientName, personalized);
     }
 
     private IReadOnlyList<WhatsAppTemplate> Load()
@@ -69,6 +70,27 @@ public sealed partial class WhatsAppTemplateCatalog(IHostEnvironment environment
     {
         < 12 => "Buenos días", < 20 => "Buenas tardes", _ => "Buenas noches",
     };
+
+    /// <summary>
+    /// Beneficios usa un saludo breve y Contención identifica sin ambigüedad al
+    /// titular. Ambos nombres proceden sólo del CLIENTE_UNICO ya confirmado en
+    /// la pantalla, nunca del teléfono libre ni de texto escrito por el agente.
+    /// </summary>
+    private static string AddClientNamePrefix(string templateValue, string? clientName, string message)
+    {
+        var fullName = NormalizeClientName(clientName);
+        if (fullName.Length == 0) return message;
+
+        var name = templateValue.Equals("Beneficios", StringComparison.OrdinalIgnoreCase)
+            ? fullName.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries)[0]
+            : templateValue.Equals("contencion", StringComparison.OrdinalIgnoreCase)
+                ? fullName
+                : string.Empty;
+        return name.Length == 0 ? message : $"*{name}*, {message}";
+    }
+
+    private static string NormalizeClientName(string? value) => string.Join(' ',
+        (value ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 
     [GeneratedRegex(@"\*([^*\n]+)\*", RegexOptions.CultureInvariant)]
     private static partial Regex VariablePattern();
