@@ -14,7 +14,7 @@ else if (!string.IsNullOrWhiteSpace(Error))
 else
 {
     <section class="assignment-heading glass-card">
-        <div><p class="eyebrow">CARTERA MANUAL</p><h1>Mi asignación</h1><p>Estas cuentas son tu porción vigente de la cartera para gestión manual.</p></div>
+        <div><p class="eyebrow">CARTERA MANUAL</p><h1>Mi asignación</h1></div>
         <div class="assignment-heading__summary"><strong>@Summary.AccountCount.ToString("N0")</strong><span>cuentas asignadas</span></div>
     </section>
 
@@ -30,7 +30,7 @@ else
     else
     {
         <section class="assignment-table glass-card">
-            <div class="assignment-table__heading"><div><p class="eyebrow">DETALLE DE CARTERA</p><h2>Mis cuentas</h2></div><div class="assignment-table__actions"><span>@FilteredAccounts.Count.ToString("N0") de @Accounts.Count.ToString("N0") cuentas</span><a class="secondary-button" href="@AssignmentExportUrl" download title="Descargar tu asignación en Excel"><span aria-hidden="true">↓</span> Descargar Excel</a></div></div>
+            <div class="assignment-table__heading"><div><p class="eyebrow">DETALLE DE CARTERA</p><h2>Mis cuentas</h2></div><div class="assignment-table__actions"><span>@FilteredAccounts.Count.ToString("N0") de @Accounts.Count.ToString("N0") cuentas</span><a class="assignment-download" href="@AssignmentExportUrl" download title="Descargar tu asignación en Excel"><span class="assignment-download__icon" aria-hidden="true">↓</span><span>Descargar Excel</span></a></div></div>
             <div class="assignment-search"><label for="assignment-search">Buscar en mi asignación</label><input id="assignment-search" @bind="SearchQuery" @bind:event="oninput" placeholder="CLIENTE_UNICO, nombre, dique o producto" autocomplete="off" /></div>
             @if (FilteredAccounts.Count == 0)
             {

@@ -13,6 +13,7 @@ button, input, select, textarea { font: inherit; }
 button { cursor: pointer; }
 
 .theme-light {
+  --assignment-count-color: #111827;
   --background-image: var(--ascendra-day-background, url("/assets/leaves-day-bg.jpg"));
   --background-wash: linear-gradient(125deg, rgba(221, 232, 243, .15), rgba(232, 240, 247, .035) 58%, rgba(226, 236, 246, .11));
   --ink: #122138;
