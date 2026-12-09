@@ -385,7 +385,13 @@ public sealed class PostgresAssignmentRepository(PostgresDatabase database) : IA
             """, connection, transaction);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         await reader.ReadAsync(cancellationToken);
-        return new AssignmentOperationResult(reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2), 0);
+        // PostgreSQL devuelve COUNT como bigint. Convertimos explícitamente para no
+        // fallar al presentar el resultado de una carga recién publicada.
+        return new AssignmentOperationResult(
+            checked((int)reader.GetInt64(0)),
+            checked((int)reader.GetInt64(1)),
+            checked((int)reader.GetInt64(2)),
+            0);
     }
 
     private static async Task TextAsync(NpgsqlBinaryImporter copy, string? value, CancellationToken cancellationToken)
