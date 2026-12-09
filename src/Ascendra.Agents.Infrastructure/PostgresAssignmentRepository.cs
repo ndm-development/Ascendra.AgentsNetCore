@@ -172,7 +172,7 @@ public sealed class PostgresAssignmentRepository(PostgresDatabase database) : IA
         await using var connection = await database.OpenConnectionAsync(cancellationToken);
         await using var command = new NpgsqlCommand("""
             SELECT cliente_unico, nombre_producto, saldo_total, dique, producto_grupo, dique_grupo,
-                   agente_id, activo, anclada_por_promesa, id_promesa_ancla, updated_at
+                   agente_id, activo, anclada_por_promesa, id_promesa_ancla, updated_at, nombre_cte
             FROM crm_assignment_accounts
             WHERE activo IS TRUE AND agente_id=@agentId
             ORDER BY producto_grupo, dique_grupo, cliente_unico;
@@ -183,7 +183,7 @@ public sealed class PostgresAssignmentRepository(PostgresDatabase database) : IA
         while (await reader.ReadAsync(cancellationToken))
             rows.Add(new AgentAssignment(reader.GetString(0), Text(reader, 1), Decimal(reader, 2), Text(reader, 3),
                 reader.GetString(4), reader.GetString(5), Text(reader, 6), reader.GetBoolean(7), reader.GetBoolean(8),
-                reader.IsDBNull(9) ? null : reader.GetInt32(9), reader.GetFieldValue<DateTimeOffset>(10)));
+                reader.IsDBNull(9) ? null : reader.GetInt32(9), reader.GetFieldValue<DateTimeOffset>(10), Text(reader, 11)));
         return rows;
     }
 
@@ -222,14 +222,14 @@ public sealed class PostgresAssignmentRepository(PostgresDatabase database) : IA
         NpgsqlTransaction transaction, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand("""
-            SELECT cliente_unico, nombre_producto, saldo_total, dique, agente_id, anclada_por_promesa, id_promesa_ancla
+            SELECT cliente_unico, nombre_producto, saldo_total, dique, agente_id, anclada_por_promesa, id_promesa_ancla, nombre_cte
             FROM crm_assignment_accounts WHERE activo IS TRUE;
             """, connection, transaction);
         var result = new Dictionary<string, Stored>(StringComparer.OrdinalIgnoreCase);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            var row = new AssignmentPortfolioRow(reader.GetString(0), Text(reader, 1), Decimal(reader, 2), Text(reader, 3));
+            var row = new AssignmentPortfolioRow(reader.GetString(0), Text(reader, 1), Decimal(reader, 2), Text(reader, 3), ClientName: Text(reader, 7));
             result[row.ClientId] = new Stored(row, Text(reader, 4), reader.GetBoolean(5), reader.IsDBNull(6) ? null : reader.GetInt32(6));
         }
         return result;
@@ -270,14 +270,14 @@ public sealed class PostgresAssignmentRepository(PostgresDatabase database) : IA
         IReadOnlyList<AssignmentPortfolioRow> rows, CancellationToken cancellationToken)
     {
         await using (var create = new NpgsqlCommand("""
-            CREATE TEMP TABLE assignment_upload (cliente_unico text PRIMARY KEY, nombre_producto text NULL,
+            CREATE TEMP TABLE assignment_upload (cliente_unico text PRIMARY KEY, nombre_cte text NULL, nombre_producto text NULL,
                 saldo_total numeric NULL, dique text NULL, producto_grupo text NOT NULL, dique_grupo text NOT NULL) ON COMMIT DROP;
             """, connection, transaction)) await create.ExecuteNonQueryAsync(cancellationToken);
-        await using var copy = await connection.BeginBinaryImportAsync("COPY assignment_upload (cliente_unico,nombre_producto,saldo_total,dique,producto_grupo,dique_grupo) FROM STDIN (FORMAT BINARY)", cancellationToken);
+        await using var copy = await connection.BeginBinaryImportAsync("COPY assignment_upload (cliente_unico,nombre_cte,nombre_producto,saldo_total,dique,producto_grupo,dique_grupo) FROM STDIN (FORMAT BINARY)", cancellationToken);
         foreach (var row in rows)
         {
             await copy.StartRowAsync(cancellationToken); await copy.WriteAsync(row.ClientId, NpgsqlDbType.Text, cancellationToken);
-            await TextAsync(copy, row.Product, cancellationToken); await DecimalAsync(copy, row.Balance, cancellationToken); await TextAsync(copy, row.Dique, cancellationToken);
+            await TextAsync(copy, row.ClientName, cancellationToken); await TextAsync(copy, row.Product, cancellationToken); await DecimalAsync(copy, row.Balance, cancellationToken); await TextAsync(copy, row.Dique, cancellationToken);
             await copy.WriteAsync(row.ProductGroup, NpgsqlDbType.Text, cancellationToken); await copy.WriteAsync(row.DiqueGroup, NpgsqlDbType.Text, cancellationToken);
         }
         await copy.CompleteAsync(cancellationToken);
@@ -287,15 +287,15 @@ public sealed class PostgresAssignmentRepository(PostgresDatabase database) : IA
         IReadOnlyList<Planned> rows, CancellationToken cancellationToken)
     {
         await using (var create = new NpgsqlCommand("""
-            CREATE TEMP TABLE assignment_plan (cliente_unico text PRIMARY KEY, nombre_producto text NULL,
+            CREATE TEMP TABLE assignment_plan (cliente_unico text PRIMARY KEY, nombre_cte text NULL, nombre_producto text NULL,
                 saldo_total numeric NULL, dique text NULL, producto_grupo text NOT NULL, dique_grupo text NOT NULL,
                 agente_id text NULL, anclada_por_promesa boolean NOT NULL, id_promesa_ancla integer NULL) ON COMMIT DROP;
             """, connection, transaction)) await create.ExecuteNonQueryAsync(cancellationToken);
-        await using var copy = await connection.BeginBinaryImportAsync("COPY assignment_plan (cliente_unico,nombre_producto,saldo_total,dique,producto_grupo,dique_grupo,agente_id,anclada_por_promesa,id_promesa_ancla) FROM STDIN (FORMAT BINARY)", cancellationToken);
+        await using var copy = await connection.BeginBinaryImportAsync("COPY assignment_plan (cliente_unico,nombre_cte,nombre_producto,saldo_total,dique,producto_grupo,dique_grupo,agente_id,anclada_por_promesa,id_promesa_ancla) FROM STDIN (FORMAT BINARY)", cancellationToken);
         foreach (var planned in rows)
         {
             var row = planned.Row; await copy.StartRowAsync(cancellationToken); await copy.WriteAsync(row.ClientId, NpgsqlDbType.Text, cancellationToken);
-            await TextAsync(copy, row.Product, cancellationToken); await DecimalAsync(copy, row.Balance, cancellationToken); await TextAsync(copy, row.Dique, cancellationToken);
+            await TextAsync(copy, row.ClientName, cancellationToken); await TextAsync(copy, row.Product, cancellationToken); await DecimalAsync(copy, row.Balance, cancellationToken); await TextAsync(copy, row.Dique, cancellationToken);
             await copy.WriteAsync(row.ProductGroup, NpgsqlDbType.Text, cancellationToken); await copy.WriteAsync(row.DiqueGroup, NpgsqlDbType.Text, cancellationToken);
             await TextAsync(copy, planned.AgentId, cancellationToken); await copy.WriteAsync(planned.IsAnchored, NpgsqlDbType.Boolean, cancellationToken); await IntegerAsync(copy, planned.PromiseId, cancellationToken);
         }
@@ -331,12 +331,13 @@ public sealed class PostgresAssignmentRepository(PostgresDatabase database) : IA
         await using var command = new NpgsqlCommand("""
             INSERT INTO crm_assignment_history (load_id,cliente_unico,action,recorded_by,previous_data,new_data)
             SELECT @loadId, plan.cliente_unico, @action, @actor, to_jsonb(account),
-                   jsonb_build_object('cliente_unico', plan.cliente_unico, 'nombre_producto', plan.nombre_producto,
+                   jsonb_build_object('cliente_unico', plan.cliente_unico, 'nombre_cte', plan.nombre_cte, 'nombre_producto', plan.nombre_producto,
                        'saldo_total', plan.saldo_total, 'dique', plan.dique, 'producto_grupo', plan.producto_grupo,
                        'dique_grupo', plan.dique_grupo, 'agente_id', plan.agente_id,
                        'anclada_por_promesa', plan.anclada_por_promesa, 'id_promesa_ancla', plan.id_promesa_ancla, 'activo', true)
             FROM assignment_plan plan JOIN crm_assignment_accounts account ON account.cliente_unico=plan.cliente_unico
-            WHERE account.activo IS DISTINCT FROM true OR account.nombre_producto IS DISTINCT FROM plan.nombre_producto
+            WHERE account.activo IS DISTINCT FROM true OR account.nombre_cte IS DISTINCT FROM plan.nombre_cte
+               OR account.nombre_producto IS DISTINCT FROM plan.nombre_producto
                OR account.saldo_total IS DISTINCT FROM plan.saldo_total OR account.dique IS DISTINCT FROM plan.dique
                OR account.producto_grupo IS DISTINCT FROM plan.producto_grupo OR account.dique_grupo IS DISTINCT FROM plan.dique_grupo
                OR account.agente_id IS DISTINCT FROM plan.agente_id OR account.anclada_por_promesa IS DISTINCT FROM plan.anclada_por_promesa
@@ -344,25 +345,26 @@ public sealed class PostgresAssignmentRepository(PostgresDatabase database) : IA
 
             INSERT INTO crm_assignment_history (load_id,cliente_unico,action,recorded_by,previous_data,new_data)
             SELECT @loadId, plan.cliente_unico, @action, @actor, NULL,
-                   jsonb_build_object('cliente_unico', plan.cliente_unico, 'nombre_producto', plan.nombre_producto,
+                   jsonb_build_object('cliente_unico', plan.cliente_unico, 'nombre_cte', plan.nombre_cte, 'nombre_producto', plan.nombre_producto,
                        'saldo_total', plan.saldo_total, 'dique', plan.dique, 'producto_grupo', plan.producto_grupo,
                        'dique_grupo', plan.dique_grupo, 'agente_id', plan.agente_id,
                        'anclada_por_promesa', plan.anclada_por_promesa, 'id_promesa_ancla', plan.id_promesa_ancla, 'activo', true)
             FROM assignment_plan plan LEFT JOIN crm_assignment_accounts account ON account.cliente_unico=plan.cliente_unico
             WHERE account.cliente_unico IS NULL;
 
-            INSERT INTO crm_assignment_accounts (cliente_unico,nombre_producto,saldo_total,dique,producto_grupo,dique_grupo,
+            INSERT INTO crm_assignment_accounts (cliente_unico,nombre_cte,nombre_producto,saldo_total,dique,producto_grupo,dique_grupo,
                 agente_id,activo,anclada_por_promesa,id_promesa_ancla,anclada_en,updated_by)
-            SELECT cliente_unico,nombre_producto,saldo_total,dique,producto_grupo,dique_grupo,agente_id,true,
+            SELECT cliente_unico,nombre_cte,nombre_producto,saldo_total,dique,producto_grupo,dique_grupo,agente_id,true,
                    anclada_por_promesa,id_promesa_ancla,CASE WHEN anclada_por_promesa THEN now() ELSE NULL END,@actor
             FROM assignment_plan
             ON CONFLICT (cliente_unico) DO UPDATE SET
-                nombre_producto=EXCLUDED.nombre_producto,saldo_total=EXCLUDED.saldo_total,dique=EXCLUDED.dique,
+                nombre_cte=EXCLUDED.nombre_cte,nombre_producto=EXCLUDED.nombre_producto,saldo_total=EXCLUDED.saldo_total,dique=EXCLUDED.dique,
                 producto_grupo=EXCLUDED.producto_grupo,dique_grupo=EXCLUDED.dique_grupo,agente_id=EXCLUDED.agente_id,
                 activo=true,anclada_por_promesa=EXCLUDED.anclada_por_promesa,id_promesa_ancla=EXCLUDED.id_promesa_ancla,
                 anclada_en=CASE WHEN EXCLUDED.anclada_por_promesa THEN now() ELSE NULL END,
                 updated_at=now(),updated_by=@actor
             WHERE crm_assignment_accounts.activo IS DISTINCT FROM true
+               OR crm_assignment_accounts.nombre_cte IS DISTINCT FROM EXCLUDED.nombre_cte
                OR crm_assignment_accounts.nombre_producto IS DISTINCT FROM EXCLUDED.nombre_producto
                OR crm_assignment_accounts.saldo_total IS DISTINCT FROM EXCLUDED.saldo_total
                OR crm_assignment_accounts.dique IS DISTINCT FROM EXCLUDED.dique

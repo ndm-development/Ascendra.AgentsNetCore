@@ -258,6 +258,30 @@ app.MapGet("/chat/attachments/{attachmentId:guid}", (Guid attachmentId, HttpCont
 }).RequireAuthorization();
 
 app.MapGet("/health", (ExcelSnapshotStore store) => Results.Ok(store.Health));
+app.MapGet("/exports/assignment", async (
+    HttpContext context,
+    AssignmentService assignments,
+    ExcelExportService exports,
+    string? query) =>
+{
+    if (!context.User.IsInRole("Agente")) return Results.Forbid();
+    var agentId = context.User.FindFirstValue(AgentClaimTypes.AgentId);
+    if (string.IsNullOrWhiteSpace(agentId)) return Results.Forbid();
+
+    var (_, accounts) = await assignments.GetForAgentAsync(agentId, context.RequestAborted);
+    var term = query?.Trim();
+    if (!string.IsNullOrWhiteSpace(term))
+    {
+        accounts = accounts.Where(account =>
+            (account.ClientId?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
+            || (account.ClientName?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
+            || (account.Dique?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
+            || (account.Product?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)).ToArray();
+    }
+
+    return Results.File(exports.Assignment(accounts), ExcelExportService.ExcelContentType,
+        string.IsNullOrWhiteSpace(term) ? "mi_asignacion.xlsx" : "mi_asignacion_filtrada.xlsx");
+}).RequireAuthorization();
 app.MapGet("/exports/payments", (
     HttpContext context,
     DashboardSession session,

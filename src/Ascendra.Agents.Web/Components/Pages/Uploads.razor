@@ -78,7 +78,7 @@
                 <option value="@AssignmentLoadKind.Drip">Goteo · agrega sólo cuentas nuevas</option>
             </select>
         </div>
-        <p class="uploads-help">El Excel debe incluir: CLIENTE_UNICO, NOMBRE PRODUCTO, SALDO_TOTAL y DIQUE.</p>
+        <p class="uploads-help">El Excel debe incluir exactamente estas columnas: CLIENTE_UNICO, NOMBRE_CTE, DIQUE y PRODUCTO.</p>
         <label class="uploads-file-picker @(AssignmentBusy ? "uploads-file-picker--disabled" : string.Empty)">
             <span>Elegir cartera de asignación</span>
             <InputFile @key="AssignmentFileInputKey" OnChange="SelectAssignmentFileAsync" accept=".xlsx,.xls" disabled="@(Busy || AssignmentBusy)" aria-label="Selecciona la cartera para asignación" />

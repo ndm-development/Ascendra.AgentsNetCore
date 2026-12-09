@@ -1,4 +1,5 @@
 using Ascendra.Agents.Web.Domain;
+using Ascendra.Agents.Domain;
 using ClosedXML.Excel;
 
 namespace Ascendra.Agents.Web.Infrastructure;
@@ -124,6 +125,16 @@ public sealed class ExcelExportService
             summary.Phone,
         });
         return Create("Codificación", headers, rows, moneyColumns: new HashSet<int>());
+    }
+
+    public byte[] Assignment(IReadOnlyList<AgentAssignment> accounts)
+    {
+        var headers = new[] { "CLIENTE_UNICO", "NOMBRE_CTE", "DIQUE", "PRODUCTO" };
+        var rows = accounts.Select(account => new object?[]
+        {
+            account.ClientId, account.ClientName, account.Dique, account.Product,
+        });
+        return Create("Mi asignación", headers, rows, moneyColumns: new HashSet<int>());
     }
 
     private static byte[] Create(

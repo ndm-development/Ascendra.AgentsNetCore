@@ -13,7 +13,8 @@ public sealed record AssignmentPortfolioRow(
     string? Product,
     decimal? Balance,
     string? Dique,
-    int SourceRow = 0)
+    int SourceRow = 0,
+    string? ClientName = null)
 {
     public string ProductGroup => AssignmentRules.ProductGroup(Product);
     public string DiqueGroup => AssignmentRules.DiqueGroup(Dique);
@@ -30,7 +31,8 @@ public sealed record AgentAssignment(
     bool IsActive,
     bool IsPromiseAnchored,
     int? AnchorPromiseId,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    string? ClientName = null);
 
 public sealed record AssignmentPromiseAnchor(string ClientId, string AgentId, int PromiseId);
 
@@ -81,10 +83,10 @@ public static class AssignmentRules
     public static string DiqueGroup(string? value)
     {
         var label = Normalize(value).Replace('-', ' ');
-        if (label is "0 a 13" or "0 al 13") return "0 a 13";
-        if (label is "14 a 18" or "14 al 18") return "14 a 18";
-        if (label is "19 a 23" or "19 al 23") return "19 a 23";
-        if (label is "24 a 28" or "24 al 28") return "24 a 28";
+        if (label is "0 A 13" or "0 AL 13") return "0 a 13";
+        if (label is "14 A 18" or "14 AL 18") return "14 a 18";
+        if (label is "19 A 23" or "19 AL 23") return "19 a 23";
+        if (label is "24 A 28" or "24 AL 28") return "24 a 28";
         if (!TryDecimal(value, out var dique)) return Uncategorized;
         return dique switch
         {

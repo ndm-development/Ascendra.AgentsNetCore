@@ -19,7 +19,6 @@ else
     </section>
 
     <section class="assignment-metrics" aria-label="Resumen de asignación">
-        <article class="glass-card"><span>Saldo total</span><strong>@DashboardQueries.Currency(Summary.Balance)</strong></article>
         <article class="glass-card"><span>Ancladas por promesa</span><strong>@Summary.PromiseAnchoredCount.ToString("N0")</strong></article>
         <article class="glass-card"><span>Última actualización</span><strong>@(Summary.UpdatedAt is null ? "Sin carga" : OperationalClock.Format(Summary.UpdatedAt.Value, "dd MMM · HH:mm"))</strong></article>
     </section>
@@ -31,13 +30,21 @@ else
     else
     {
         <section class="assignment-table glass-card">
-            <div class="assignment-table__heading"><div><p class="eyebrow">DETALLE DE CARTERA</p><h2>Mis cuentas</h2></div><span>@Accounts.Count.ToString("N0") cuentas</span></div>
-            <div class="table-wrap"><table><thead><tr><th>Cliente único</th><th>Nombre producto</th><th>Saldo total</th><th>Dique</th></tr></thead><tbody>
-            @foreach (var account in Accounts)
+            <div class="assignment-table__heading"><div><p class="eyebrow">DETALLE DE CARTERA</p><h2>Mis cuentas</h2></div><div class="assignment-table__actions"><span>@FilteredAccounts.Count.ToString("N0") de @Accounts.Count.ToString("N0") cuentas</span><a class="secondary-button" href="@AssignmentExportUrl" download title="Descargar tu asignación en Excel"><span aria-hidden="true">↓</span> Descargar Excel</a></div></div>
+            <div class="assignment-search"><label for="assignment-search">Buscar en mi asignación</label><input id="assignment-search" @bind="SearchQuery" @bind:event="oninput" placeholder="CLIENTE_UNICO, nombre, dique o producto" autocomplete="off" /></div>
+            @if (FilteredAccounts.Count == 0)
             {
-                <tr><td><strong>@account.ClientId</strong>@if (account.IsPromiseAnchored) { <small class="assignment-anchor">Promesa</small> }</td><td>@(account.Product ?? "Sin categoría")</td><td>@(account.Balance is null ? "—" : DashboardQueries.Currency(account.Balance.Value))</td><td>@(account.Dique ?? "Sin categoría")</td></tr>
+                <p class="assignment-filter-empty">No encontramos cuentas con “@SearchQuery”.</p>
+            }
+            else
+            {
+            <div class="table-wrap"><table><thead><tr><th>CLIENTE_UNICO</th><th>NOMBRE_CTE</th><th>DIQUE</th><th>PRODUCTO</th></tr></thead><tbody>
+            @foreach (var account in FilteredAccounts)
+            {
+                <tr><td><strong>@account.ClientId</strong>@if (account.IsPromiseAnchored) { <small class="assignment-anchor">Promesa</small> }</td><td>@(account.ClientName ?? "—")</td><td>@(account.Dique ?? "—")</td><td>@(account.Product ?? "—")</td></tr>
             }
             </tbody></table></div>
+            }
         </section>
     }
 }
@@ -45,8 +52,21 @@ else
 @code {
     private bool Loading = true;
     private string? Error;
+    private string SearchQuery = string.Empty;
     private AssignmentSummary Summary = new(0, 0m, 0, null);
     private IReadOnlyList<AgentAssignment> Accounts = [];
+
+    private IReadOnlyList<AgentAssignment> FilteredAccounts => string.IsNullOrWhiteSpace(SearchQuery)
+        ? Accounts
+        : Accounts.Where(account =>
+            account.ClientId.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase)
+            || (account.ClientName?.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase) ?? false)
+            || (account.Dique?.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase) ?? false)
+            || (account.Product?.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase) ?? false)).ToArray();
+
+    private string AssignmentExportUrl => string.IsNullOrWhiteSpace(SearchQuery)
+        ? "/exports/assignment"
+        : $"/exports/assignment?query={Uri.EscapeDataString(SearchQuery.Trim())}";
 
     protected override async Task OnInitializedAsync()
     {

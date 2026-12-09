@@ -770,6 +770,7 @@ public static class DatabaseMigrations
 
             CREATE TABLE IF NOT EXISTS crm_assignment_accounts (
                 cliente_unico text PRIMARY KEY,
+                nombre_cte text NULL,
                 nombre_producto text NULL,
                 saldo_total numeric NULL,
                 dique text NULL,
@@ -800,6 +801,9 @@ public static class DatabaseMigrations
             );
             CREATE INDEX IF NOT EXISTS ix_crm_assignment_history_client
                 ON crm_assignment_history (cliente_unico, recorded_at DESC, id DESC);
+            """),
+        new("2026-12-09-16-assignment-client-name", """
+            ALTER TABLE crm_assignment_accounts ADD COLUMN IF NOT EXISTS nombre_cte text NULL;
             """),
     ];
 }
