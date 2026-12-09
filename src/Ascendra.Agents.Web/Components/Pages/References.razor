@@ -4,6 +4,7 @@
 @inject DashboardQueries Queries
 @inject CallDispositionService Dispositions
 @inject AuthenticationStateProvider AuthenticationStateProvider
+@inject NavigationManager Navigation
 
 <section class="lookup-shell glass-card">
     <div class="lookup-heading">
@@ -187,6 +188,16 @@ else if (Results.Count > 0)
     private bool DispositionSucceeded { get; set; }
     private bool IsSavingDisposition { get; set; }
 
+    protected override async Task OnInitializedAsync()
+    {
+        var clientId = ClientIdFromQuery();
+        if (string.IsNullOrWhiteSpace(clientId)) return;
+
+        ByPhone = false;
+        Query = clientId;
+        await SearchAsync();
+    }
+
     private IReadOnlyList<IGrouping<string, ReferenceLookupResult>> ClientGroups => Results
         .GroupBy(result => result.Contact.ClientId, StringComparer.OrdinalIgnoreCase)
         .OrderBy(group => group.Key, StringComparer.OrdinalIgnoreCase)
@@ -234,6 +245,20 @@ else if (Results.Count > 0)
         SelectedDispositionClientId = ByPhone && PhoneCandidates.Count == 1
             ? PhoneCandidates[0].ClientId
             : null;
+    }
+
+    private string? ClientIdFromQuery()
+    {
+        var query = Navigation.ToAbsoluteUri(Navigation.Uri).Query.TrimStart('?');
+        foreach (var item in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var parts = item.Split('=', 2);
+            if (!Uri.UnescapeDataString(parts[0]).Equals("cliente", StringComparison.OrdinalIgnoreCase)) continue;
+            return parts.Length == 1
+                ? string.Empty
+                : Uri.UnescapeDataString(parts[1].Replace('+', ' '));
+        }
+        return null;
     }
 
     private void SelectSearchMode(bool byPhone)
