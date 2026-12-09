@@ -778,6 +778,7 @@ public static class DatabaseMigrations
                 dique_grupo text NOT NULL,
                 agente_id varchar(20) NULL REFERENCES crm_agent_directory(id) ON DELETE RESTRICT,
                 activo boolean NOT NULL DEFAULT true,
+                es_goteo boolean NOT NULL DEFAULT false,
                 anclada_por_promesa boolean NOT NULL DEFAULT false,
                 id_promesa_ancla integer NULL,
                 anclada_en timestamptz NULL,
@@ -804,6 +805,9 @@ public static class DatabaseMigrations
             """),
         new("2026-12-09-16-assignment-client-name", """
             ALTER TABLE crm_assignment_accounts ADD COLUMN IF NOT EXISTS nombre_cte text NULL;
+            """),
+        new("2026-12-09-17-assignment-drip-label", """
+            ALTER TABLE crm_assignment_accounts ADD COLUMN IF NOT EXISTS es_goteo boolean NOT NULL DEFAULT false;
             """),
     ];
 }

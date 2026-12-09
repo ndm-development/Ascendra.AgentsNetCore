@@ -78,7 +78,7 @@
                 <option value="@AssignmentLoadKind.Drip">Goteo · agrega sólo cuentas nuevas</option>
             </select>
         </div>
-        <p class="uploads-help">El Excel debe incluir exactamente estas columnas: CLIENTE_UNICO, NOMBRE_CTE, DIQUE y PRODUCTO.</p>
+        <p class="uploads-help">El Excel debe incluir exactamente estas columnas: CLIENTE_UNICO, NOMBRE_CTE, DIQUE y PRODUCTO. Goteo conserva la cartera vigente y marca sus cuentas nuevas como prioritarias; Cartera para asignación reemplaza toda la cartera anterior, incluidos los goteos.</p>
         <label class="uploads-file-picker @(AssignmentBusy ? "uploads-file-picker--disabled" : string.Empty)">
             <span>Elegir cartera de asignación</span>
             <InputFile @key="AssignmentFileInputKey" OnChange="SelectAssignmentFileAsync" accept=".xlsx,.xls" disabled="@(Busy || AssignmentBusy)" aria-label="Selecciona la cartera para asignación" />

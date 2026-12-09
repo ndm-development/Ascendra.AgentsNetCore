@@ -41,7 +41,7 @@ else
             <div class="table-wrap"><table><thead><tr><th>CLIENTE_UNICO</th><th>NOMBRE_CTE</th><th>DIQUE</th><th>PRODUCTO</th></tr></thead><tbody>
             @foreach (var account in FilteredAccounts)
             {
-                <tr><td><a class="assignment-client-link" href="@ClientLookupUrl(account.ClientId)" title="Ver cliente en Búsqueda clientes">@account.ClientId</a>@if (account.IsPromiseAnchored) { <small class="assignment-anchor">Promesa</small> }</td><td>@(account.ClientName ?? "—")</td><td>@(account.Dique ?? "—")</td><td>@(account.Product ?? "—")</td></tr>
+                <tr><td><a class="assignment-client-link" href="@ClientLookupUrl(account.ClientId)" title="Ver cliente en Búsqueda clientes">@account.ClientId</a>@if (account.IsDrip) { <small class="assignment-drip">Goteo</small> }@if (account.IsPromiseAnchored) { <small class="assignment-anchor">Promesa</small> }</td><td>@(account.ClientName ?? "—")</td><td>@(account.Dique ?? "—")</td><td>@(account.Product ?? "—")</td></tr>
             }
             </tbody></table></div>
             }
