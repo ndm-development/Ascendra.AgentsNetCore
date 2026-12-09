@@ -135,18 +135,20 @@ public static class OperationalProcessingRules
                 .Any(payment => InWindow(payment.Payment.ReceivedOn!.Value, promise));
         }
 
+        // La duplicidad se define por cliente, agente y fecha prometida. La
+        // fecha-hora de creación no decide el estatus: dos capturas del mismo
+        // día pueden convivir si tienen fechas de promesa distintas.
         foreach (var group in normalizedPromises
-            .Where(promise => IsWindowValid(promise) && promise.Source.CreatedAt is not null)
+            .Where(promise => promise.ClientId.Length > 0 && promise.Source.PromiseDate is not null)
             .GroupBy(promise => promise.ClientId, StringComparer.OrdinalIgnoreCase))
         {
             var originals = new List<PromiseState>();
-            foreach (var promise in group.OrderBy(promise => promise.Source.CreatedAt)
+            foreach (var promise in group.OrderBy(promise => promise.Source.PromiseDate)
                 .ThenBy(promise => NumericSuffix(promise.Source.VisibleId))
                 .ThenBy(promise => promise.Position))
             {
                 var blockers = originals.Where(original =>
-                    DateOnly.FromDateTime(promise.Source.CreatedAt!.Value) >= original.Start!.Value
-                    && DateOnly.FromDateTime(promise.Source.CreatedAt!.Value) < original.EndExclusive!.Value
+                    promise.Source.PromiseDate == original.Source.PromiseDate
                     && !original.HasPaymentInOwnWindow).ToArray();
                 promise.Robbed = blockers.Any(blocker => !SameAgent(promise, blocker));
                 promise.Duplicated = blockers.Length > 0 && !promise.Robbed;

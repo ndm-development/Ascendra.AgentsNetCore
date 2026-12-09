@@ -76,6 +76,43 @@ public sealed class OperationalProcessingRulesTests
     }
 
     [Fact]
+    public void CreationDateDoesNotMakeDifferentPromiseDatesDuplicated()
+    {
+        var result = Process(
+            payments: [],
+            promises: [Promise(1, "ASC-000001", "001", "10", "2026-08-05 09:00", new(2026, 8, 5)),
+                       Promise(2, "ASC-000002", "001", "10", "2026-08-05 10:00", new(2026, 8, 6))],
+            cutoff: new(2026, 8, 10));
+
+        Assert.All(result.Promises, promise => Assert.NotEqual("Duplicada", promise.Status));
+    }
+
+    [Fact]
+    public void SamePromiseDateIsDuplicatedEvenWhenCreatedOnTheSameDay()
+    {
+        var result = Process(
+            payments: [],
+            promises: [Promise(1, "ASC-000001", "001", "10", "2026-08-05 09:00", new(2026, 8, 5)) with { CreatedAt = null },
+                       Promise(2, "ASC-000002", "001", "10", "2026-08-05 10:00", new(2026, 8, 5))],
+            cutoff: new(2026, 8, 10));
+
+        Assert.Equal("Duplicada", result.Promises.Single(promise => promise.DatabasePromiseId == 2).Status);
+    }
+
+    [Fact]
+    public void APaymentIsAssignedToOnlyOnePromiseWhenSeveralAreEligible()
+    {
+        var result = Process(
+            payments: [Payment(10, "001", new(2026, 8, 5), 50m)],
+            promises: [Promise(1, "ASC-000001", "001", "10", "2026-08-01 09:00", new(2026, 8, 4)),
+                       Promise(2, "ASC-000002", "001", "10", "2026-08-02 09:00", new(2026, 8, 6))],
+            cutoff: new(2026, 8, 10));
+
+        var assignedPayment = Assert.Single(result.Payments, payment => payment.DatabasePromiseId is not null);
+        Assert.Equal(1, assignedPayment.DatabasePromiseId);
+    }
+
+    [Fact]
     public void PaymentInOriginalWindowStopsItFromBlockingFuturePromises()
     {
         var result = Process(
