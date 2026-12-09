@@ -88,7 +88,7 @@
             <div class="uploads-summary"><article><span>@(AssignmentPreview.Kind == AssignmentLoadKind.Drip ? "Goteo listo" : "Cartera lista")</span><strong>@AssignmentPreview.Workbook.Rows.Count.ToString("N0") cuentas</strong><small>@AssignmentPreview.Workbook.FileName · hoja @AssignmentPreview.Workbook.SheetName</small></article></div>
             <div class="uploads-actions"><button type="button" class="secondary-button" @onclick="ResetAssignmentSelection" disabled="@AssignmentBusy">Cancelar</button><button type="button" class="primary-button" @onclick="PublishAssignmentAsync" disabled="@AssignmentBusy">@(AssignmentBusy ? "Distribuyendo…" : "Publicar y distribuir")</button></div>
         }
-        <div class="uploads-recalculate-assignment"><div><strong>Recalcular asignación</strong><span>Reparte toda la cartera vigente con el número actual de agentes. Sólo las promesas todavía vigentes se conservan ancladas.</span></div><button type="button" class="secondary-button" @onclick="RecalculateAssignmentAsync" disabled="@(Busy || AssignmentBusy || AssignmentPreview is not null)">@(IsAssignmentRecalculating ? "Recalculando…" : "Recalcular asignación")</button></div>
+        <div class="uploads-recalculate-assignment"><div><strong>Recalcular asignación</strong><span>Conserva las cuentas de los agentes activos. Sólo redistribuye las de agentes dados de baja y las necesarias para incorporar agentes nuevos; las promesas vigentes se mantienen ancladas.</span></div><button type="button" class="secondary-button" @onclick="RecalculateAssignmentAsync" disabled="@(Busy || AssignmentBusy || AssignmentPreview is not null)">@(IsAssignmentRecalculating ? "Recalculando…" : "Recalcular asignación")</button></div>
     </section>
 
     @if (Preview is not null)

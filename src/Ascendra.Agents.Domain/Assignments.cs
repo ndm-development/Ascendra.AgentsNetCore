@@ -158,6 +158,101 @@ public static class AssignmentRules
         return decisions.OrderBy(item => item.ClientId, StringComparer.Ordinal).ToArray();
     }
 
+    /// <summary>
+    /// Recalcula sin volver a sortear toda la cartera. Conserva las cuentas de
+    /// agentes que siguen activos y sólo redistribuye las de agentes inactivos.
+    /// Cuando aparece un agente nuevo, toma cuentas no ancladas de agentes con
+    /// exceso hasta acercarse al objetivo, manteniendo el resto en su lugar.
+    /// </summary>
+    public static IReadOnlyList<AssignmentDecision> Recalculate(
+        IReadOnlyList<AssignmentDistributionInput> inputs,
+        IReadOnlyCollection<string> activeAgentIds)
+    {
+        var agents = activeAgentIds
+            .Select(IdentityNormalization.AgentId)
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(id => id, StringComparer.Ordinal)
+            .ToArray();
+        if (agents.Length == 0) throw new InvalidOperationException("No hay agentes activos para recalcular la asignación.");
+
+        var decisions = new Dictionary<string, AssignmentDecision>(StringComparer.OrdinalIgnoreCase);
+        var inputsByClient = inputs.ToDictionary(item => item.Row.ClientId, StringComparer.OrdinalIgnoreCase);
+        var totals = agents.ToDictionary(id => id, _ => 0, StringComparer.OrdinalIgnoreCase);
+        var strata = agents.ToDictionary(id => id, _ => new Dictionary<string, int>(StringComparer.Ordinal), StringComparer.OrdinalIgnoreCase);
+        var currentAgents = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var pending = new List<AssignmentDistributionInput>();
+
+        foreach (var input in inputs.OrderBy(item => item.Row.ClientId, StringComparer.Ordinal))
+        {
+            var current = CanonicalAgent(input.ExistingAgentId, agents);
+            var anchor = input.Anchor is null ? null : CanonicalAgent(input.Anchor.AgentId, agents);
+            if (anchor is not null)
+            {
+                AddDecision(input, anchor, true, input.Anchor!.PromiseId, decisions, totals, strata);
+                continue;
+            }
+
+            if (current is not null)
+            {
+                currentAgents.Add(current);
+                AddDecision(input, current, false, null, decisions, totals, strata);
+                continue;
+            }
+
+            pending.Add(input);
+        }
+
+        // Las cuentas de agentes dados de baja son las únicas que se reparten
+        // libremente; las cuentas vigentes ya quedaron contabilizadas arriba.
+        foreach (var input in pending.OrderBy(item => item.Row.ProductGroup, StringComparer.Ordinal)
+                                     .ThenBy(item => item.Row.DiqueGroup, StringComparer.Ordinal)
+                                     .ThenBy(item => StableOrder(item.Row.ClientId))
+                                     .ThenBy(item => item.Row.ClientId, StringComparer.Ordinal))
+        {
+            var selected = LeastLoadedAgent(input.Row, agents, totals, strata);
+            AddDecision(input, selected, false, null, decisions, totals, strata);
+        }
+
+        // Un agente nuevo debe recibir una porción real de la cartera, pero
+        // sólo se mueven cuentas no ancladas de agentes por encima del objetivo.
+        var newAgents = agents.Where(agent => !currentAgents.Contains(agent)).ToArray();
+        var target = (int)Math.Ceiling(inputs.Count / (double)agents.Length);
+        foreach (var newAgent in newAgents)
+        {
+            while (totals[newAgent] < target)
+            {
+                var donor = agents.Where(agent => !agent.Equals(newAgent, StringComparison.OrdinalIgnoreCase)
+                                                  && totals[agent] > target
+                                                  && decisions.Values.Any(item => item.AgentId.Equals(agent, StringComparison.OrdinalIgnoreCase)
+                                                                                  && !item.IsPromiseAnchored))
+                    .OrderByDescending(agent => totals[agent])
+                    .ThenBy(agent => agent, StringComparer.Ordinal)
+                    .FirstOrDefault();
+                if (donor is null) break;
+
+                var candidate = decisions.Values
+                    .Where(item => item.AgentId.Equals(donor, StringComparison.OrdinalIgnoreCase) && !item.IsPromiseAnchored)
+                    .Select(item => inputsByClient[item.ClientId])
+                    .OrderBy(input => strata[newAgent].GetValueOrDefault(Stratum(input.Row)))
+                    .ThenBy(input => StableOrder(input.Row.ClientId))
+                    .ThenBy(input => input.Row.ClientId, StringComparer.Ordinal)
+                    .FirstOrDefault();
+                if (candidate is null) break;
+
+                var prior = decisions[candidate.Row.ClientId];
+                decisions[candidate.Row.ClientId] = prior with { AgentId = newAgent };
+                totals[donor]--;
+                totals[newAgent]++;
+                var key = Stratum(candidate.Row);
+                strata[donor][key] = strata[donor].GetValueOrDefault(key) - 1;
+                strata[newAgent][key] = strata[newAgent].GetValueOrDefault(key) + 1;
+            }
+        }
+
+        return decisions.Values.OrderBy(item => item.ClientId, StringComparer.Ordinal).ToArray();
+    }
+
     private static void Add(string agent, AssignmentPortfolioRow row, IDictionary<string, int> totals,
         IDictionary<string, Dictionary<string, int>> strata)
     {
@@ -166,10 +261,28 @@ public static class AssignmentRules
         strata[agent][key] = strata[agent].GetValueOrDefault(key) + 1;
     }
 
+    private static void AddDecision(AssignmentDistributionInput input, string agent, bool anchored, int? promiseId,
+        IDictionary<string, AssignmentDecision> decisions, IDictionary<string, int> totals,
+        IDictionary<string, Dictionary<string, int>> strata)
+    {
+        Add(agent, input.Row, totals, strata);
+        decisions[input.Row.ClientId] = new AssignmentDecision(input.Row.ClientId, agent, anchored, promiseId);
+    }
+
+    private static string LeastLoadedAgent(AssignmentPortfolioRow row, IReadOnlyList<string> agents,
+        IReadOnlyDictionary<string, int> totals, IReadOnlyDictionary<string, Dictionary<string, int>> strata) =>
+        agents.OrderBy(agent => strata[agent].GetValueOrDefault(Stratum(row)))
+            .ThenBy(agent => totals[agent])
+            .ThenBy(agent => TieBreak(row.ClientId, agent))
+            .ThenBy(agent => agent, StringComparer.Ordinal)
+            .First();
+
     private static string Stratum(AssignmentPortfolioRow row) => $"{row.ProductGroup}|{row.DiqueGroup}";
 
-    private static string? CanonicalAgent(string candidate, IReadOnlyCollection<string> agents) =>
-        agents.FirstOrDefault(agent => agent.Equals(IdentityNormalization.AgentId(candidate), StringComparison.OrdinalIgnoreCase));
+    private static string? CanonicalAgent(string? candidate, IReadOnlyCollection<string> agents) =>
+        string.IsNullOrWhiteSpace(candidate)
+            ? null
+            : agents.FirstOrDefault(agent => agent.Equals(IdentityNormalization.AgentId(candidate), StringComparison.OrdinalIgnoreCase));
 
     private static string Normalize(string? value) =>
         IdentityNormalization.Normalize(value ?? string.Empty).ToUpperInvariant();

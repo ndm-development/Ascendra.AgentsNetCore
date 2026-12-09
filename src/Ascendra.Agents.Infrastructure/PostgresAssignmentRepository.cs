@@ -80,10 +80,11 @@ public sealed class PostgresAssignmentRepository(PostgresDatabase database) : IA
         var loadId = await CreateLoadAsync(connection, transaction, "Recálculo", null, null, actorId, existing.Count, cancellationToken);
         var anchors = await CurrentAnchorsAsync(connection, transaction, today, activeAgentIds, cancellationToken);
         var rows = existing.Values.Select(item => item.Row).ToArray();
-        var decisions = AssignmentRules.Distribute(rows.Select(row =>
+        var decisions = AssignmentRules.Recalculate(rows.Select(row =>
         {
             anchors.TryGetValue(row.ClientId, out var anchor);
-            return new AssignmentDistributionInput(row, null, anchor);
+            var existingAccount = existing[row.ClientId];
+            return new AssignmentDistributionInput(row, existingAccount.AgentId, anchor);
         }).ToArray(), activeAgentIds).ToDictionary(item => item.ClientId, StringComparer.OrdinalIgnoreCase);
         await CopyPlanAsync(connection, transaction, rows.Select(row =>
         {

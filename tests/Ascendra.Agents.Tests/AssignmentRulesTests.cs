@@ -44,6 +44,55 @@ public sealed class AssignmentRulesTests
         Assert.InRange(result.Count(item => item.AgentId == "101"), 1, 2);
     }
 
+    [Fact]
+    public void RecalculateKeepsAccountsWithActiveAgents()
+    {
+        var rows = new[]
+        {
+            new AssignmentDistributionInput(new AssignmentPortfolioRow("A", "CONSUMO", 1m, "10"), "101"),
+            new AssignmentDistributionInput(new AssignmentPortfolioRow("B", "CONSUMO", 1m, "10"), "102"),
+            new AssignmentDistributionInput(new AssignmentPortfolioRow("C", "CONSUMO", 1m, "10"), "101")
+        };
+
+        var result = AssignmentRules.Recalculate(rows, ["101", "102"]);
+
+        Assert.Equal("101", Assert.Single(result, item => item.ClientId == "A").AgentId);
+        Assert.Equal("102", Assert.Single(result, item => item.ClientId == "B").AgentId);
+        Assert.Equal("101", Assert.Single(result, item => item.ClientId == "C").AgentId);
+    }
+
+    [Fact]
+    public void RecalculateMovesOnlyWhatIsNeededToIncludeANewAgent()
+    {
+        var rows = Enumerable.Range(1, 8)
+            .Select(index => new AssignmentDistributionInput(new AssignmentPortfolioRow($"C{index}", "CONSUMO", 1m, "10"), index <= 4 ? "101" : "102"))
+            .ToArray();
+
+        var result = AssignmentRules.Recalculate(rows, ["101", "102", "103"]);
+
+        Assert.Equal(8, result.Count);
+        Assert.Equal(2, result.Count(item => item.AgentId == "103"));
+        Assert.Equal(3, result.Count(item => item.AgentId == "101"));
+        Assert.Equal(3, result.Count(item => item.AgentId == "102"));
+        Assert.Equal(2, result.Count(item => item.AgentId != rows.Single(row => row.Row.ClientId == item.ClientId).ExistingAgentId));
+    }
+
+    [Fact]
+    public void RecalculateRedistributesAccountsFromInactiveAgentsOnly()
+    {
+        var rows = new[]
+        {
+            new AssignmentDistributionInput(new AssignmentPortfolioRow("A", "CONSUMO", 1m, "10"), "101"),
+            new AssignmentDistributionInput(new AssignmentPortfolioRow("B", "CONSUMO", 1m, "10"), "999"),
+            new AssignmentDistributionInput(new AssignmentPortfolioRow("C", "CONSUMO", 1m, "10"), "999")
+        };
+
+        var result = AssignmentRules.Recalculate(rows, ["101", "102"]);
+
+        Assert.Equal("101", Assert.Single(result, item => item.ClientId == "A").AgentId);
+        Assert.All(result.Where(item => item.ClientId is "B" or "C"), item => Assert.Equal("102", item.AgentId));
+    }
+
     [Theory]
     [InlineData("OTROS", "OTROS")]
     [InlineData("producto nuevo", "SIN CATEGORÍA")]
