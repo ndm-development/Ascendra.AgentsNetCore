@@ -101,6 +101,10 @@ builder.Services.AddSingleton<IAgentDirectoryRepository, PostgresAgentDirectoryR
 builder.Services.AddSingleton<AgentDirectoryService>();
 builder.Services.AddSingleton<IAgentRestDayRepository, PostgresAgentRestDayRepository>();
 builder.Services.AddSingleton<AgentRestDayService>();
+builder.Services.AddSingleton<IAssignmentRepository, PostgresAssignmentRepository>();
+builder.Services.AddSingleton<AssignmentService>();
+builder.Services.AddSingleton<AssignmentWorkbookReader>();
+builder.Services.AddSingleton<AssignmentUploadService>();
 builder.Services.AddSingleton<IHeadcountDirectorySource, PostgresHeadcountDirectorySource>();
 builder.Services.AddHostedService<AgentDirectoryBootstrapService>();
 builder.Services.AddHostedService<ExcelRefreshService>();

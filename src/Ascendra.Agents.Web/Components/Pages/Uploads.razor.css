@@ -23,4 +23,5 @@
 .uploads-notice { display:grid; gap:4px; margin:0; padding:14px 17px; }
 .uploads-notice--error { color:#a23a32; border-color:color-mix(in srgb,#c94b42 42%,var(--line)); }
 .uploads-notice--success { color:#146f54; border-color:color-mix(in srgb,#17845f 38%,var(--line)); }
-@media (max-width:640px) { .uploads-heading,.uploads-preview__heading,.uploads-file-picker { align-items:stretch; flex-direction:column; } .uploads-file-picker input { max-width:100%; } }
+.assignment-upload-panel h2 { margin:3px 0 6px; }.uploads-actions { display:flex; justify-content:flex-end; gap:10px; }.uploads-recalculate-assignment { display:flex; align-items:center; justify-content:space-between; gap:16px; padding-top:13px; border-top:1px solid color-mix(in srgb,var(--line) 70%,transparent); }.uploads-recalculate-assignment>div { display:grid; gap:4px; }.uploads-recalculate-assignment span { color:var(--ink-muted); font-size:13px; }
+@media (max-width:640px) { .uploads-heading,.uploads-preview__heading,.uploads-file-picker,.uploads-recalculate-assignment { align-items:stretch; flex-direction:column; } .uploads-file-picker input { max-width:100%; } .uploads-actions { justify-content:stretch; }.uploads-actions button,.uploads-recalculate-assignment button { width:100%; } }

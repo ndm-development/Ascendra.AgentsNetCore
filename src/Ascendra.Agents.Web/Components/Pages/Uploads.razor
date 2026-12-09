@@ -1,6 +1,7 @@
 @page "/cargas"
 @attribute [Authorize(Roles = OperationalPermissions.DirectoryManagementRoles)]
 @inject OperationalUploadService UploadService
+@inject AssignmentUploadService AssignmentUploads
 @inject OperationalProcessingService Processing
 @inject ExcelSnapshotStore Snapshots
 @inject AuthenticationStateProvider Authentication
@@ -56,6 +57,40 @@
         <button type="button" class="secondary-button" @onclick="RecalculateNowAsync" disabled="@(Busy || IsRecalculating || Preview is not null)">@(IsRecalculating ? "Recalculando…" : "Recalcular cruces ahora")</button>
     </section>
 
+    <section class="glass-card uploads-panel assignment-upload-panel" aria-label="Cartera para asignación manual">
+        <div>
+            <p class="eyebrow">ASIGNACIÓN MANUAL</p>
+            <h2>Distribuir cartera de agentes</h2>
+            <p class="uploads-help">La cartera se reparte entre los agentes activos equilibrando producto y dique. Las cuentas con promesa válida quedan ancladas a quien la obtuvo.</p>
+        </div>
+        @if (!string.IsNullOrWhiteSpace(AssignmentError))
+        {
+            <p class="uploads-notice uploads-notice--error" role="alert">@AssignmentError</p>
+        }
+        @if (!string.IsNullOrWhiteSpace(AssignmentNotice))
+        {
+            <p class="uploads-notice uploads-notice--success" role="status">@AssignmentNotice</p>
+        }
+        <div class="field">
+            <label for="assignment-upload-type">Tipo de carga</label>
+            <select id="assignment-upload-type" @bind="AssignmentKind" @bind:after="ResetAssignmentSelection" disabled="@(Busy || AssignmentBusy)">
+                <option value="@AssignmentLoadKind.PortfolioReplacement">Cartera para asignación · reemplaza la anterior</option>
+                <option value="@AssignmentLoadKind.Drip">Goteo · agrega sólo cuentas nuevas</option>
+            </select>
+        </div>
+        <p class="uploads-help">El Excel debe incluir: CLIENTE_UNICO, NOMBRE PRODUCTO, SALDO_TOTAL y DIQUE.</p>
+        <label class="uploads-file-picker @(AssignmentBusy ? "uploads-file-picker--disabled" : string.Empty)">
+            <span>Elegir cartera de asignación</span>
+            <InputFile @key="AssignmentFileInputKey" OnChange="SelectAssignmentFileAsync" accept=".xlsx,.xls" disabled="@(Busy || AssignmentBusy)" aria-label="Selecciona la cartera para asignación" />
+        </label>
+        @if (AssignmentPreview is not null)
+        {
+            <div class="uploads-summary"><article><span>@(AssignmentPreview.Kind == AssignmentLoadKind.Drip ? "Goteo listo" : "Cartera lista")</span><strong>@AssignmentPreview.Workbook.Rows.Count.ToString("N0") cuentas</strong><small>@AssignmentPreview.Workbook.FileName · hoja @AssignmentPreview.Workbook.SheetName</small></article></div>
+            <div class="uploads-actions"><button type="button" class="secondary-button" @onclick="ResetAssignmentSelection" disabled="@AssignmentBusy">Cancelar</button><button type="button" class="primary-button" @onclick="PublishAssignmentAsync" disabled="@AssignmentBusy">@(AssignmentBusy ? "Distribuyendo…" : "Publicar y distribuir")</button></div>
+        }
+        <div class="uploads-recalculate-assignment"><div><strong>Recalcular asignación</strong><span>Reparte toda la cartera vigente con el número actual de agentes. Sólo las promesas todavía vigentes se conservan ancladas.</span></div><button type="button" class="secondary-button" @onclick="RecalculateAssignmentAsync" disabled="@(Busy || AssignmentBusy || AssignmentPreview is not null)">@(IsAssignmentRecalculating ? "Recalculando…" : "Recalcular asignación")</button></div>
+    </section>
+
     @if (Preview is not null)
     {
         <section class="glass-card uploads-preview" aria-label="Vista previa de la carga">
@@ -92,6 +127,13 @@
     private bool Busy;
     private bool IsRecalculating;
     private int FileInputKey;
+    private AssignmentLoadKind AssignmentKind = AssignmentLoadKind.PortfolioReplacement;
+    private AssignmentUploadPreview? AssignmentPreview;
+    private string? AssignmentError;
+    private string? AssignmentNotice;
+    private bool AssignmentBusy;
+    private bool IsAssignmentRecalculating;
+    private int AssignmentFileInputKey;
 
     private string Instructions => Kind switch
     {
@@ -177,6 +219,71 @@
         finally { IsRecalculating = false; }
     }
 
+    private async Task SelectAssignmentFileAsync(InputFileChangeEventArgs args)
+    {
+        if (Busy || AssignmentBusy) return;
+        AssignmentBusy = true;
+        AssignmentError = null;
+        AssignmentNotice = null;
+        AssignmentPreview = null;
+        try
+        {
+            await using var file = args.File.OpenReadStream(50L * 1024 * 1024);
+            AssignmentPreview = await AssignmentUploads.PrepareAsync(AssignmentKind, args.File.Name, file);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException)
+        {
+            AssignmentError = exception.Message;
+        }
+        finally { AssignmentBusy = false; }
+    }
+
+    private async Task PublishAssignmentAsync()
+    {
+        if (AssignmentBusy || AssignmentPreview is null) return;
+        AssignmentBusy = true;
+        AssignmentError = null;
+        AssignmentNotice = null;
+        try
+        {
+            var result = await AssignmentUploads.PublishAsync(AssignmentPreview, ActorId);
+            AssignmentNotice = result.ReusedUpload
+                ? $"Esta carga ya estaba publicada. La cartera vigente conserva {result.ActiveAccounts:N0} cuentas asignadas."
+                : $"Asignación actualizada: {result.AssignedAccounts:N0} cuentas repartidas; {result.PromiseAnchoredAccounts:N0} ancladas por promesa." +
+                  (result.RemovedAccounts > 0 ? $" Se retiraron {result.RemovedAccounts:N0} cuentas de la cartera anterior." : string.Empty);
+            AssignmentPreview = null;
+            AssignmentFileInputKey++;
+        }
+        catch (Exception exception) when (exception is InvalidDataException or InvalidOperationException or Npgsql.NpgsqlException or TimeoutException)
+        {
+            AssignmentError = exception is Npgsql.NpgsqlException or TimeoutException
+                ? "No se pudo publicar la asignación por un problema de base de datos. La cartera anterior sigue vigente; intenta nuevamente."
+                : exception.Message;
+        }
+        finally { AssignmentBusy = false; }
+    }
+
+    private async Task RecalculateAssignmentAsync()
+    {
+        if (AssignmentBusy || IsAssignmentRecalculating) return;
+        AssignmentBusy = true;
+        IsAssignmentRecalculating = true;
+        AssignmentError = null;
+        AssignmentNotice = null;
+        try
+        {
+            var result = await AssignmentUploads.RecalculateAsync(ActorId);
+            AssignmentNotice = $"Asignación recalculada: {result.AssignedAccounts:N0} cuentas repartidas entre los agentes activos; {result.PromiseAnchoredAccounts:N0} permanecen ancladas por promesa vigente.";
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or Npgsql.NpgsqlException or TimeoutException)
+        {
+            AssignmentError = exception is Npgsql.NpgsqlException or TimeoutException
+                ? "No se pudo recalcular la asignación. La distribución anterior sigue vigente; intenta nuevamente."
+                : exception.Message;
+        }
+        finally { IsAssignmentRecalculating = false; AssignmentBusy = false; }
+    }
+
     private void ResetSelection()
     {
         Preview = null;
@@ -184,6 +291,14 @@
         RecalculationNotice = null;
         Error = null;
         FileInputKey++;
+    }
+
+    private void ResetAssignmentSelection()
+    {
+        AssignmentPreview = null;
+        AssignmentError = null;
+        AssignmentNotice = null;
+        AssignmentFileInputKey++;
     }
 
     private static string BatchLabel(string sourceKey) => sourceKey.StartsWith("pagos/", StringComparison.Ordinal)

@@ -18,7 +18,8 @@ public sealed class PromiseRegistrationService(
     IOptions<AgentDirectoryOptions> directoryOptions,
     IOptions<OperationalProcessingOptions> processingOptions,
     PromiseOperationalRecalculationScheduler recalculationScheduler,
-    ILogger<PromiseRegistrationService> logger)
+    ILogger<PromiseRegistrationService> logger,
+    AssignmentService? assignments = null)
 {
     private static readonly IReadOnlyList<string> AvailablePromiseTypes =
         ["Liquidación", "Parcial", "Plan de Pago", "Recurrencia", "RMD"];
@@ -151,6 +152,7 @@ public sealed class PromiseRegistrationService(
                 idPromise, normalizedClientId, clientName, normalizedAgentName,
                 normalizedPhone, promiseDate.Value, initialAmount, weeklyAmount,
                 normalizedType, numberOfWeeks, createdAt, normalizedAgentId);
+            await TryAnchorAssignmentAsync(normalizedClientId, normalizedAgentId, idPromise, cancellationToken);
             QueueRecalculationAfterPromiseChange("registrada", idPromise);
             NotifyChanged();
             return entry;
@@ -425,6 +427,7 @@ public sealed class PromiseRegistrationService(
                 updated = ReadDatabasePromiseEntry(reader);
             }
             await transaction.CommitAsync(cancellationToken);
+            await TryAnchorAssignmentAsync(updated.ClientId, updated.AgentId, updated.IdPromise, cancellationToken);
             QueueRecalculationAfterPromiseChange("actualizada", request.IdPromise);
             NotifyChanged();
             return updated;
@@ -741,6 +744,23 @@ public sealed class PromiseRegistrationService(
         activePromise is not null
         && agent.IsAgent
         && !TextNormalization.AgentId(activePromise.AgentId).Equals(agent.Id, StringComparison.OrdinalIgnoreCase);
+
+    private async Task TryAnchorAssignmentAsync(string clientId, string agentId, int promiseId,
+        CancellationToken cancellationToken)
+    {
+        if (assignments is null) return;
+        try
+        {
+            await assignments.AnchorPromiseAsync(clientId, agentId, promiseId, cancellationToken);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or NpgsqlException or TimeoutException)
+        {
+            // La promesa ya está confirmada y no se debe presentar como fallo
+            // de captura. El próximo recálculo de asignación vuelve a evaluar
+            // el anclaje, y el incidente queda trazado en el servidor.
+            _logger.LogWarning(exception, "No se pudo anclar la cuenta {ClientId} a la promesa {PromiseId}.", clientId, promiseId);
+        }
+    }
 
     private async Task<ReconciledStatusResult> ReconciledStatusesAsync(
         AgentDataSnapshot snapshot,

@@ -13,6 +13,7 @@ public sealed class OperationalUploadService(
     OperationalWorkbookReader reader,
     OperationalImportService imports,
     OperationalProcessingService processing,
+    AssignmentService assignments,
     ILogger<OperationalUploadService> logger)
 {
     private const long MaximumFileBytes = 50L * 1024 * 1024;
@@ -60,6 +61,12 @@ public sealed class OperationalUploadService(
             ? await ProcessPaymentsWithRetryAsync(PaymentClientIds(preview.Batches, results), cancellationToken)
             : await processing.ProcessAsync(OperationalClock.Date(DateTimeOffset.UtcNow), cancellationToken);
         var counts = run.Counts;
+        if (preview.Kind == OperationalUploadKind.Portfolio)
+        {
+            var removedFromAssignment = await assignments.ReconcileWithActivePortfolioAsync(actor, cancellationToken);
+            if (removedFromAssignment > 0)
+                logger.LogInformation("La cartera diaria retiró {Accounts} cuenta(s) inactivas de asignación manual.", removedFromAssignment);
+        }
         logger.LogInformation("Carga {Kind}: {Mode} {ProcessingMs} ms, total {TotalMs} ms; cartera {Portfolio}, contactos {Contacts}, pagos {Payments}, promesas {Promises}.",
             preview.Kind, canProcessPaymentsIncrementally ? "recálculo dirigido" : "recalculo completo", processingStopwatch.ElapsedMilliseconds,
             total.ElapsedMilliseconds, counts.Portfolio, counts.Contacts, counts.Payments, counts.Promises);

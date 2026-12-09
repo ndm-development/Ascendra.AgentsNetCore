@@ -752,5 +752,54 @@ public static class DatabaseMigrations
                    jsonb_build_object('AgentId', agent_id, 'Day', rest_day, 'Revision', revision)
             FROM inserted;
             """),
+        new("2026-12-09-15-agent-assignments", """
+            -- Cartera manual por CLIENTE_UNICO. Las asignaciones inactivas y
+            -- cada movimiento se conservan; nunca se borra la evidencia.
+            CREATE TABLE IF NOT EXISTS crm_assignment_loads (
+                id_load uuid PRIMARY KEY,
+                kind text NOT NULL,
+                file_name text NULL,
+                source_fingerprint text NULL,
+                loaded_by varchar(20) NOT NULL,
+                source_rows integer NOT NULL CHECK (source_rows >= 0),
+                loaded_at timestamptz NOT NULL DEFAULT now()
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS ux_crm_assignment_loads_source
+                ON crm_assignment_loads (kind, source_fingerprint)
+                WHERE source_fingerprint IS NOT NULL;
+
+            CREATE TABLE IF NOT EXISTS crm_assignment_accounts (
+                cliente_unico text PRIMARY KEY,
+                nombre_producto text NULL,
+                saldo_total numeric NULL,
+                dique text NULL,
+                producto_grupo text NOT NULL,
+                dique_grupo text NOT NULL,
+                agente_id varchar(20) NULL REFERENCES crm_agent_directory(id) ON DELETE RESTRICT,
+                activo boolean NOT NULL DEFAULT true,
+                anclada_por_promesa boolean NOT NULL DEFAULT false,
+                id_promesa_ancla integer NULL,
+                anclada_en timestamptz NULL,
+                updated_at timestamptz NOT NULL DEFAULT now(),
+                updated_by varchar(20) NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS ix_crm_assignment_accounts_agent_active
+                ON crm_assignment_accounts (agente_id, cliente_unico) WHERE activo IS TRUE;
+            CREATE INDEX IF NOT EXISTS ix_crm_assignment_accounts_active_stratum
+                ON crm_assignment_accounts (producto_grupo, dique_grupo, agente_id) WHERE activo IS TRUE;
+
+            CREATE TABLE IF NOT EXISTS crm_assignment_history (
+                id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                load_id uuid NOT NULL REFERENCES crm_assignment_loads(id_load),
+                cliente_unico text NOT NULL,
+                action text NOT NULL,
+                recorded_at timestamptz NOT NULL DEFAULT now(),
+                recorded_by varchar(20) NOT NULL,
+                previous_data jsonb NULL,
+                new_data jsonb NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS ix_crm_assignment_history_client
+                ON crm_assignment_history (cliente_unico, recorded_at DESC, id DESC);
+            """),
     ];
 }

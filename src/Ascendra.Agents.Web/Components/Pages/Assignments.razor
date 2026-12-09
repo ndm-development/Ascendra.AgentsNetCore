@@ -1,0 +1,65 @@
+@page "/asignacion"
+@attribute [Authorize(Roles = "Agente")]
+@inject AssignmentService AssignmentService
+@inject DashboardSession Session
+
+@if (Loading)
+{
+    <section class="empty-state glass-card"><p class="eyebrow">MI ASIGNACIÓN</p><p>Cargando tus cuentas asignadas…</p></section>
+}
+else if (!string.IsNullOrWhiteSpace(Error))
+{
+    <section class="empty-state glass-card"><p class="eyebrow">MI ASIGNACIÓN</p><h1>No pudimos consultar tu asignación</h1><p>@Error</p></section>
+}
+else
+{
+    <section class="assignment-heading glass-card">
+        <div><p class="eyebrow">CARTERA MANUAL</p><h1>Mi asignación</h1><p>Estas cuentas son tu porción vigente de la cartera para gestión manual.</p></div>
+        <div class="assignment-heading__summary"><strong>@Summary.AccountCount.ToString("N0")</strong><span>cuentas asignadas</span></div>
+    </section>
+
+    <section class="assignment-metrics" aria-label="Resumen de asignación">
+        <article class="glass-card"><span>Saldo total</span><strong>@DashboardQueries.Currency(Summary.Balance)</strong></article>
+        <article class="glass-card"><span>Ancladas por promesa</span><strong>@Summary.PromiseAnchoredCount.ToString("N0")</strong></article>
+        <article class="glass-card"><span>Última actualización</span><strong>@(Summary.UpdatedAt is null ? "Sin carga" : OperationalClock.Format(Summary.UpdatedAt.Value, "dd MMM · HH:mm"))</strong></article>
+    </section>
+
+    @if (Accounts.Count == 0)
+    {
+        <section class="empty-state glass-card"><h2>Aún no tienes cuentas asignadas</h2><p>Cuando se publique la cartera manual, tus cuentas aparecerán aquí.</p></section>
+    }
+    else
+    {
+        <section class="assignment-table glass-card">
+            <div class="assignment-table__heading"><div><p class="eyebrow">DETALLE DE CARTERA</p><h2>Mis cuentas</h2></div><span>@Accounts.Count.ToString("N0") cuentas</span></div>
+            <div class="table-wrap"><table><thead><tr><th>Cliente único</th><th>Nombre producto</th><th>Saldo total</th><th>Dique</th></tr></thead><tbody>
+            @foreach (var account in Accounts)
+            {
+                <tr><td><strong>@account.ClientId</strong>@if (account.IsPromiseAnchored) { <small class="assignment-anchor">Promesa</small> }</td><td>@(account.Product ?? "Sin categoría")</td><td>@(account.Balance is null ? "—" : DashboardQueries.Currency(account.Balance.Value))</td><td>@(account.Dique ?? "Sin categoría")</td></tr>
+            }
+            </tbody></table></div>
+        </section>
+    }
+}
+
+@code {
+    private bool Loading = true;
+    private string? Error;
+    private AssignmentSummary Summary = new(0, 0m, 0, null);
+    private IReadOnlyList<AgentAssignment> Accounts = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var user = Session.User ?? throw new InvalidOperationException("No se identificó tu sesión.");
+            (Summary, Accounts) = await AssignmentService.GetForAgentAsync(user.Id);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or Npgsql.NpgsqlException or TimeoutException)
+        {
+            Error = exception is Npgsql.NpgsqlException or TimeoutException
+                ? "Intenta nuevamente en un momento." : exception.Message;
+        }
+        finally { Loading = false; }
+    }
+}
