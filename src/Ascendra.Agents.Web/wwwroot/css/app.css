@@ -1094,22 +1094,21 @@ th, td { padding: 10px 12px; }
 .rest-day-button:hover,.rest-day-button[aria-expanded="true"] { border-color:var(--accent); background:linear-gradient(145deg,color-mix(in srgb,var(--accent-soft) 58%,var(--glass-control)),color-mix(in srgb,var(--glass-control) 88%,transparent)); transform:translateY(-1px); }
 .rest-day-button:focus-visible { outline:3px solid color-mix(in srgb,var(--accent) 34%,transparent); outline-offset:2px; }
 .rest-day-button svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round; stroke-width:1.8; }
-.rest-day-popover { position:absolute; z-index:55; bottom:calc(100% + 10px); left:0; display:grid; align-items:end; width:218px; min-height:104px; overflow:hidden; padding:14px 15px; border:1px solid color-mix(in srgb,var(--accent) 47%,var(--glass-border)); border-radius:15px; color:var(--ink); background:linear-gradient(142deg,color-mix(in srgb,var(--accent) 48%,var(--glass-top)),color-mix(in srgb,var(--accent-soft) 72%,var(--glass-bottom))); box-shadow:0 16px 32px color-mix(in srgb,#10233a 28%,transparent),inset 0 1px rgba(255,255,255,.46); }
+.rest-day-popover { position:absolute; z-index:55; bottom:calc(100% + 10px); left:0; display:grid; align-items:end; width:218px; min-height:104px; overflow:hidden; padding:14px 15px; border:1px solid color-mix(in srgb,var(--accent) 47%,var(--glass-border)); border-radius:15px; color:var(--ink); background:linear-gradient(142deg,color-mix(in srgb,var(--accent) 40%,var(--glass-control)),color-mix(in srgb,var(--accent-soft) 25%,var(--glass-control))); box-shadow:0 16px 32px color-mix(in srgb,#10233a 28%,transparent),inset 0 1px rgba(255,255,255,.46); }
 .rest-day-popover::before { content:""; position:absolute; z-index:0; inset:0; background:radial-gradient(circle at 83% 21%,color-mix(in srgb,#fff 65%,transparent) 0 5%,transparent 18%),radial-gradient(105% 58% at 8% 119%,color-mix(in srgb,var(--accent-strong) 32%,transparent) 0 43%,transparent 44%),radial-gradient(88% 49% at 94% 122%,color-mix(in srgb,var(--ink) 19%,transparent) 0 40%,transparent 41%); opacity:.68; pointer-events:none; }
 .rest-day-popover__glow { position:absolute; z-index:0; width:118px; height:118px; right:-33px; top:-58px; border-radius:50%; background:radial-gradient(circle,color-mix(in srgb,#fff 47%,var(--accent-soft)) 0 14%,color-mix(in srgb,var(--accent-soft) 48%,transparent) 37%,transparent 69%); opacity:.94; pointer-events:none; }
 .rest-day-popover__copy { position:relative; z-index:1; display:grid; gap:2px; min-width:0; }
 .rest-day-popover__copy p { margin:0; color:color-mix(in srgb,var(--ink) 67%,var(--accent-strong)); font-size:9px; font-weight:850; letter-spacing:.1em; line-height:1.2; }
 .rest-day-popover__copy strong { color:var(--ink); font-size:25px; font-weight:810; letter-spacing:-.045em; line-height:1.04; text-shadow:0 1px rgba(255,255,255,.22); }
-.rest-day-popover__copy > span { color:var(--ink-muted); font-size:10px; font-weight:700; line-height:1.25; }
 .rest-day-popover__sleep { position:absolute; z-index:1; top:13px; right:16px; display:flex; align-items:flex-end; gap:1px; color:color-mix(in srgb,var(--accent-strong) 76%,var(--ink)); font-family:ui-rounded,"SF Pro Rounded",system-ui,sans-serif; font-size:11px; font-weight:850; line-height:1; opacity:.84; }
 .rest-day-popover__sleep > span:first-child { font-size:14px; transform:translateY(-3px); }.rest-day-popover__sleep > span:last-child { font-size:17px; transform:translateY(-7px); }
 .theme-dark .rest-day-popover,.theme-aurora .rest-day-popover,.theme-oceano .rest-day-popover { box-shadow:0 17px 34px rgba(0,0,0,.38),inset 0 1px rgba(255,255,255,.15); }
 @media (max-width:640px) { .rest-day-popover { width:min(218px,calc(100vw - 34px)); } }
 
-/* Sólo Pink y Océano reciben una capa lateral un poco más sólida: mejora la
+/* Sólo Sierra y Océano reciben una capa lateral un poco más sólida: mejora la
    lectura sobre sus fondos vivos, sin cambiar el nivel de cristal del resto. */
-.theme-pink .side-navigation { background:radial-gradient(circle at 100% 0,rgba(151,139,237,.07),transparent 29%),linear-gradient(130deg,rgba(255,249,254,.55),rgba(230,216,246,.35)); }
-.theme-oceano .side-navigation { background:radial-gradient(circle at 100% 0,rgba(82,199,215,.13),transparent 31%),linear-gradient(130deg,rgba(10,53,78,.79),rgba(4,28,52,.67)); }
+.theme-sierra .side-navigation { background:radial-gradient(circle at 100% 0,rgba(207,160,72,.10),transparent 29%),linear-gradient(130deg,rgba(250,247,238,.66),rgba(210,225,210,.48)); }
+.theme-oceano .side-navigation { background:radial-gradient(circle at 100% 0,rgba(82,199,215,.14),transparent 31%),linear-gradient(130deg,rgba(10,53,78,.84),rgba(4,28,52,.73)); }
 
 /* Registro de promesas: un flujo guiado hace visible el contacto obligatorio
    y reserva una confirmación inequívoca para cada alta. */
