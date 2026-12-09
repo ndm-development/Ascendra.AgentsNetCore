@@ -1,5 +1,6 @@
 @page "/referencias"
 @attribute [Authorize]
+@implements IDisposable
 @using System.Security.Claims
 @inject DashboardQueries Queries
 @inject CallDispositionService Dispositions
@@ -143,7 +144,7 @@ else if (Results.Count > 0)
             </dl>
             <div class="table-wrap"><table><thead><tr><th>Teléfono</th><th>Referencia</th><th>Parentesco</th><th>Origen</th></tr></thead><tbody>
                 @foreach (var row in group.OrderBy(x => x.Contact.Phone).ThenBy(x => x.Contact.ReferenceName))
-                { <tr><td class="phone-cell">@row.Contact.Phone</td><td>@(string.IsNullOrWhiteSpace(row.Contact.ReferenceName) ? "—" : row.Contact.ReferenceName)</td><td>@(string.IsNullOrWhiteSpace(row.Contact.Relationship) ? "—" : row.Contact.Relationship)</td><td>@row.Contact.Source</td></tr> }
+                { <tr><td class="phone-cell"><a class="phone-cell__link" href="@PhoneLookupUrl(row.Contact.Phone)" title="Tipificar este teléfono">@row.Contact.Phone</a></td><td>@(string.IsNullOrWhiteSpace(row.Contact.ReferenceName) ? "—" : row.Contact.ReferenceName)</td><td>@(string.IsNullOrWhiteSpace(row.Contact.Relationship) ? "—" : row.Contact.Relationship)</td><td>@row.Contact.Source</td></tr> }
             </tbody></table></div>
 
             <section class="disposition-history" aria-label="Historial de tipificaciones de @group.Key">
@@ -163,7 +164,7 @@ else if (Results.Count > 0)
                     <div class="table-wrap disposition-history__table"><table><thead><tr><th>Fecha</th><th>ID agente</th><th>Agente</th><th>Tipificación</th><th>Canal</th><th>Teléfono</th></tr></thead><tbody>
                         @foreach (var entry in history.Entries)
                         {
-                            <tr><td>@OperationalClock.Format(entry.RecordedAt, "dd/MM/yyyy · HH:mm")</td><td>@entry.AgentId</td><td>@entry.AgentName</td><td><strong>@entry.Category</strong><span class="disposition-history__result">@entry.Result</span>@if (!string.IsNullOrWhiteSpace(entry.Comment)) { <span class="disposition-history__comment">@entry.Comment</span> }</td><td class="disposition-history__channel">@entry.Channel</td><td class="phone-cell">@entry.Phone</td></tr>
+                            <tr><td>@OperationalClock.Format(entry.RecordedAt, "dd/MM/yyyy · HH:mm")</td><td>@entry.AgentId</td><td>@entry.AgentName</td><td><strong>@entry.Category</strong><span class="disposition-history__result">@entry.Result</span>@if (!string.IsNullOrWhiteSpace(entry.Comment)) { <span class="disposition-history__comment">@entry.Comment</span> }</td><td class="disposition-history__channel">@entry.Channel</td><td class="phone-cell"><a class="phone-cell__link" href="@PhoneLookupUrl(entry.Phone)" title="Tipificar este teléfono">@entry.Phone</a></td></tr>
                         }
                     </tbody></table></div>
                 }
@@ -187,15 +188,12 @@ else if (Results.Count > 0)
     private string? DispositionMessage { get; set; }
     private bool DispositionSucceeded { get; set; }
     private bool IsSavingDisposition { get; set; }
+    private string? LastNavigationSearch { get; set; }
 
     protected override async Task OnInitializedAsync()
     {
-        var clientId = ClientIdFromQuery();
-        if (string.IsNullOrWhiteSpace(clientId)) return;
-
-        ByPhone = false;
-        Query = clientId;
-        await SearchAsync();
+        Navigation.LocationChanged += HandleLocationChanged;
+        await ApplyNavigationQueryAsync(Navigation.Uri);
     }
 
     private IReadOnlyList<IGrouping<string, ReferenceLookupResult>> ClientGroups => Results
@@ -247,19 +245,41 @@ else if (Results.Count > 0)
             : null;
     }
 
-    private string? ClientIdFromQuery()
+    private async Task ApplyNavigationQueryAsync(string location)
     {
-        var query = Navigation.ToAbsoluteUri(Navigation.Uri).Query.TrimStart('?');
+        var uri = Navigation.ToAbsoluteUri(location);
+        var query = uri.Query.TrimStart('?');
         foreach (var item in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
         {
             var parts = item.Split('=', 2);
-            if (!Uri.UnescapeDataString(parts[0]).Equals("cliente", StringComparison.OrdinalIgnoreCase)) continue;
-            return parts.Length == 1
+            var name = Uri.UnescapeDataString(parts[0]);
+            if (!name.Equals("cliente", StringComparison.OrdinalIgnoreCase)
+                && !name.Equals("telefono", StringComparison.OrdinalIgnoreCase)) continue;
+            var value = parts.Length == 1
                 ? string.Empty
                 : Uri.UnescapeDataString(parts[1].Replace('+', ' '));
+            if (string.IsNullOrWhiteSpace(value)) return;
+
+            var signature = $"{name}:{value}";
+            if (string.Equals(LastNavigationSearch, signature, StringComparison.Ordinal)) return;
+            LastNavigationSearch = signature;
+            ByPhone = name.Equals("telefono", StringComparison.OrdinalIgnoreCase);
+            Query = value;
+            await SearchAsync();
+            return;
         }
-        return null;
     }
+
+    private void HandleLocationChanged(object? sender, LocationChangedEventArgs args) => _ = InvokeAsync(async () =>
+    {
+        await ApplyNavigationQueryAsync(args.Location);
+        StateHasChanged();
+    });
+
+    private static string PhoneLookupUrl(string phone) =>
+        $"/referencias?telefono={Uri.EscapeDataString(phone)}";
+
+    public void Dispose() => Navigation.LocationChanged -= HandleLocationChanged;
 
     private void SelectSearchMode(bool byPhone)
     {
