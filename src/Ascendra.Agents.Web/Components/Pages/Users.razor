@@ -74,28 +74,46 @@
                 <div class="field"><label for="rest-day">Día de descanso</label><select id="rest-day" @bind="RestDayValue" disabled="@Busy">
                     @foreach (var day in AgentRestDayRules.Days) { <option value="@((short)day)">@AgentRestDayRules.Label(day)</option> }
                 </select></div>
-                <div class="rest-days-editor__action"><button type="button" class="secondary-button" @onclick="SaveRestDayAsync" disabled="@(Busy || string.IsNullOrWhiteSpace(RestAgentId))">Guardar descanso</button></div>
+                <div class="rest-days-editor__action">
+                    <button type="button" class="secondary-button" @onclick="SaveRestDayAsync" disabled="@(Busy || string.IsNullOrWhiteSpace(RestAgentId))">Guardar descanso</button>
+                    @if (SelectedRestDay is not null)
+                    {
+                        <button type="button" class="secondary-button rest-days-remove-button" @onclick="() => RequestRestDayRemoval(SelectedRestDay!)" disabled="@Busy">Quitar</button>
+                    }
+                </div>
             </div>
             @if (RestDays.Count == 0)
             {
                 <p class="rest-days-empty">Aún no hay descansos asignados.</p>
             }
-            else
-            {
-                <div class="directory-table"><table>
-                    <thead><tr><th>Persona</th><th>Día asignado</th><th>Estado</th><th>Acción</th></tr></thead>
-                    <tbody>@foreach (var assignment in RestDays)
+            <div class="rest-days-calendar-wrap">
+                <table class="rest-days-calendar">
+                    <caption>Calendario semanal de descansos. Selecciona una celda para editarla.</caption>
+                    <thead><tr><th scope="col">Persona</th>@foreach (var day in AgentRestDayRules.Days) { <th scope="col">@AgentRestDayRules.Label(day)</th> }</tr></thead>
+                    <tbody>@foreach (var person in AssignablePeople)
                     {
-                        var person = Rows.FirstOrDefault(row => row.Id.Equals(assignment.AgentId, StringComparison.OrdinalIgnoreCase));
-                        <tr><td>@(person?.DisplayName ?? assignment.AgentId)<span class="rest-days-id"> · @assignment.AgentId</span></td>
-                            <td>@AgentRestDayRules.Label(assignment.Day)</td><td>@(person?.IsActive == true ? "Activo" : "Histórico")</td>
-                            <td class="rest-days-actions">
-                                @if (person is { IsActive: true }) { <button type="button" class="secondary-button" @onclick="() => EditRestDay(assignment)" disabled="@Busy">Editar</button> }
-                                <button type="button" class="secondary-button" @onclick="() => RequestRestDayRemoval(assignment)" disabled="@Busy">Quitar</button>
-                            </td>
+                        var assignment = RestDays.FirstOrDefault(item => item.AgentId.Equals(person.Id, StringComparison.OrdinalIgnoreCase));
+                        <tr>
+                            <th scope="row"><span>@person.DisplayName</span><small>@person.Id</small></th>
+                            @foreach (var day in AgentRestDayRules.Days)
+                            {
+                                var isAssigned = assignment?.Day == day;
+                                <td><button type="button" class="rest-day-cell @(isAssigned ? "is-assigned" : string.Empty)" @onclick="() => SelectRestDay(person.Id, day)" disabled="@Busy" aria-label="@(isAssigned ? $"Editar descanso de {person.DisplayName}: {AgentRestDayRules.Label(day)}" : $"Asignar descanso a {person.DisplayName}: {AgentRestDayRules.Label(day)}")">@(isAssigned ? "✓" : "·")</button></td>
+                            }
                         </tr>
                     }</tbody>
-                </table></div>
+                </table>
+            </div>
+            @if (RestDays.Any(assignment => Rows.FirstOrDefault(person => person.Id.Equals(assignment.AgentId, StringComparison.OrdinalIgnoreCase))?.IsActive != true))
+            {
+                <p class="rest-days-history-note">Los descansos de personas inactivas se conservan como historial.</p>
+                <div class="rest-days-history" aria-label="Descansos históricos">
+                    @foreach (var assignment in RestDays.Where(item => Rows.FirstOrDefault(person => person.Id.Equals(item.AgentId, StringComparison.OrdinalIgnoreCase))?.IsActive != true))
+                    {
+                        var person = Rows.FirstOrDefault(row => row.Id.Equals(assignment.AgentId, StringComparison.OrdinalIgnoreCase));
+                        <div class="rest-days-history__item"><span>@(person?.DisplayName ?? assignment.AgentId) · @AgentRestDayRules.Label(assignment.Day)</span><button type="button" class="secondary-button" @onclick="() => RequestRestDayRemoval(assignment)" disabled="@Busy">Quitar</button></div>
+                    }
+                </div>
             }
         </section>
     }
@@ -123,6 +141,9 @@
     private AgentRestDayAssignment? RestDayToRemove;
     private string RestAgentId = string.Empty;
     private string RestDayValue = ((short)AgentRestDay.Monday).ToString();
+    private AgentRestDayAssignment? SelectedRestDay => string.IsNullOrWhiteSpace(RestAgentId)
+        ? null
+        : RestDays.FirstOrDefault(item => item.AgentId.Equals(RestAgentId, StringComparison.OrdinalIgnoreCase));
 
     private IEnumerable<AgentDirectoryRecord> VisibleRows => Rows.Where(person => string.IsNullOrWhiteSpace(Search)
         || $"{person.Id} {person.DisplayName} {person.DisplayAlias} {person.Username}".Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -161,6 +182,12 @@
     {
         RestAgentId = assignment.AgentId;
         RestDayValue = ((short)assignment.Day).ToString();
+        Error = Success = null;
+    }
+    private void SelectRestDay(string agentId, AgentRestDay day)
+    {
+        RestAgentId = agentId;
+        RestDayValue = ((short)day).ToString();
         Error = Success = null;
     }
     private void RequestRestDayRemoval(AgentRestDayAssignment assignment)

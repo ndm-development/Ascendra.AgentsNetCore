@@ -14,9 +14,26 @@
 .rest-days-heading p { margin: 0; }
 .rest-days-count { color: var(--muted); font-weight: 700; white-space: nowrap; }
 .rest-days-editor { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(11rem, .8fr) auto; align-items: end; gap: 1rem; }
-.rest-days-editor__action { padding-bottom: .05rem; }
+.rest-days-editor__action { display: flex; flex-wrap: wrap; gap: .5rem; padding-bottom: .05rem; }
 .rest-days-empty { margin: .25rem 0 0; color: var(--muted); }
 .rest-days-id { color: var(--muted); font-size: .9em; }
 .rest-days-actions { display: flex; flex-wrap: wrap; gap: .45rem; }
+.rest-days-calendar-wrap { max-height: min(58vh, 620px); overflow: auto; border: 1px solid rgba(120, 140, 165, .25); border-radius: 1rem; }
+.rest-days-calendar { min-width: 760px; width: 100%; border-collapse: collapse; table-layout: fixed; }
+.rest-days-calendar caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.rest-days-calendar th, .rest-days-calendar td { border-bottom: 1px solid rgba(120, 140, 165, .2); padding: .5rem; text-align: center; }
+.rest-days-calendar thead th { background: color-mix(in srgb, var(--surface, #eef4f9) 92%, transparent); color: var(--muted); font-size: .72rem; letter-spacing: .08em; position: sticky; text-transform: uppercase; top: 0; white-space: nowrap; z-index: 2; }
+.rest-days-calendar thead th:first-child { width: 240px; text-align: left; }
+.rest-days-calendar tbody tr:last-child th, .rest-days-calendar tbody tr:last-child td { border-bottom: 0; }
+.rest-days-calendar tbody th { text-align: left; font-size: .9rem; font-weight: 700; }
+.rest-days-calendar tbody th span, .rest-days-calendar tbody th small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rest-days-calendar tbody th small { color: var(--muted); font-size: .72rem; font-weight: 500; margin-top: .12rem; }
+.rest-day-cell { align-items: center; background: rgba(255, 255, 255, .24); border: 1px solid transparent; border-radius: .7rem; color: var(--muted); cursor: pointer; display: inline-flex; font-size: 1rem; height: 2.1rem; justify-content: center; transition: background .16s ease, border-color .16s ease, transform .16s ease; width: 2.1rem; }
+.rest-day-cell:hover, .rest-day-cell:focus-visible { background: rgba(39, 112, 214, .12); border-color: rgba(39, 112, 214, .45); color: var(--accent, #1769c2); outline: none; transform: translateY(-1px); }
+.rest-day-cell.is-assigned { background: rgba(39, 112, 214, .16); border-color: rgba(39, 112, 214, .5); color: var(--accent, #1769c2); font-weight: 800; }
+.rest-days-history-note { color: var(--muted); font-size: .82rem; margin: 0; }
+.rest-days-history { display: grid; gap: .4rem; }
+.rest-days-history__item { align-items: center; color: var(--muted); display: flex; font-size: .82rem; justify-content: space-between; gap: .75rem; }
+.rest-days-history__item .secondary-button { padding: .35rem .65rem; }
 @media (max-width: 780px) { .rest-days-editor { grid-template-columns: 1fr; } .rest-days-editor__action { padding-bottom: 0; } }
 @media (max-width: 640px) { .directory-fields { grid-template-columns: 1fr; } .directory-heading { align-items: flex-start; flex-direction: column; } }

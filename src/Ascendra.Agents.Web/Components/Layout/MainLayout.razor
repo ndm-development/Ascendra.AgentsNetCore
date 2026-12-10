@@ -93,9 +93,9 @@
                                 }
                             </button>
                         </div>
-                        @if (Session.User?.IsAgent == true)
+                        @if (Session.User?.IsAgent == true || Session.IsSupervisor)
                         {
-                            @if (AssignedRestDay is not null)
+                            @if (Session.IsSupervisor || AssignedRestDay is not null)
                             {
                                 <div class="rest-day-control" @onclick:stopPropagation="true">
                                     <button type="button" class="rest-day-button" @onclick="ToggleRestDayCard" aria-expanded="@IsRestDayCardOpen" aria-controls="ascendra-rest-day-card" title="Ver mi descanso semanal" aria-label="Ver mi descanso semanal">
@@ -111,20 +111,34 @@
                                             <span class="rest-day-popover__sleep" aria-hidden="true">z<span>z</span><span>z</span></span>
                                             <div class="rest-day-popover__copy">
                                                 <p>MI DESCANSO SEMANAL</p>
-                                                <strong>@AgentRestDayRules.Label(AssignedRestDay.Day)</strong>
+                                                <strong>@(AssignedRestDay is null ? "Sin asignar" : AgentRestDayRules.Label(AssignedRestDay.Day))</strong>
                                             </div>
                                         </aside>
                                     }
                                 </div>
                             }
-                            <div class="reminder-control" @onclick:stopPropagation="true">
-                                <button type="button" class="@ReminderButtonClass" @onclick="OpenReminderPlanner" title="@ReminderButtonLabel" aria-label="@ReminderButtonLabel">
-                                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                                        <circle cx="12" cy="12" r="8.25" />
-                                        <path d="M12 7.75v4.65l3.15 1.95" />
-                                    </svg>
-                                </button>
-                            </div>
+                            @if (Session.IsSupervisor)
+                            {
+                                <div class="reminder-control" @onclick:stopPropagation="true">
+                                    <button type="button" class="reminder-button" @onclick="OpenMonitoringQuickAction" title="Abrir monitoreo" aria-label="Abrir monitoreo">
+                                        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                            <circle cx="12" cy="12" r="8.25" />
+                                            <path d="M12 7.75v4.65l3.15 1.95" />
+                                        </svg>
+                                    </button>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="reminder-control" @onclick:stopPropagation="true">
+                                    <button type="button" class="@ReminderButtonClass" @onclick="OpenReminderPlanner" title="@ReminderButtonLabel" aria-label="@ReminderButtonLabel">
+                                        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                            <circle cx="12" cy="12" r="8.25" />
+                                            <path d="M12 7.75v4.65l3.15 1.95" />
+                                        </svg>
+                                    </button>
+                                </div>
+                            }
                         }
                     </div>
                     <div class="appearance-control" @onclick:stopPropagation="true">
@@ -608,6 +622,11 @@
         Navigation.NavigateTo("/seguimientos");
     }
 
+    private void OpenMonitoringQuickAction()
+    {
+        Navigation.NavigateTo("/monitoreo");
+    }
+
     private void ToggleRestDayCard()
     {
         IsRestDayCardOpen = !IsRestDayCardOpen;
@@ -637,12 +656,14 @@
 
     private async Task LoadRestDayAsync()
     {
-        var agentId = Session.User is { IsAgent: true } user ? user.Id : null;
-        if (string.IsNullOrWhiteSpace(agentId)) return;
+        var personId = Session.User is { IsAgent: true } user
+            ? user.Id
+            : Session.IsSupervisor ? Session.User?.Id : null;
+        if (string.IsNullOrWhiteSpace(personId)) return;
 
         try
         {
-            AssignedRestDay = await RestDays.GetForAgentAsync(agentId);
+            AssignedRestDay = await RestDays.GetForAgentAsync(personId);
             if (AssignedRestDay is not null && !IsDisposed) await InvokeAsync(StateHasChanged);
         }
         catch (Npgsql.NpgsqlException)
