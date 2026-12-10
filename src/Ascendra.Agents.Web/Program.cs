@@ -53,6 +53,9 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.ExpireTimeSpan = TimeSpan.FromHours(2);
         options.Events.OnValidatePrincipal = async context =>
         {
+            // La comprobación dedicada necesita ver la cookie aunque su sesión
+            // ya haya sido reemplazada, para poder devolver 409 al navegador.
+            if (context.HttpContext.Request.Path.StartsWithSegments("/account/session-status")) return;
             var authenticator = context.HttpContext.RequestServices.GetRequiredService<AgentAuthenticator>();
             if (await authenticator.IsSessionCurrentAsync(context.Principal, context.HttpContext.RequestAborted)) return;
 
@@ -213,6 +216,7 @@ app.MapPost("/account/login", async (
         new(AgentClaimTypes.AgentId, user.Id ?? string.Empty),
         new(AgentClaimTypes.RegistryVersion, authenticator.RegistryVersion),
     };
+    claims.Add(new(AgentClaimTypes.SessionId, await authenticator.StartSessionAsync(user, context.RequestAborted)));
     var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
     await context.SignInAsync(
         CookieAuthenticationDefaults.AuthenticationScheme,
@@ -243,6 +247,14 @@ app.MapPost("/account/keepalive", async (IAntiforgery antiforgery, HttpContext c
 {
     await antiforgery.ValidateRequestAsync(context);
     return Results.NoContent();
+}).RequireAuthorization();
+
+app.MapGet("/account/session-status", async (HttpContext context, AgentAuthenticator authenticator,
+    CancellationToken cancellationToken) =>
+{
+    return await authenticator.IsSessionCurrentAsync(context.User, cancellationToken)
+        ? Results.NoContent()
+        : Results.StatusCode(StatusCodes.Status409Conflict);
 }).RequireAuthorization();
 
 app.MapGet("/chat/attachments/{attachmentId:guid}", (Guid attachmentId, HttpContext context, EphemeralChatService chat) =>

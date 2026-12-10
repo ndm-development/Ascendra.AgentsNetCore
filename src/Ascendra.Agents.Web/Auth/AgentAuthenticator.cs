@@ -19,9 +19,33 @@ public sealed class AgentAuthenticator(
     IOptions<AgentDirectoryOptions> directoryOptions,
     IOptionsMonitor<SecurityOptions> options,
     IHostEnvironment environment,
-    ILogger<AgentAuthenticator> logger)
+    ILogger<AgentAuthenticator> logger,
+    PostgresDatabase? database = null)
 {
     public string RegistryVersion => snapshots.Current.Version;
+
+    public async Task<string> StartSessionAsync(AgentUser user, CancellationToken cancellationToken = default)
+    {
+        var sessionId = Guid.NewGuid();
+        if (!directoryOptions.Value.UsePostgres || string.IsNullOrWhiteSpace(user.Id))
+            return sessionId.ToString("N");
+
+        if (database is null) return sessionId.ToString("N");
+
+        await using var connection = await database.OpenConnectionAsync(cancellationToken);
+        await using var command = new Npgsql.NpgsqlCommand("""
+            INSERT INTO crm_agent_sessions (agent_id, session_id, started_at, last_checked_at)
+            VALUES (@agentId, @sessionId, now(), now())
+            ON CONFLICT (agent_id) DO UPDATE SET
+                session_id = EXCLUDED.session_id,
+                started_at = now(),
+                last_checked_at = now();
+            """, connection);
+        command.Parameters.AddWithValue("agentId", user.Id);
+        command.Parameters.AddWithValue("sessionId", sessionId);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+        return sessionId.ToString("N");
+    }
 
     public async Task<bool> IsSessionCurrentAsync(ClaimsPrincipal? principal, CancellationToken cancellationToken = default)
     {
@@ -49,8 +73,24 @@ public sealed class AgentAuthenticator(
 
         var claimedAgentId = principal.FindFirstValue(AgentClaimTypes.AgentId);
         var claimedRole = principal.FindFirstValue(ClaimTypes.Role);
-        return string.Equals(currentUser.Id, claimedAgentId, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(currentUser.Role, claimedRole, StringComparison.OrdinalIgnoreCase);
+        if (!string.Equals(currentUser.Id, claimedAgentId, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(currentUser.Role, claimedRole, StringComparison.OrdinalIgnoreCase)) return false;
+
+        if (!directoryOptions.Value.UsePostgres) return true;
+        var claimedSession = principal.FindFirstValue(AgentClaimTypes.SessionId);
+        if (!Guid.TryParse(claimedSession, out var sessionId)) return false;
+        if (database is null) return false;
+
+        await using var connection = await database.OpenConnectionAsync(cancellationToken);
+        await using var command = new Npgsql.NpgsqlCommand("""
+            SELECT session_id
+            FROM crm_agent_sessions
+            WHERE agent_id = @agentId AND session_id = @sessionId;
+            """, connection);
+        command.Parameters.AddWithValue("agentId", currentUser.Id);
+        command.Parameters.AddWithValue("sessionId", sessionId);
+        return await command.ExecuteScalarAsync(cancellationToken) is Guid currentSession
+            && currentSession == sessionId;
     }
 
     public async Task<AgentUser?> AuthenticateAsync(string username, string password, CancellationToken cancellationToken = default)

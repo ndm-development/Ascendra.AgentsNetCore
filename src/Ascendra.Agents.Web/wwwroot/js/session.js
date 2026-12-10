@@ -1,9 +1,11 @@
 window.ascendraSession = (() => {
     const idleTimeoutMs = 2 * 60 * 60 * 1000;
     const keepAliveThrottleMs = 5 * 60 * 1000;
+    const sessionCheckIntervalMs = 15 * 1000;
     let active = false;
     let signingOut = false;
     let idleTimer = null;
+    let sessionCheckTimer = null;
     let lastActivityAt = 0;
     let lastKeepAliveAt = 0;
 
@@ -22,6 +24,27 @@ window.ascendraSession = (() => {
     const removeListeners = () => {
         activityEvents.forEach((eventName) => window.removeEventListener(eventName, registerActivity));
         document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+
+    const expireReplacedSession = () => {
+        if (!active || signingOut) return;
+        signingOut = true;
+        stop();
+        window.location.replace("/login?session=replaced");
+    };
+
+    const checkSession = async () => {
+        if (!active || signingOut) return;
+        try {
+            const response = await fetch("/account/session-status", {
+                method: "GET",
+                credentials: "same-origin",
+                cache: "no-store",
+            });
+            if (response.status === 409) expireReplacedSession();
+        } catch {
+            // Una interrupción puntual no cierra una sesión vigente.
+        }
     };
 
     const scheduleExpiry = () => {
@@ -80,15 +103,19 @@ window.ascendraSession = (() => {
         signingOut = false;
         lastActivityAt = Date.now();
         lastKeepAliveAt = Date.now();
+        sessionCheckTimer = window.setInterval(checkSession, sessionCheckIntervalMs);
         activityEvents.forEach((eventName) => window.addEventListener(eventName, registerActivity, { passive: true }));
         document.addEventListener("visibilitychange", onVisibilityChange);
         scheduleExpiry();
+        void checkSession();
     }
 
     function stop() {
         active = false;
         window.clearTimeout(idleTimer);
         idleTimer = null;
+        window.clearInterval(sessionCheckTimer);
+        sessionCheckTimer = null;
         removeListeners();
     }
 

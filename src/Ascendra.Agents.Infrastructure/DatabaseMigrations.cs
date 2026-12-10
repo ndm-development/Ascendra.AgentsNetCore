@@ -809,5 +809,15 @@ public static class DatabaseMigrations
         new("2026-12-09-17-assignment-drip-label", """
             ALTER TABLE crm_assignment_accounts ADD COLUMN IF NOT EXISTS es_goteo boolean NOT NULL DEFAULT false;
             """),
+        new("2026-12-09-18-single-user-sessions", """
+            -- Una sola sesión vigente por persona. Reemplazar session_id
+            -- invalida cualquier navegador anterior sin guardar historial.
+            CREATE TABLE IF NOT EXISTS crm_agent_sessions (
+                agent_id varchar(20) PRIMARY KEY REFERENCES crm_agent_directory(id) ON DELETE CASCADE,
+                session_id uuid NOT NULL,
+                started_at timestamptz NOT NULL DEFAULT now(),
+                last_checked_at timestamptz NOT NULL DEFAULT now()
+            );
+            """),
     ];
 }
