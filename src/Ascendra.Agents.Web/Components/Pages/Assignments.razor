@@ -30,9 +30,9 @@ else
     else
     {
         <section class="assignment-table glass-card">
-            <div class="assignment-table__heading"><div><p class="eyebrow">DETALLE DE CARTERA</p><h2>Mis cuentas</h2></div><div class="assignment-table__actions"><span>@FilteredAccounts.Count.ToString("N0") de @Accounts.Count.ToString("N0") cuentas</span><a class="assignment-download" href="@AssignmentExportUrl" download title="Descargar tu asignación en Excel"><span class="assignment-download__icon" aria-hidden="true">↓</span><span>Descargar Excel</span></a></div></div>
+            <div class="assignment-table__heading"><h2>Mis cuentas</h2><div class="assignment-table__actions"><a class="assignment-download" href="@AssignmentExportUrl" download title="Descargar tu asignación en Excel" aria-label="Descargar tu asignación en Excel"><span class="assignment-download__icon" aria-hidden="true">↓</span></a></div></div>
             <div class="assignment-filter-bar">
-                <div class="assignment-search"><label for="assignment-search">Buscar en mi asignación</label><input id="assignment-search" @bind="SearchQuery" @bind:event="oninput" placeholder="CLIENTE_UNICO, nombre, dique o producto" autocomplete="off" /></div>
+                <div class="assignment-search"><label class="sr-only" for="assignment-search">Buscar en mi asignación</label><input id="assignment-search" @bind="SearchQuery" @bind:event="oninput" placeholder="CLIENTE_UNICO, nombre, dique o producto" autocomplete="off" aria-label="Buscar en mi asignación" /></div>
                 <div class="assignment-disposition-filter">
                     <label for="assignment-disposition-filter">Tipo de tipificación</label>
                     <button id="assignment-disposition-filter" type="button" class="assignment-disposition-filter__trigger" @onclick="ToggleDispositionMenu" aria-expanded="@ShowDispositionMenu">
@@ -58,10 +58,10 @@ else
             }
             else
             {
-            <div class="table-wrap"><table><thead><tr><th>CLIENTE_UNICO</th><th>NOMBRE_CTE</th><th>DIQUE</th><th>PRODUCTO</th><th>SALDO_TOTAL</th><th>TIPIFICACIÓN MAYOR PESO</th></tr></thead><tbody>
+            <div class="table-wrap"><table><thead><tr><th>CLIENTE_UNICO</th><th>NOMBRE_CTE</th><th>PRODUCTO</th><th>SALDO_TOTAL</th><th>TIPIFICACIÓN MAYOR PESO</th></tr></thead><tbody>
             @foreach (var account in FilteredAccounts)
             {
-                <tr><td><a class="assignment-client-link" href="@ClientLookupUrl(account.ClientId)" title="Ver cliente en Búsqueda clientes">@account.ClientId</a>@if (account.IsDrip) { <small class="assignment-drip">Goteo</small> }@if (account.IsPromiseAnchored) { <small class="assignment-anchor">Promesa</small> }</td><td>@(account.ClientName ?? "—")</td><td>@(account.Dique ?? "—")</td><td>@(account.Product ?? "—")</td><td class="assignment-balance">@(account.Balance is null ? "—" : DashboardQueries.Currency(account.Balance.Value))</td><td>@(account.HighestDisposition ?? "Sin tipificación")</td></tr>
+                <tr><td><a class="assignment-client-link" href="@ClientLookupUrl(account.ClientId)" title="Ver cliente en Búsqueda clientes">@account.ClientId</a>@if (account.IsDrip) { <small class="assignment-drip">Goteo</small> }@if (account.IsPromiseAnchored) { <small class="assignment-anchor">Promesa</small> }</td><td>@(account.ClientName ?? "—")</td><td>@(account.Product ?? "—")</td><td class="assignment-balance">@(account.Balance is null ? "—" : DashboardQueries.Currency(account.Balance.Value))</td><td>@(account.HighestDisposition ?? "Sin tipificación")</td></tr>
             }
             </tbody></table></div>
             }
