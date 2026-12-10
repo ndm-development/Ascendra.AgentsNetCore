@@ -119,6 +119,27 @@ else
                 <PlotlyChart Id="monitoring-promises" Model='@(MonitorService.AgentCountChart(Snapshot.PromisesByAgent, "Promesas registradas por agente", "Promesas", "#c38d25"))' AccessibleLabel="Promesas registradas por agente" />
             }
         </article>
+        <article class="chart-card glass-card monitoring-chart-card--wide">
+            <div class="chart-heading">
+                <div>
+                    <p class="eyebrow">CARTERA ASIGNADA</p>
+                    <h2>Gestión por agente</h2>
+                    <p>Cuentas asignadas con tipificación frente a cuentas pendientes en el periodo seleccionado.</p>
+                </div>
+                @if (AssignedAccountCount > 0)
+                {
+                    <span class="monitoring-chart-heading__metric">@ManagedAssignedCount.ToString("N0") de @AssignedAccountCount.ToString("N0") gestionadas</span>
+                }
+            </div>
+            @if (AssignedAccountCount == 0)
+            {
+                <p class="monitoring-empty">No hay cuentas asignadas a agentes activos.</p>
+            }
+            else
+            {
+                <PlotlyChart Id="monitoring-assignment-progress" Model='@(MonitorService.AssignmentManagementChart(Snapshot.AssignmentProgress))' AccessibleLabel="Gestión de cuentas asignadas por agente" />
+            }
+        </article>
     </section>
 }
 
@@ -141,8 +162,12 @@ else
         ? 0
         : Snapshot.DispositionsByAgent.Select(item => item.AgentKey)
             .Concat(Snapshot.PromisesByAgent.Select(item => item.AgentKey))
+            .Concat(Snapshot.AssignmentProgress.Select(item => item.AgentKey))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Count();
+
+    private int AssignedAccountCount => Snapshot?.AssignmentProgress.Sum(item => item.AssignedCount) ?? 0;
+    private int ManagedAssignedCount => Snapshot?.AssignmentProgress.Sum(item => item.ManagedCount) ?? 0;
 
     protected override void OnInitialized()
     {

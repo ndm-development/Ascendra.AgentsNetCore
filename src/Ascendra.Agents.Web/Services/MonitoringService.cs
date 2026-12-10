@@ -110,6 +110,8 @@ public sealed class MonitoringService(
             await ReadDispositionCountsAsync(connection, filters, cancellationToken), filters.AgentKey);
         var promisesByAgent = agentCatalog.Aggregate(
             await ReadPromiseCountsAsync(connection, filters, cancellationToken), filters.AgentKey);
+        var assignmentProgress = agentCatalog.AggregateAssignmentProgress(
+            await ReadAssignmentProgressAsync(connection, filters, cancellationToken), filters.AgentKey);
         return new MonitoringSnapshot(
             agentCatalog.ListAgents(),
             catalog.PromiseTypes,
@@ -117,7 +119,8 @@ public sealed class MonitoringService(
             catalog.DispositionCategories,
             catalog.DispositionChannels,
             dispositionsByAgent,
-            promisesByAgent);
+            promisesByAgent,
+            assignmentProgress);
     }
 
     private async Task<MonitoringCatalog> ReadCatalogAsync(
@@ -221,6 +224,54 @@ public sealed class MonitoringService(
             new { responsive = true, displayModeBar = false });
     }
 
+    public ChartModel AssignmentManagementChart(IReadOnlyList<MonitoringAssignmentProgress> progress)
+    {
+        var visible = progress
+            .OrderByDescending(item => item.AssignedCount)
+            .ThenBy(item => item.AgentName, StringComparer.OrdinalIgnoreCase)
+            .Reverse()
+            .ToArray();
+        var labels = visible.Select(item => item.Label).ToArray();
+        return new ChartModel(
+            [
+                new
+                {
+                    type = "bar",
+                    orientation = "h",
+                    name = "Gestionadas",
+                    x = visible.Select(item => item.ManagedCount).ToArray(),
+                    y = labels,
+                    marker = new { color = "#1f9b72" },
+                    hovertemplate = "<b>%{y}</b><br>Gestionadas: %{x}<extra></extra>",
+                },
+                new
+                {
+                    type = "bar",
+                    orientation = "h",
+                    name = "Sin gestión",
+                    x = visible.Select(item => item.PendingCount).ToArray(),
+                    y = labels,
+                    marker = new { color = "#b8c4d1" },
+                    hovertemplate = "<b>%{y}</b><br>Sin gestión: %{x}<extra></extra>",
+                },
+            ],
+            new
+            {
+                title = new { text = "Gestión de cuentas asignadas", x = .01, font = new { size = 17 } },
+                height = Math.Max(330, visible.Length * 38 + 130),
+                margin = new { l = 175, r = 30, t = 64, b = 48 },
+                barmode = "stack",
+                paper_bgcolor = "rgba(0,0,0,0)",
+                plot_bgcolor = "rgba(0,0,0,0)",
+                showlegend = true,
+                legend = new { orientation = "h", x = 0, y = 1.12 },
+                font = new { family = "-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" },
+                xaxis = new { title = "Cuentas", rangemode = "tozero", fixedrange = true },
+                yaxis = new { fixedrange = true, automargin = true },
+            },
+            new { responsive = true, displayModeBar = false });
+    }
+
     private static async Task<IReadOnlyList<string>> ReadStringsAsync(
         NpgsqlConnection connection,
         string sql,
@@ -297,6 +348,47 @@ public sealed class MonitoringService(
         AddOptionalText(command, "promise_type", filters.PromiseType);
         AddOptionalText(command, "promise_status", filters.PromiseStatus);
         return await ReadRawCountsAsync(command, cancellationToken);
+    }
+
+    private static async Task<IReadOnlyList<RawAssignmentProgress>> ReadAssignmentProgressAsync(
+        NpgsqlConnection connection,
+        MonitoringFilters filters,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand("""
+            WITH managed_clients AS (
+                SELECT DISTINCT client_id
+                FROM call_dispositions
+                WHERE (@start_instant IS NULL OR recorded_at >= @start_instant)
+                  AND (@end_exclusive IS NULL OR recorded_at < @end_exclusive)
+                  AND (@category IS NULL OR LOWER(category) = LOWER(@category))
+                  AND (@channel IS NULL OR LOWER(channel) = LOWER(@channel))
+            )
+            SELECT directory.id,
+                   COUNT(account.cliente_unico),
+                   COUNT(account.cliente_unico) FILTER (WHERE managed.client_id IS NOT NULL)
+            FROM crm_agent_directory directory
+            LEFT JOIN crm_assignment_accounts account
+                ON account.agente_id = directory.id AND account.activo IS TRUE
+            LEFT JOIN managed_clients managed ON managed.client_id = account.cliente_unico
+            WHERE directory.is_active IS TRUE AND directory.role = 'Agente'
+            GROUP BY directory.id
+            ORDER BY COUNT(account.cliente_unico) DESC, directory.id;
+            """, connection);
+        AddDateParameters(command, filters);
+        AddOptionalText(command, "category", filters.DispositionCategory);
+        AddOptionalText(command, "channel", filters.DispositionChannel);
+
+        var progress = new List<RawAssignmentProgress>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            progress.Add(new RawAssignmentProgress(
+                reader.GetString(0),
+                checked((int)reader.GetInt64(1)),
+                checked((int)reader.GetInt64(2))));
+        }
+        return progress;
     }
 
     private static async Task<IReadOnlyList<RawAgentCount>> ReadRawCountsAsync(
@@ -402,6 +494,7 @@ public sealed class MonitoringService(
 
     private sealed record RawAgentIdentity(string AgentId, string AgentName);
     private sealed record RawAgentCount(string AgentId, string AgentName, int Count);
+    private sealed record RawAssignmentProgress(string AgentId, int AssignedCount, int ManagedCount);
 
     /// <summary>
     /// Convierte los nombres históricos en una identidad estable. El ID es la
@@ -462,6 +555,23 @@ public sealed class MonitoringService(
                 DisplayName(group.Key, group.Select(row => row.Identity.SourceName)),
                 group.Sum(row => row.Count)))
             .OrderByDescending(item => item.Count)
+            .ThenBy(item => item.AgentName, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        public IReadOnlyList<MonitoringAssignmentProgress> AggregateAssignmentProgress(
+            IReadOnlyList<RawAssignmentProgress> rows,
+            string? selectedAgentKey) => rows
+            .Select(row => new { Identity = Resolve(new RawAgentIdentity(row.AgentId, string.Empty)), row.AssignedCount, row.ManagedCount })
+            .Where(row => string.IsNullOrWhiteSpace(selectedAgentKey)
+                || row.Identity.Key.Equals(selectedAgentKey.Trim(), StringComparison.OrdinalIgnoreCase))
+            .GroupBy(row => row.Identity.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(group => new MonitoringAssignmentProgress(
+                group.Key,
+                DisplayAgentId(group.Key),
+                DisplayName(group.Key, []),
+                group.Sum(row => row.AssignedCount),
+                group.Sum(row => row.ManagedCount)))
+            .OrderByDescending(item => item.AssignedCount)
             .ThenBy(item => item.AgentName, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 

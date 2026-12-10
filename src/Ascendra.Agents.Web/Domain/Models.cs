@@ -118,6 +118,18 @@ public sealed record MonitoringAgentCount(string AgentKey, string AgentId, strin
     public string Label => $"{AgentId} · {AgentName}";
 }
 
+public sealed record MonitoringAssignmentProgress(
+    string AgentKey,
+    string AgentId,
+    string AgentName,
+    int AssignedCount,
+    int ManagedCount)
+{
+    public string Label => $"{AgentId} · {AgentName}";
+    public int PendingCount => Math.Max(0, AssignedCount - ManagedCount);
+    public double ManagedPercentage => AssignedCount == 0 ? 0d : ManagedCount * 100d / AssignedCount;
+}
+
 public sealed record MonitoringSnapshot(
     IReadOnlyList<MonitoringAgent> Agents,
     IReadOnlyList<string> PromiseTypes,
@@ -125,7 +137,8 @@ public sealed record MonitoringSnapshot(
     IReadOnlyList<string> DispositionCategories,
     IReadOnlyList<string> DispositionChannels,
     IReadOnlyList<MonitoringAgentCount> DispositionsByAgent,
-    IReadOnlyList<MonitoringAgentCount> PromisesByAgent)
+    IReadOnlyList<MonitoringAgentCount> PromisesByAgent,
+    IReadOnlyList<MonitoringAssignmentProgress> AssignmentProgress)
 {
     public int DispositionCount => DispositionsByAgent.Sum(item => item.Count);
     public int PromiseCount => PromisesByAgent.Sum(item => item.Count);

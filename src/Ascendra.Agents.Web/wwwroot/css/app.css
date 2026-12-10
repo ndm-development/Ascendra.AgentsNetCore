@@ -1852,3 +1852,6 @@ th, td { padding: 10px 12px; }
   42% { opacity: .52; }
   to { opacity: .22; background-position: 0 0; }
 }
+
+.monitoring-chart-card--wide { grid-column: 1 / -1; }
+.monitoring-chart-heading__metric { flex: 0 0 auto; align-self: end; color: var(--accent-strong); font-size: 12px; font-weight: 760; white-space: nowrap; }
