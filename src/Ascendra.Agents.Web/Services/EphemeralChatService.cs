@@ -550,7 +550,6 @@ public sealed class EphemeralChatService : IHostedService, IDisposable
         return viewer.Role switch
         {
             ChatUserRole.Manager => message.Sender.Role != ChatUserRole.Manager,
-            ChatUserRole.Supervisor => message.Sender.Role == ChatUserRole.Agent && message.Recipient?.Role == ChatUserRole.Agent,
             _ => false,
         };
     }
@@ -697,7 +696,7 @@ public enum ChatUserRole { Agent, Supervisor, Manager }
 
 public sealed record ChatParticipant(string Username, string DisplayName, ChatUserRole Role)
 {
-    public bool CanReviewPrivateMessages => Role is ChatUserRole.Supervisor or ChatUserRole.Manager;
+    public bool CanReviewPrivateMessages => Role == ChatUserRole.Manager;
 }
 
 public sealed record ChatAttachment(Guid Id, string FileName, string ContentType, long Length);

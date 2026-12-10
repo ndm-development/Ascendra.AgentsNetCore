@@ -536,7 +536,6 @@
     private string ChatReviewNote => Participant?.Role switch
     {
         ChatUserRole.Manager => "Gerencia consulta los mensajes del equipo; los enviados por otros gerentes permanecen privados.",
-        ChatUserRole.Supervisor => "Supervisión puede consultar las conversaciones internas entre agentes durante los últimos 7 días.",
         _ => "",
     };
 
