@@ -97,7 +97,14 @@
                             {
                                 <article class="team-chat__message @(IsOwnMessage(message) ? "team-chat__message--own" : null)">
                                     <div>
-                                        <strong>@(IsOwnMessage(message) ? "Tú" : message.Sender.DisplayName)</strong>
+                                        @if (IsOwnMessage(message))
+                                        {
+                                            <strong>Tú</strong>
+                                        }
+                                        else
+                                        {
+                                            <button type="button" class="team-chat__sender" @onclick="() => OpenPrivateConversation(message.Sender)" title="Abrir conversación privada con @message.Sender.DisplayName">@message.Sender.DisplayName</button>
+                                        }
                                         @if (message.Recipient is not null)
                                         {
                                             <span>para @message.Recipient.DisplayName</span>
@@ -671,6 +678,11 @@
         ChatError = null;
         IsEmojiPickerOpen = false;
         MarkVisibleMessagesRead();
+    }
+
+    private void OpenPrivateConversation(ChatParticipant recipient)
+    {
+        SelectPrivateRecipient(recipient);
     }
 
     private bool IsPrivateConversationWith(ChatMessage message, ChatParticipant recipient) => message.Recipient is not null
