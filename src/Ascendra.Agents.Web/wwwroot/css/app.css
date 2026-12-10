@@ -1194,6 +1194,16 @@ th, td { padding: 10px 12px; }
 .theme-sierra .side-navigation__user { color:#111; }
 
 .chat-panel__header-actions { display:flex; flex:0 0 auto; align-items:center; gap:7px; padding-top:3px; }
+.connected-users-control { position:relative; flex:0 0 auto; }
+.chat-panel__presence,
+.team-chat__presence { display:inline-flex; align-items:center; justify-content:center; cursor:pointer; font:inherit; }
+.connected-users-popover { position:absolute; z-index:80; top:calc(100% + 8px); right:0; display:grid; gap:4px; width:min(250px,calc(100vw - 40px)); max-height:250px; overflow:auto; padding:10px; border:1px solid color-mix(in srgb,var(--accent) 30%,var(--line)); border-radius:13px; background:color-mix(in srgb,var(--glass-control) 97%,rgba(236,246,255,.96)); box-shadow:0 18px 34px rgba(15,35,60,.24),inset 0 1px rgba(255,255,255,.52); scrollbar-width:thin; }
+.connected-users-popover__heading { padding:1px 4px 5px; border-bottom:1px solid color-mix(in srgb,var(--line) 68%,transparent); color:var(--ink-muted); font-size:9px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; }
+.connected-users-popover__person { display:flex; align-items:center; gap:7px; min-width:0; padding:6px 5px; border-radius:8px; color:var(--ink); font-size:11px; font-weight:650; }
+.connected-users-popover__person:hover { background:color-mix(in srgb,var(--accent-soft) 45%,transparent); }
+.connected-users-popover__person > span:last-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.connected-users-popover__dot { flex:0 0 auto; width:7px; height:7px; border-radius:50%; background:#2bab7d; box-shadow:0 0 0 3px color-mix(in srgb,#2bab7d 14%,transparent); }
+.connected-users-popover__empty { margin:0; padding:6px 4px; color:var(--ink-muted); font-size:10px; }
 .chat-panel__close { display:grid; width:29px; height:29px; place-items:center; padding:0; border:1px solid color-mix(in srgb,var(--line) 86%,transparent); border-radius:9px; color:var(--ink-muted); background:color-mix(in srgb,var(--glass-control) 56%,transparent); transition:color .16s ease,border-color .16s ease,background .16s ease,transform .16s ease; }
 .chat-panel__close:hover { border-color:color-mix(in srgb,var(--accent) 48%,var(--line)); color:var(--accent-strong); background:color-mix(in srgb,var(--accent-soft) 44%,transparent); transform:translateY(-1px); }
 .chat-panel__close:focus-visible { outline:3px solid color-mix(in srgb,var(--accent) 31%,transparent); outline-offset:2px; }

@@ -217,7 +217,31 @@
                                             <span>Los mensajes se eliminan en 7 días.</span>
                                         </div>
                                         <div class="chat-panel__header-actions">
-                                            <span class="chat-panel__presence">@OnlineChatUsers.Count conectados</span>
+                                            <div class="connected-users-control">
+                                                <button type="button" class="chat-panel__presence" @onclick="ToggleOnlineUsers" aria-expanded="@IsOnlineUsersOpen" aria-controls="chat-connected-users">
+                                                    @OnlineChatUsers.Count conectados
+                                                </button>
+                                                @if (IsOnlineUsersOpen)
+                                                {
+                                                    <div id="chat-connected-users" class="connected-users-popover" role="status" aria-label="Personas conectadas">
+                                                        <div class="connected-users-popover__heading">Personas conectadas</div>
+                                                        @if (OnlineChatUsers.Count == 0)
+                                                        {
+                                                            <p class="connected-users-popover__empty">No hay personas conectadas.</p>
+                                                        }
+                                                        else
+                                                        {
+                                                            @foreach (var user in OnlineChatUsers)
+                                                            {
+                                                                <div class="connected-users-popover__person">
+                                                                    <span class="connected-users-popover__dot" aria-hidden="true"></span>
+                                                                    <span>@user.DisplayName</span>
+                                                                </div>
+                                                            }
+                                                        }
+                                                    </div>
+                                                }
+                                            </div>
                                             <button type="button" class="chat-panel__close" @onclick="CloseChatPanel" aria-label="Cerrar chat" title="Cerrar chat">
                                                 <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                                                     <path d="m7 7 10 10M17 7 7 17" />
@@ -520,6 +544,7 @@
         Appearance == appearance ? "appearance-option appearance-option--selected" : "appearance-option";
 
     private IReadOnlyList<ChatParticipant> OnlineChatUsers => ChatState.ConnectedUsers;
+    private bool IsOnlineUsersOpen { get; set; }
     private IReadOnlyList<ChatParticipant> AvailableDirectRecipients =>
         ChatParticipant is null
             ? Array.Empty<ChatParticipant>()
@@ -597,6 +622,7 @@
     private void ToggleChatPanel()
     {
         IsChatOpen = !IsChatOpen;
+        IsOnlineUsersOpen = false;
         IsAppearanceMenuOpen = false;
         IsRestDayCardOpen = false;
         IsChatEmojiPickerOpen = false;
@@ -612,9 +638,12 @@
     private void CloseChatPanel()
     {
         IsChatOpen = false;
+        IsOnlineUsersOpen = false;
         IsChatEmojiPickerOpen = false;
         IsChatRecipientSuggestionsOpen = false;
     }
+
+    private void ToggleOnlineUsers() => IsOnlineUsersOpen = !IsOnlineUsersOpen;
 
     private void OpenReminderPlanner()
     {

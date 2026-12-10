@@ -39,7 +39,31 @@
                     <h2>Mensajes</h2>
                     <p>@ChatReviewNote</p>
                 </div>
-                <span class="team-chat__presence">@OnlineUsers.Count conectados</span>
+                <div class="connected-users-control">
+                    <button type="button" class="team-chat__presence" @onclick="ToggleOnlineUsers" aria-expanded="@IsOnlineUsersOpen" aria-controls="team-connected-users">
+                        @OnlineUsers.Count conectados
+                    </button>
+                    @if (IsOnlineUsersOpen)
+                    {
+                        <div id="team-connected-users" class="connected-users-popover" role="status" aria-label="Personas conectadas">
+                            <div class="connected-users-popover__heading">Personas conectadas</div>
+                            @if (OnlineUsers.Count == 0)
+                            {
+                                <p class="connected-users-popover__empty">No hay personas conectadas.</p>
+                            }
+                            else
+                            {
+                                @foreach (var user in OnlineUsers)
+                                {
+                                    <div class="connected-users-popover__person">
+                                        <span class="connected-users-popover__dot" aria-hidden="true"></span>
+                                        <span>@user.DisplayName</span>
+                                    </div>
+                                }
+                            }
+                        </div>
+                    }
+                </div>
             </div>
 
             <div class="team-chat__body">
@@ -548,6 +572,7 @@
     }
 
     private IReadOnlyList<ChatParticipant> OnlineUsers => ChatState.ConnectedUsers;
+    private bool IsOnlineUsersOpen { get; set; }
     private IReadOnlyList<ChatParticipant> AvailableRecipients => Participant is null ? [] : Chat.PrivateRecipients(Participant);
     private IReadOnlyList<ChatParticipant> RecentPrivateRecipients => AvailableRecipients
         .Select(user => new
@@ -712,6 +737,8 @@
         IsEmojiPickerOpen = false;
         MarkVisibleMessagesRead();
     }
+
+    private void ToggleOnlineUsers() => IsOnlineUsersOpen = !IsOnlineUsersOpen;
 
     private void OnPrivateRecipientSearchChanged()
     {
