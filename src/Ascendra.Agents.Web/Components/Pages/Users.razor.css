@@ -3,6 +3,11 @@
 .directory-heading h1 { margin: .3rem 0; }
 .directory-panel { padding: 1.2rem; }
 .directory-notice { padding: 1rem 1.2rem; margin: 0; }
+.directory-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; padding: .4rem; border: 1px solid rgba(120, 140, 165, .25); border-radius: 1rem; background: rgba(255, 255, 255, .18); }
+.directory-tab { align-items: center; background: transparent; border: 0; border-radius: .75rem; color: var(--muted); cursor: pointer; display: flex; font: inherit; font-weight: 750; justify-content: space-between; min-height: 3rem; padding: .7rem 1rem; text-align: left; transition: background .16s ease, color .16s ease, transform .16s ease; }
+.directory-tab:hover, .directory-tab:focus-visible { background: rgba(39, 112, 214, .1); color: var(--accent, #1769c2); outline: none; }
+.directory-tab.is-selected { background: color-mix(in srgb, var(--accent-soft) 58%, var(--glass-control)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent); color: var(--ink); }
+.directory-tab small { align-items: center; background: rgba(255, 255, 255, .3); border-radius: 999px; color: var(--muted); display: inline-flex; font-size: .75rem; min-width: 1.65rem; justify-content: center; padding: .2rem .45rem; }
 .directory-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .directory-actions { display: flex; gap: .6rem; margin-top: 1rem; }
 .directory-table { overflow-x: auto; margin-top: 1rem; }
@@ -13,6 +18,7 @@
 .rest-days-heading h2 { margin: .25rem 0; }
 .rest-days-heading p { margin: 0; }
 .rest-days-count { color: var(--muted); font-weight: 700; white-space: nowrap; }
+.rest-days-heading__actions { align-items: center; display: flex; flex-wrap: wrap; gap: .75rem; justify-content: flex-end; }
 .rest-days-editor { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(11rem, .8fr) auto; align-items: end; gap: 1rem; }
 .rest-days-editor__action { display: flex; flex-wrap: wrap; gap: .5rem; padding-bottom: .05rem; }
 .rest-days-empty { margin: .25rem 0 0; color: var(--muted); }
@@ -36,4 +42,4 @@
 .rest-days-history__item { align-items: center; color: var(--muted); display: flex; font-size: .82rem; justify-content: space-between; gap: .75rem; }
 .rest-days-history__item .secondary-button { padding: .35rem .65rem; }
 @media (max-width: 780px) { .rest-days-editor { grid-template-columns: 1fr; } .rest-days-editor__action { padding-bottom: 0; } }
-@media (max-width: 640px) { .directory-fields { grid-template-columns: 1fr; } .directory-heading { align-items: flex-start; flex-direction: column; } }
+@media (max-width: 640px) { .directory-fields { grid-template-columns: 1fr; } .directory-heading { align-items: flex-start; flex-direction: column; } .directory-tabs { grid-template-columns: 1fr; } .rest-days-heading__actions { justify-content: flex-start; } }

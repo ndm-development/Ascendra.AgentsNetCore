@@ -7,13 +7,13 @@
 @inject ExcelSnapshotStore Snapshots
 @inject NavigationManager Navigation
 
-<section class="directory-page" aria-label="Administración de personas">
+<section class="directory-page" aria-label="Gestores y descansos">
     <header class="glass-card directory-heading">
-        <div><p class="eyebrow">ADMINISTRACIÓN</p><h1>Personas y accesos</h1>
-            <p>Conserva el historial de cada persona y administra su estado y rol.</p></div>
-        @if (DirectoryOptions.Value.UsePostgres && Rows.Count > 0)
+        <div><p class="eyebrow">ADMINISTRACIÓN</p><h1>@(ActiveSection == DirectorySection.Managers ? "Gestores" : "Descansos")</h1>
+            <p>@(ActiveSection == DirectorySection.Managers ? "Administra usuarios, roles y estado de acceso." : "Consulta y asigna el descanso semanal del personal activo.")</p></div>
+        @if (DirectoryOptions.Value.UsePostgres && Rows.Count > 0 && ActiveSection == DirectorySection.Managers)
         {
-            <button type="button" class="secondary-button" @onclick="NewPerson" disabled="@Busy">Nueva persona</button>
+            <button type="button" class="secondary-button" @onclick="NewPerson" disabled="@Busy">Nuevo gestor</button>
         }
     </header>
     @if (!DirectoryOptions.Value.UsePostgres)
@@ -24,47 +24,60 @@
     {
         @if (!string.IsNullOrEmpty(Error)) { <p class="glass-card directory-notice lookup-notice lookup-notice--error" role="alert">@Error</p> }
         @if (!string.IsNullOrEmpty(Success)) { <p class="glass-card directory-notice lookup-notice" role="status">@Success</p> }
-        @if (Editor is not null)
+        <nav class="directory-tabs" role="tablist" aria-label="Secciones de administración">
+            <button type="button" role="tab" class="directory-tab @(ActiveSection == DirectorySection.Managers ? "is-selected" : string.Empty)" aria-selected="@(ActiveSection == DirectorySection.Managers)" @onclick="() => SetActiveSection(DirectorySection.Managers)">
+                <span>Gestores</span><small>@Rows.Count</small>
+            </button>
+            <button type="button" role="tab" class="directory-tab @(ActiveSection == DirectorySection.RestDays ? "is-selected" : string.Empty)" aria-selected="@(ActiveSection == DirectorySection.RestDays)" @onclick="() => SetActiveSection(DirectorySection.RestDays)">
+                <span>Descansos</span><small>@ActiveRestDaysCount</small>
+            </button>
+        </nav>
+        @if (ActiveSection == DirectorySection.Managers)
         {
-            <section class="glass-card directory-panel" aria-label="Editar persona">
-                <h2>@(Editor.Revision == 0 ? "Nueva persona" : "Editar persona")</h2>
-                <div class="directory-fields">
-                    <div class="field"><label for="person-id">ID</label><input id="person-id" @bind="Editor.Id" @bind:event="oninput" maxlength="20" disabled="@(Editor.Revision > 0 || Busy)" /></div>
-                    <div class="field"><label for="person-username">Usuario</label><input id="person-username" @bind="Editor.Username" @bind:event="oninput" autocomplete="off" disabled="@Busy" /></div>
-                    <div class="field"><label for="person-first">Nombre</label><input id="person-first" @bind="Editor.FirstName" @bind:event="oninput" disabled="@Busy" /></div>
-                    <div class="field"><label for="person-paternal">Apellido paterno</label><input id="person-paternal" @bind="Editor.PaternalSurname" @bind:event="oninput" disabled="@Busy" /></div>
-                    <div class="field"><label for="person-maternal">Apellido materno</label><input id="person-maternal" @bind="Editor.MaternalSurname" @bind:event="oninput" disabled="@Busy" /></div>
-                    <div class="field"><label for="person-alias">Nombre visible o alias</label><input id="person-alias" @bind="Editor.DisplayAlias" @bind:event="oninput" disabled="@Busy" /></div>
-                    <div class="field"><label for="person-role">Rol</label><select id="person-role" @bind="Editor.Role" disabled="@Busy">@foreach (var role in AgentDirectoryRules.Roles) { <option value="@role">@role</option> }</select></div>
-                    <div class="field"><label for="person-active">Estado</label><select id="person-active" @bind="Editor.State" disabled="@Busy"><option value="Activo">Activo</option><option value="Inactivo">Inactivo</option></select></div>
+            @if (Editor is not null)
+            {
+                <section class="glass-card directory-panel" aria-label="Editar gestor">
+                    <h2>@(Editor.Revision == 0 ? "Nuevo gestor" : "Editar gestor")</h2>
+                    <div class="directory-fields">
+                        <div class="field"><label for="person-id">ID</label><input id="person-id" @bind="Editor.Id" @bind:event="oninput" maxlength="20" disabled="@(Editor.Revision > 0 || Busy)" /></div>
+                        <div class="field"><label for="person-username">Usuario</label><input id="person-username" @bind="Editor.Username" @bind:event="oninput" autocomplete="off" disabled="@Busy" /></div>
+                        <div class="field"><label for="person-first">Nombre</label><input id="person-first" @bind="Editor.FirstName" @bind:event="oninput" disabled="@Busy" /></div>
+                        <div class="field"><label for="person-paternal">Apellido paterno</label><input id="person-paternal" @bind="Editor.PaternalSurname" @bind:event="oninput" disabled="@Busy" /></div>
+                        <div class="field"><label for="person-maternal">Apellido materno</label><input id="person-maternal" @bind="Editor.MaternalSurname" @bind:event="oninput" disabled="@Busy" /></div>
+                        <div class="field"><label for="person-alias">Nombre visible o alias</label><input id="person-alias" @bind="Editor.DisplayAlias" @bind:event="oninput" disabled="@Busy" /></div>
+                        <div class="field"><label for="person-role">Rol</label><select id="person-role" @bind="Editor.Role" disabled="@Busy">@foreach (var role in AgentDirectoryRules.Roles) { <option value="@role">@role</option> }</select></div>
+                        <div class="field"><label for="person-active">Estado</label><select id="person-active" @bind="Editor.State" disabled="@Busy"><option value="Activo">Activo</option><option value="Inactivo">Inactivo</option></select></div>
+                    </div>
+                    <p>Las personas inactivas conservan su historial. Para iniciar sesión también se requieren credenciales de acceso.</p>
+                    <div class="directory-actions">
+                        <button type="button" class="secondary-button" @onclick="RequestSave" disabled="@Busy">Guardar cambios</button>
+                        <button type="button" class="secondary-button" @onclick="CancelEdit" disabled="@Busy">Cancelar</button>
+                    </div>
+                </section>
+            }
+            <section class="glass-card directory-panel">
+                <div class="directory-heading">
+                    <p>@Rows.Count gestores · @Rows.Count(person => person.IsActive) activos</p>
+                    <button type="button" class="secondary-button" @onclick="ReloadAsync" disabled="@Busy">Actualizar</button>
                 </div>
-                <p>Las personas inactivas conservan su historial. Para iniciar sesión también se requieren credenciales de acceso.</p>
-                <div class="directory-actions">
-                    <button type="button" class="secondary-button" @onclick="RequestSave" disabled="@Busy">Guardar cambios</button>
-                    <button type="button" class="secondary-button" @onclick="CancelEdit" disabled="@Busy">Cancelar</button>
-                </div>
+                <div class="field"><label for="directory-search">Buscar por ID, nombre o usuario</label><input id="directory-search" @bind="Search" @bind:event="oninput" /></div>
+                <div class="directory-table"><table>
+                    <thead><tr><th>ID</th><th>Nombre completo</th><th>Usuario</th><th>Rol</th><th>Estado</th><th>Acción</th></tr></thead>
+                    <tbody>@foreach (var person in VisibleRows)
+                    {
+                        <tr><td>@person.Id</td><td>@person.DisplayName</td><td>@person.Username</td><td>@person.Role</td><td>@(person.IsActive ? "Activo" : "Inactivo")</td>
+                            <td><button type="button" class="secondary-button" @onclick="() => Edit(person)" disabled="@Busy" aria-label="@($"Editar {person.DisplayName}")">Editar</button></td></tr>
+                    }</tbody>
+                </table></div>
             </section>
         }
-        <section class="glass-card directory-panel">
-            <div class="directory-heading">
-                <p>@Rows.Count personas · @Rows.Count(person => person.IsActive) activas</p>
-                <button type="button" class="secondary-button" @onclick="ReloadAsync" disabled="@Busy">Actualizar</button>
-            </div>
-            <div class="field"><label for="directory-search">Buscar por ID, nombre o usuario</label><input id="directory-search" @bind="Search" @bind:event="oninput" /></div>
-            <div class="directory-table"><table>
-                <thead><tr><th>ID</th><th>Nombre completo</th><th>Usuario</th><th>Rol</th><th>Estado</th><th>Acción</th></tr></thead>
-                <tbody>@foreach (var person in VisibleRows)
-                {
-                    <tr><td>@person.Id</td><td>@person.DisplayName</td><td>@person.Username</td><td>@person.Role</td><td>@(person.IsActive ? "Activo" : "Inactivo")</td>
-                        <td><button type="button" class="secondary-button" @onclick="() => Edit(person)" disabled="@Busy" aria-label="@($"Editar {person.DisplayName}")">Editar</button></td></tr>
-                }</tbody>
-            </table></div>
-        </section>
+        else
+        {
         <section class="glass-card directory-panel rest-days-panel" aria-label="Descansos semanales">
             <div class="directory-heading rest-days-heading">
                 <div><p class="eyebrow">OPERACIÓN SEMANAL</p><h2>Descansos</h2>
                     <p>Asigna un día recurrente por persona. El historial se conserva en PostgreSQL.</p></div>
-                <p class="rest-days-count">@RestDays.Count descanso@(RestDays.Count == 1 ? string.Empty : "s") asignado@(RestDays.Count == 1 ? string.Empty : "s")</p>
+                <div class="rest-days-heading__actions"><p class="rest-days-count">@ActiveRestDaysCount descanso@(ActiveRestDaysCount == 1 ? string.Empty : "s") asignado@(ActiveRestDaysCount == 1 ? string.Empty : "s")</p><button type="button" class="secondary-button" @onclick="ReloadAsync" disabled="@Busy">Actualizar</button></div>
             </div>
             <div class="rest-days-editor">
                 <div class="field"><label for="rest-agent">Persona activa</label><select id="rest-agent" @bind="RestAgentId" disabled="@Busy">
@@ -82,7 +95,7 @@
                     }
                 </div>
             </div>
-            @if (RestDays.Count == 0)
+            @if (ActiveRestDaysCount == 0)
             {
                 <p class="rest-days-empty">Aún no hay descansos asignados.</p>
             }
@@ -104,18 +117,8 @@
                     }</tbody>
                 </table>
             </div>
-            @if (RestDays.Any(assignment => Rows.FirstOrDefault(person => person.Id.Equals(assignment.AgentId, StringComparison.OrdinalIgnoreCase))?.IsActive != true))
-            {
-                <p class="rest-days-history-note">Los descansos de personas inactivas se conservan como historial.</p>
-                <div class="rest-days-history" aria-label="Descansos históricos">
-                    @foreach (var assignment in RestDays.Where(item => Rows.FirstOrDefault(person => person.Id.Equals(item.AgentId, StringComparison.OrdinalIgnoreCase))?.IsActive != true))
-                    {
-                        var person = Rows.FirstOrDefault(row => row.Id.Equals(assignment.AgentId, StringComparison.OrdinalIgnoreCase));
-                        <div class="rest-days-history__item"><span>@(person?.DisplayName ?? assignment.AgentId) · @AgentRestDayRules.Label(assignment.Day)</span><button type="button" class="secondary-button" @onclick="() => RequestRestDayRemoval(assignment)" disabled="@Busy">Quitar</button></div>
-                    }
-                </div>
-            }
         </section>
+        }
     }
 </section>
 
@@ -141,14 +144,23 @@
     private AgentRestDayAssignment? RestDayToRemove;
     private string RestAgentId = string.Empty;
     private string RestDayValue = ((short)AgentRestDay.Monday).ToString();
+    private DirectorySection ActiveSection { get; set; } = DirectorySection.Managers;
     private AgentRestDayAssignment? SelectedRestDay => string.IsNullOrWhiteSpace(RestAgentId)
         ? null
         : RestDays.FirstOrDefault(item => item.AgentId.Equals(RestAgentId, StringComparison.OrdinalIgnoreCase));
+    private int ActiveRestDaysCount => RestDays.Count(assignment => Rows.Any(person => person.IsActive && person.Id.Equals(assignment.AgentId, StringComparison.OrdinalIgnoreCase)));
 
     private IEnumerable<AgentDirectoryRecord> VisibleRows => Rows.Where(person => string.IsNullOrWhiteSpace(Search)
         || $"{person.Id} {person.DisplayName} {person.DisplayAlias} {person.Username}".Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase));
     private IEnumerable<AgentDirectoryRecord> AssignablePeople => Rows.Where(person => person.IsActive)
         .OrderBy(person => person.DisplayName, StringComparer.OrdinalIgnoreCase);
+
+    private void SetActiveSection(DirectorySection section)
+    {
+        ActiveSection = section;
+        Editor = null;
+        Error = Success = null;
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -287,5 +299,11 @@
         public static PersonEditor From(AgentDirectoryRecord person) => new() { Id = person.Id, FirstName = person.FirstName,
             PaternalSurname = person.PaternalSurname, MaternalSurname = person.MaternalSurname, DisplayAlias = person.DisplayAlias,
             Username = person.Username, Role = person.Role, IsActive = person.IsActive, Revision = person.Revision };
+    }
+
+    private enum DirectorySection
+    {
+        Managers,
+        RestDays
     }
 }
