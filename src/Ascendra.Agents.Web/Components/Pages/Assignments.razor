@@ -31,10 +31,30 @@ else
     {
         <section class="assignment-table glass-card">
             <div class="assignment-table__heading"><div><p class="eyebrow">DETALLE DE CARTERA</p><h2>Mis cuentas</h2></div><div class="assignment-table__actions"><span>@FilteredAccounts.Count.ToString("N0") de @Accounts.Count.ToString("N0") cuentas</span><a class="assignment-download" href="@AssignmentExportUrl" download title="Descargar tu asignación en Excel"><span class="assignment-download__icon" aria-hidden="true">↓</span><span>Descargar Excel</span></a></div></div>
-            <div class="assignment-search"><label for="assignment-search">Buscar en mi asignación</label><input id="assignment-search" @bind="SearchQuery" @bind:event="oninput" placeholder="CLIENTE_UNICO, nombre, dique o producto" autocomplete="off" /></div>
+            <div class="assignment-filter-bar">
+                <div class="assignment-search"><label for="assignment-search">Buscar en mi asignación</label><input id="assignment-search" @bind="SearchQuery" @bind:event="oninput" placeholder="CLIENTE_UNICO, nombre, dique o producto" autocomplete="off" /></div>
+                <div class="assignment-disposition-filter">
+                    <label for="assignment-disposition-filter">Tipo de tipificación</label>
+                    <button id="assignment-disposition-filter" type="button" class="assignment-disposition-filter__trigger" @onclick="ToggleDispositionMenu" aria-expanded="@ShowDispositionMenu">
+                        <span>@DispositionFilterLabel</span><span class="assignment-disposition-filter__chevron" aria-hidden="true">⌄</span>
+                    </button>
+                    @if (ShowDispositionMenu)
+                    {
+                        <div class="assignment-disposition-filter__menu">
+                            <div class="assignment-disposition-filter__menu-heading"><strong>Filtrar tipificaciones</strong><button type="button" @onclick="ClearDispositionTypes" disabled="@(!HasDispositionFilter)">Limpiar</button></div>
+                            <div class="assignment-disposition-filter__options">
+                                @foreach (var option in DispositionOptions)
+                                {
+                                    <label><input type="checkbox" checked="@SelectedDispositionTypes.Contains(option)" @onchange="@(eventArgs => ToggleDispositionType(option))" /><span>@option</span></label>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
             @if (FilteredAccounts.Count == 0)
             {
-                <p class="assignment-filter-empty">No encontramos cuentas con “@SearchQuery”.</p>
+                <p class="assignment-filter-empty">No encontramos cuentas con los filtros seleccionados.</p>
             }
             else
             {
@@ -50,23 +70,63 @@ else
 }
 
 @code {
+    private const string NoDispositionLabel = "Sin tipificación";
     private bool Loading = true;
     private string? Error;
     private string SearchQuery = string.Empty;
+    private bool ShowDispositionMenu;
+    private HashSet<string> SelectedDispositionTypes { get; } = new(StringComparer.OrdinalIgnoreCase);
     private AssignmentSummary Summary = new(0, 0m, 0, null);
     private IReadOnlyList<AgentAssignment> Accounts = [];
 
-    private IReadOnlyList<AgentAssignment> FilteredAccounts => string.IsNullOrWhiteSpace(SearchQuery)
-        ? Accounts
-        : Accounts.Where(account =>
-            account.ClientId.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase)
+    private IReadOnlyList<string> DispositionOptions => Accounts
+        .Select(account => DispositionType(account.HighestDisposition))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .OrderBy(option => option, StringComparer.OrdinalIgnoreCase)
+        .ToArray();
+
+    private bool HasDispositionFilter => SelectedDispositionTypes.Count > 0;
+    private string DispositionFilterLabel => SelectedDispositionTypes.Count switch
+    {
+        0 => "Todas las tipificaciones",
+        1 => SelectedDispositionTypes.First(),
+        _ => $"{SelectedDispositionTypes.Count} tipos seleccionados",
+    };
+
+    private IReadOnlyList<AgentAssignment> FilteredAccounts => Accounts.Where(account =>
+        (string.IsNullOrWhiteSpace(SearchQuery)
+            || account.ClientId.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase)
             || (account.ClientName?.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase) ?? false)
             || (account.Dique?.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase) ?? false)
-            || (account.Product?.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase) ?? false)).ToArray();
+            || (account.Product?.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase) ?? false))
+        && (!HasDispositionFilter || SelectedDispositionTypes.Contains(DispositionType(account.HighestDisposition)))).ToArray();
 
-    private string AssignmentExportUrl => string.IsNullOrWhiteSpace(SearchQuery)
-        ? "/exports/assignment"
-        : $"/exports/assignment?query={Uri.EscapeDataString(SearchQuery.Trim())}";
+    private string AssignmentExportUrl
+    {
+        get
+        {
+            var query = new List<string>();
+            if (!string.IsNullOrWhiteSpace(SearchQuery)) query.Add($"query={Uri.EscapeDataString(SearchQuery.Trim())}");
+            query.AddRange(SelectedDispositionTypes.Select(type => $"tipificacion={Uri.EscapeDataString(type)}"));
+            return query.Count == 0 ? "/exports/assignment" : $"/exports/assignment?{string.Join("&", query)}";
+        }
+    }
+
+    private void ToggleDispositionMenu() => ShowDispositionMenu = !ShowDispositionMenu;
+
+    private void ToggleDispositionType(string type)
+    {
+        if (!SelectedDispositionTypes.Add(type)) SelectedDispositionTypes.Remove(type);
+    }
+
+    private void ClearDispositionTypes() => SelectedDispositionTypes.Clear();
+
+    private static string DispositionType(string? disposition)
+    {
+        if (string.IsNullOrWhiteSpace(disposition)) return NoDispositionLabel;
+        var separator = disposition.IndexOf('·');
+        return (separator < 0 ? disposition : disposition[..separator]).Trim();
+    }
 
     private static string ClientLookupUrl(string clientId) =>
         $"/referencias?cliente={Uri.EscapeDataString(clientId)}";

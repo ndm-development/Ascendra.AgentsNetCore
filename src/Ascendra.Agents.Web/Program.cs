@@ -274,7 +274,8 @@ app.MapGet("/exports/assignment", async (
     HttpContext context,
     AssignmentService assignments,
     ExcelExportService exports,
-    string? query) =>
+    string? query,
+    string[]? tipificacion) =>
 {
     if (!context.User.IsInRole("Agente")) return Results.Forbid();
     var agentId = context.User.FindFirstValue(AgentClaimTypes.AgentId);
@@ -282,6 +283,10 @@ app.MapGet("/exports/assignment", async (
 
     var (_, accounts) = await assignments.GetForAgentAsync(agentId, context.RequestAborted);
     var term = query?.Trim();
+    var selectedDispositionTypes = tipificacion?
+        .Select(AssignmentDispositionType)
+        .Where(type => !string.IsNullOrWhiteSpace(type))
+        .ToHashSet(StringComparer.OrdinalIgnoreCase) ?? [];
     if (!string.IsNullOrWhiteSpace(term))
     {
         accounts = accounts.Where(account =>
@@ -291,8 +296,14 @@ app.MapGet("/exports/assignment", async (
             || (account.Product?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)).ToArray();
     }
 
+    if (selectedDispositionTypes.Count > 0)
+    {
+        accounts = accounts.Where(account => selectedDispositionTypes.Contains(AssignmentDispositionType(account.HighestDisposition))).ToArray();
+    }
+
     return Results.File(exports.Assignment(accounts), ExcelExportService.ExcelContentType,
-        string.IsNullOrWhiteSpace(term) ? "mi_asignacion.xlsx" : "mi_asignacion_filtrada.xlsx");
+        string.IsNullOrWhiteSpace(term) && selectedDispositionTypes.Count == 0
+            ? "mi_asignacion.xlsx" : "mi_asignacion_filtrada.xlsx");
 }).RequireAuthorization();
 app.MapGet("/exports/payments", (
     HttpContext context,
@@ -516,3 +527,11 @@ static bool IsSafeReturnUrl(string value) =>
 
 static bool Contains(string value, string? query) => string.IsNullOrWhiteSpace(query)
     || value.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase);
+
+static string AssignmentDispositionType(string? disposition)
+{
+    const string noDisposition = "Sin tipificación";
+    if (string.IsNullOrWhiteSpace(disposition)) return noDisposition;
+    var separator = disposition.IndexOf('·');
+    return (separator < 0 ? disposition : disposition[..separator]).Trim();
+}
