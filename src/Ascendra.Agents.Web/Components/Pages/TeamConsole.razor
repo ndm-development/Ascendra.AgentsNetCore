@@ -311,14 +311,41 @@
                 </div>
                 <form class="promise-editor__form" @onsubmit="SavePromiseEditAsync" @onsubmit:preventDefault="true">
                     <div class="field"><label for="edit-promise-client">Cliente único</label><input id="edit-promise-client" @bind="EditingPromise.ClientId" maxlength="100" /></div>
-                    <div class="field"><label for="edit-promise-agent">Agente asignado</label><select id="edit-promise-agent" @bind="EditingPromise.AssignedAgentId"><option value="">Selecciona un agente activo</option>@if (!AssignableAgents.Any(agent => agent.Id.Equals(EditingPromise.AssignedAgentId, StringComparison.OrdinalIgnoreCase)) && !string.IsNullOrWhiteSpace(EditingPromise.AssignedAgentId)) { <option value="@EditingPromise.AssignedAgentId">@EditingPromise.AgentName (actual)</option> }@foreach (var agent in AssignableAgents) { <option value="@agent.Id">@agent.DisplayName</option> }</select></div>
-                    <div class="field"><label for="edit-promise-phone">Número contactado</label><input id="edit-promise-phone" @bind="EditingPromise.ClientNumber" inputmode="numeric" maxlength="20" /></div>
-                    <div class="field"><label for="edit-promise-date">Fecha de promesa</label><input id="edit-promise-date" type="date" @bind="EditingPromise.PromiseDate" /></div>
-                    <div class="field"><label for="edit-promise-initial">Monto inicial</label><input id="edit-promise-initial" type="number" @bind="EditingPromise.InitialAmount" min="0" step="0.01" inputmode="decimal" /></div>
-                    <div class="field"><label for="edit-promise-weekly">Monto semanal</label><input id="edit-promise-weekly" type="number" @bind="EditingPromise.WeeklyAmount" min="0" step="0.01" inputmode="decimal" /></div>
-                    <div class="field"><label for="edit-promise-weeks">Número de semanas</label><input id="edit-promise-weeks" type="number" @bind="EditingPromise.NumberOfWeeks" min="0" max="255" step="1" inputmode="numeric" /></div>
-                    <div class="field"><label for="edit-promise-type">Tipo de promesa</label><select id="edit-promise-type" @bind="EditingPromise.PromiseType">@foreach (var type in EditablePromiseTypes) { <option value="@type">@type</option> }</select></div>
-                    <div class="field promise-editor__created"><label for="edit-promise-created">Fecha de creación</label><input id="edit-promise-created" type="datetime-local" @bind="EditingPromise.CreatedAtLocal" /></div>
+                    <div class="field team-agent-field promise-agent-field">
+                        <label for="edit-promise-agent">Agente asignado</label>
+                        <input id="edit-promise-agent" type="search" value="@PromiseAgentSearch" @oninput="OnPromiseAgentInput" @onfocus="OpenPromiseAgentSuggestions" placeholder="Escribe el nombre del agente" autocomplete="off" aria-autocomplete="list" aria-expanded="@IsPromiseAgentSuggestionsOpen" aria-controls="promise-agent-suggestions" />
+                        @if (IsPromiseAgentSuggestionsOpen)
+                        {
+                            <div id="promise-agent-suggestions" class="team-agent-suggestions" aria-label="Sugerencias de agentes">
+                                <span class="team-agent-suggestions__label">@(string.IsNullOrWhiteSpace(PromiseAgentSearch) ? "Agentes activos" : "Coincidencias")</span>
+                                @if (PromiseAgentSuggestions.Count == 0)
+                                {
+                                    <p class="team-agent-suggestions__empty">No hay agentes que coincidan.</p>
+                                }
+                                else
+                                {
+                                    @foreach (var agent in PromiseAgentSuggestions)
+                                    {
+                                        <button type="button" class="team-agent-suggestions__option" aria-pressed="@(EditingPromise is not null && string.Equals(EditingPromise.AssignedAgentId, agent.Id, StringComparison.OrdinalIgnoreCase))" @onclick="() => SelectPromiseAgent(agent)">
+                                            <strong>@agent.DisplayName</strong>
+                                            <span>ID @agent.Id@(agent.IsCurrent ? " · actual" : string.Empty)</span>
+                                        </button>
+                                    }
+                                }
+                            </div>
+                        }
+                        @if (EditingPromise is not null && !string.IsNullOrWhiteSpace(EditingPromise.AssignedAgentId))
+                        {
+                            <small class="promise-agent-selection">Agente seleccionado: @PromiseAgentSearch</small>
+                        }
+                    </div>
+                    <div class="field"><label for="edit-promise-phone">Número contactado</label><input id="edit-promise-phone" @bind="EditingPromise!.ClientNumber" inputmode="numeric" maxlength="20" /></div>
+                    <div class="field"><label for="edit-promise-date">Fecha de promesa</label><input id="edit-promise-date" type="date" @bind="EditingPromise!.PromiseDate" /></div>
+                    <div class="field"><label for="edit-promise-initial">Monto inicial</label><input id="edit-promise-initial" type="number" @bind="EditingPromise!.InitialAmount" min="0" step="0.01" inputmode="decimal" /></div>
+                    <div class="field"><label for="edit-promise-weekly">Monto semanal</label><input id="edit-promise-weekly" type="number" @bind="EditingPromise!.WeeklyAmount" min="0" step="0.01" inputmode="decimal" /></div>
+                    <div class="field"><label for="edit-promise-weeks">Número de semanas</label><input id="edit-promise-weeks" type="number" @bind="EditingPromise!.NumberOfWeeks" min="0" max="255" step="1" inputmode="numeric" /></div>
+                    <div class="field"><label for="edit-promise-type">Tipo de promesa</label><select id="edit-promise-type" @bind="EditingPromise!.PromiseType">@foreach (var type in EditablePromiseTypes) { <option value="@type">@type</option> }</select></div>
+                    <div class="field promise-editor__created"><label for="edit-promise-created">Fecha de creación</label><input id="edit-promise-created" type="datetime-local" @bind="EditingPromise!.CreatedAtLocal" /></div>
                     @if (!string.IsNullOrWhiteSpace(PromiseEditError)) { <p class="lookup-notice lookup-notice--error promise-editor__error" role="alert">@PromiseEditError</p> }
                     <div class="promise-editor__actions"><button type="button" class="secondary-button" @onclick="ClosePromiseEditor" disabled="@IsSavingPromiseEdit">Cancelar</button><button type="submit" class="primary-button" disabled="@IsSavingPromiseEdit">@(IsSavingPromiseEdit ? "Guardando…" : "Guardar cambios")</button></div>
                 </form>
@@ -389,6 +416,8 @@
     private IReadOnlyList<DatabasePromiseEntry> TeamPromises { get; set; } = [];
     private bool AreTeamPromisesLoaded { get; set; }
     private PromiseEditDraft? EditingPromise { get; set; }
+    private string PromiseAgentSearch { get; set; } = string.Empty;
+    private bool IsPromiseAgentSuggestionsOpen { get; set; }
     private string? PromiseEditError { get; set; }
     private string? PromiseEditNotice { get; set; }
     private bool IsSavingPromiseEdit { get; set; }
@@ -402,6 +431,37 @@
         .Where(user => user.IsActive && user.IsAgent)
         .OrderBy(user => user.DisplayName, StringComparer.OrdinalIgnoreCase)
         .ToArray();
+    private IReadOnlyList<PromiseAgentOption> PromiseAgentOptions
+    {
+        get
+        {
+            var options = AssignableAgents
+                .Select(agent => new PromiseAgentOption(agent.Id, agent.DisplayName, false))
+                .ToList();
+            if (EditingPromise is not null
+                && !string.IsNullOrWhiteSpace(EditingPromise.AssignedAgentId)
+                && !options.Any(agent => agent.Id.Equals(EditingPromise.AssignedAgentId, StringComparison.OrdinalIgnoreCase)))
+            {
+                options.Add(new PromiseAgentOption(EditingPromise.AssignedAgentId, EditingPromise.AgentName, true));
+            }
+            return options
+                .OrderBy(agent => agent.DisplayName, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
+    }
+    private IReadOnlyList<PromiseAgentOption> PromiseAgentSuggestions
+    {
+        get
+        {
+            var query = TextNormalization.Normalize(PromiseAgentSearch);
+            return PromiseAgentOptions
+                .Where(agent => string.IsNullOrWhiteSpace(query)
+                    || TextNormalization.Normalize(agent.DisplayName).Contains(query, StringComparison.Ordinal)
+                    || TextNormalization.Normalize(agent.Id).Contains(query, StringComparison.Ordinal))
+                .Take(6)
+                .ToArray();
+        }
+    }
     private IReadOnlyList<string> EditablePromiseTypes => EditingPromise is null
         ? PromiseRegistrations.Types
         : PromiseRegistrations.Types
@@ -747,6 +807,8 @@
             OperationalClock.LocalDateTime(promise.CreatedAt),
             promise.AgentId,
             promise.AgentName);
+        PromiseAgentSearch = promise.AgentName;
+        IsPromiseAgentSuggestionsOpen = false;
         PromiseEditError = null;
         PromiseEditNotice = null;
     }
@@ -755,6 +817,31 @@
     {
         if (IsSavingPromiseEdit) return;
         EditingPromise = null;
+        PromiseAgentSearch = string.Empty;
+        IsPromiseAgentSuggestionsOpen = false;
+        PromiseEditError = null;
+    }
+
+    private void OnPromiseAgentInput(ChangeEventArgs args)
+    {
+        if (EditingPromise is null) return;
+        PromiseAgentSearch = args.Value?.ToString() ?? string.Empty;
+        var normalizedSearch = TextNormalization.Normalize(PromiseAgentSearch);
+        var exact = PromiseAgentOptions.FirstOrDefault(agent =>
+            agent.Id.Equals(PromiseAgentSearch.Trim(), StringComparison.OrdinalIgnoreCase)
+            || TextNormalization.Normalize(agent.DisplayName).Equals(normalizedSearch, StringComparison.Ordinal));
+        EditingPromise.AssignedAgentId = exact?.Id ?? string.Empty;
+        IsPromiseAgentSuggestionsOpen = true;
+    }
+
+    private void OpenPromiseAgentSuggestions() => IsPromiseAgentSuggestionsOpen = true;
+
+    private void SelectPromiseAgent(PromiseAgentOption agent)
+    {
+        if (EditingPromise is null) return;
+        PromiseAgentSearch = agent.DisplayName;
+        EditingPromise.AssignedAgentId = agent.Id;
+        IsPromiseAgentSuggestionsOpen = false;
         PromiseEditError = null;
     }
 
@@ -801,6 +888,13 @@
     {
         if (!CanManagePromiseRecords || EditingPromise is null || IsSavingPromiseEdit || Session.User is null) return;
 
+        if (PromiseAgentOptions.All(agent => !agent.Id.Equals(EditingPromise.AssignedAgentId, StringComparison.OrdinalIgnoreCase)))
+        {
+            PromiseEditError = "Selecciona un agente de las sugerencias antes de guardar.";
+            IsPromiseAgentSuggestionsOpen = true;
+            return;
+        }
+
         IsSavingPromiseEdit = true;
         PromiseEditError = null;
         try
@@ -819,6 +913,8 @@
                 draft.AssignedAgentId), Session.User);
             await ReloadTeamPromisesAsync();
             EditingPromise = null;
+            PromiseAgentSearch = string.Empty;
+            IsPromiseAgentSuggestionsOpen = false;
             PromiseEditNotice = $"Promesa {updated.IdPromise:D2} actualizada. Los cruces se actualizarán con la siguiente carga operativa o en la conciliación nocturna programada. Modificado por: {Session.User.DisplayName}.";
         }
         catch (InvalidOperationException exception)
@@ -1135,5 +1231,6 @@
     private enum TeamSection { Messages, Promises, Payments }
     private enum ChatMode { General, Private, Monitor }
     private sealed record TeamAgentOption(string Id, string DisplayName);
+    private sealed record PromiseAgentOption(string Id, string DisplayName, bool IsCurrent);
     private sealed record PersistedChatReadState(bool HasState, string[] Ids);
 }
