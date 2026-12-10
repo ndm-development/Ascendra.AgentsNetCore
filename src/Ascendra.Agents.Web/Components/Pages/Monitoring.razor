@@ -148,7 +148,7 @@ else
     private bool IsDisposed { get; set; }
     // El contenedor de Render usa UTC. Las fechas que ve Operación siempre
     // se calculan en Ciudad de México, igual que las demás pantallas.
-    private DateOnly? StartDate { get; set; } = OperationalClock.Date(DateTimeOffset.UtcNow).AddDays(-6);
+    private DateOnly? StartDate { get; set; } = OperationalClock.Date(DateTimeOffset.UtcNow);
     private DateOnly? EndDate { get; set; } = OperationalClock.Date(DateTimeOffset.UtcNow);
     private string SelectedAgent { get; set; } = string.Empty;
     private string SelectedPromiseType { get; set; } = string.Empty;

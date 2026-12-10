@@ -89,7 +89,7 @@ public sealed class MonitoringService(
         {
             var today = OperationalClock.Date(DateTimeOffset.UtcNow);
             await GetSnapshotAsync(new MonitoringFilters(
-                today.AddDays(-6), today, null, null, null, null, null));
+                today, today, null, null, null, null, null));
         }
         catch (Exception exception)
         {
