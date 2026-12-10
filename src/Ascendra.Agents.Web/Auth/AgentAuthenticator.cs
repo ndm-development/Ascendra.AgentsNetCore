@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Ascendra.Agents.Web.Domain;
 using Ascendra.Agents.Web.Infrastructure;
+using Ascendra.Agents.Web.Services;
 using Norgerman.Cryptography.Scrypt;
 using Microsoft.Extensions.Options;
 
@@ -11,7 +12,9 @@ namespace Ascendra.Agents.Web.Auth;
 
 /// <summary>
 /// Valida acceso y sesión contra la fuente de padrón seleccionada.
-/// En modo PostgreSQL siempre lee la base; las credenciales siguen en el secreto del entorno.
+/// En modo PostgreSQL siempre lee la base para el padrón. Las credenciales
+/// administradas en Ascendra tienen prioridad y el secreto del entorno queda
+/// como respaldo para cuentas aún no migradas.
 /// </summary>
 public sealed class AgentAuthenticator(
     ExcelSnapshotStore snapshots,
@@ -20,6 +23,7 @@ public sealed class AgentAuthenticator(
     IOptionsMonitor<SecurityOptions> options,
     IHostEnvironment environment,
     ILogger<AgentAuthenticator> logger,
+    AgentCredentialService? managedCredentials = null,
     PostgresDatabase? database = null)
 {
     public string RegistryVersion => snapshots.Current.Version;
@@ -113,6 +117,12 @@ public sealed class AgentAuthenticator(
             return null;
         }
 
+        if (directoryOptions.Value.UsePostgres && managedCredentials is not null)
+        {
+            var managedResult = await managedCredentials.VerifyManagedAsync(user.Id, password, cancellationToken);
+            if (managedResult is not null) return managedResult.Value ? user : null;
+        }
+
         var raw = Environment.GetEnvironmentVariable(options.CurrentValue.CredentialsEnvironmentVariable) ?? string.Empty;
         if (string.IsNullOrWhiteSpace(raw))
         {
@@ -145,6 +155,8 @@ public sealed class AgentAuthenticator(
 
 internal static class CredentialVerifier
 {
+    public static bool VerifyHash(string stored, string candidate) => VerifyWerkzeugHash(stored, candidate);
+
     public static bool Verify(JsonElement entry, string candidate)
     {
         if (entry.ValueKind == JsonValueKind.String)
@@ -208,5 +220,19 @@ internal static class CredentialVerifier
     {
         try { bytes = Convert.FromHexString(value); return true; }
         catch (FormatException) { bytes = Array.Empty<byte>(); return false; }
+    }
+}
+
+internal static class ManagedCredentialHasher
+{
+    private const int Iterations = 310_000;
+    private const int DerivedKeyLength = 32;
+
+    public static string Create(string password)
+    {
+        var salt = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+        var derived = Rfc2898DeriveBytes.Pbkdf2(password, Encoding.UTF8.GetBytes(salt), Iterations,
+            HashAlgorithmName.SHA256, DerivedKeyLength);
+        return $"pbkdf2:sha256:{Iterations}${salt}${Convert.ToHexString(derived).ToLowerInvariant()}";
     }
 }

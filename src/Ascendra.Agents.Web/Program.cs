@@ -90,6 +90,7 @@ builder.Services.AddScoped<DashboardSession>();
 builder.Services.AddScoped<DashboardQueries>();
 builder.Services.AddSingleton<WhatsAppTemplateCatalog>();
 builder.Services.AddSingleton<PostgresDatabase>();
+builder.Services.AddSingleton<AgentCredentialService>();
 builder.Services.AddHostedService(provider => provider.GetRequiredService<PostgresDatabase>());
 builder.Services.AddSingleton<IOperationalProcessingRepository, PostgresOperationalProcessingRepository>();
 builder.Services.AddSingleton<OperationalProcessingService>();

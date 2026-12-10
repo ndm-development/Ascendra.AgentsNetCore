@@ -88,6 +88,25 @@ public static class DatabaseMigrations
                 ADD CONSTRAINT crm_agent_directory_role_check
                 CHECK (role IN ('Agente', 'Supervisor', 'Floor Support', 'Gerente', 'Director'));
             """),
+        new("2026-12-10-02-managed-agent-credentials", """
+            CREATE TABLE IF NOT EXISTS crm_agent_credentials (
+                agent_id varchar(20) PRIMARY KEY REFERENCES crm_agent_directory(id) ON DELETE CASCADE,
+                password_hash text NOT NULL,
+                updated_at timestamptz NOT NULL DEFAULT now(),
+                updated_by varchar(20) NOT NULL REFERENCES crm_agent_directory(id) ON DELETE RESTRICT
+            );
+            CREATE TABLE IF NOT EXISTS crm_agent_credentials_history (
+                id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                agent_id varchar(20) NOT NULL REFERENCES crm_agent_directory(id) ON DELETE RESTRICT,
+                action varchar(20) NOT NULL,
+                recorded_at timestamptz NOT NULL DEFAULT now(),
+                recorded_by varchar(20) NOT NULL REFERENCES crm_agent_directory(id) ON DELETE RESTRICT,
+                previous_hash text NULL,
+                new_hash text NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS ix_crm_agent_credentials_history_agent
+                ON crm_agent_credentials_history (agent_id, recorded_at DESC, id DESC);
+            """),
         new(OperationalImportSchema.MigrationId, OperationalImportSchema.Sql),
         new("2026-11-27-03-operational-processing", """
             CREATE TABLE IF NOT EXISTS crm_proceso_ejecuciones (

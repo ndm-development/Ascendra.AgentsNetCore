@@ -1,6 +1,7 @@
 @page "/usuarios"
 @attribute [Authorize(Roles = OperationalPermissions.DirectoryManagementRoles)]
 @inject AgentDirectoryService DirectoryService
+@inject AgentCredentialService CredentialService
 @inject AgentRestDayService RestDayService
 @inject Microsoft.Extensions.Options.IOptions<AgentDirectoryOptions> DirectoryOptions
 @inject AuthenticationStateProvider Authentication
@@ -41,6 +42,7 @@
                     <div class="directory-fields">
                         <div class="field"><label for="person-id">ID</label><input id="person-id" @bind="Editor.Id" @bind:event="oninput" maxlength="20" disabled="@(Editor.Revision > 0 || Busy)" /></div>
                         <div class="field"><label for="person-username">Usuario</label><input id="person-username" @bind="Editor.Username" @bind:event="oninput" autocomplete="off" disabled="@Busy" /></div>
+                        <div class="field"><label for="person-password">Nueva contraseña</label><input id="person-password" type="password" @bind="Editor.Password" @bind:event="oninput" minlength="8" autocomplete="new-password" placeholder="Dejar vacía para conservarla" disabled="@Busy" /></div>
                         <div class="field"><label for="person-first">Nombre</label><input id="person-first" @bind="Editor.FirstName" @bind:event="oninput" disabled="@Busy" /></div>
                         <div class="field"><label for="person-paternal">Apellido paterno</label><input id="person-paternal" @bind="Editor.PaternalSurname" @bind:event="oninput" disabled="@Busy" /></div>
                         <div class="field"><label for="person-maternal">Apellido materno</label><input id="person-maternal" @bind="Editor.MaternalSurname" @bind:event="oninput" disabled="@Busy" /></div>
@@ -48,7 +50,7 @@
                         <div class="field"><label for="person-role">Rol</label><select id="person-role" @bind="Editor.Role" disabled="@Busy">@foreach (var role in AgentDirectoryRules.Roles) { <option value="@role">@role</option> }</select></div>
                         <div class="field"><label for="person-active">Estado</label><select id="person-active" @bind="Editor.State" disabled="@Busy"><option value="Activo">Activo</option><option value="Inactivo">Inactivo</option></select></div>
                     </div>
-                    <p>Las personas inactivas conservan su historial. Para iniciar sesión también se requieren credenciales de acceso.</p>
+                    <p>Las personas inactivas conservan su historial. La contraseña existente nunca se muestra; captura una nueva sólo si necesitas reemplazarla.</p>
                     <div class="directory-actions">
                         <button type="button" class="secondary-button" @onclick="RequestSave" disabled="@Busy">Guardar cambios</button>
                         <button type="button" class="secondary-button" @onclick="CancelEdit" disabled="@Busy">Cancelar</button>
@@ -123,7 +125,7 @@
 </section>
 
 <ConfirmationDialog IsOpen="ConfirmSave" Title="Confirmar cambio de acceso"
-    Message="El cambio actualizará el usuario, estado o rol de esta persona y puede cerrar sus sesiones abiertas."
+    Message="El cambio actualizará los datos de esta persona y, si capturaste una nueva, reemplazará su contraseña. También puede cerrar sus sesiones abiertas."
     ConfirmLabel="Guardar cambio" IsBusy="Busy" Error="@Error" OnCancel="CancelConfirmation" OnConfirm="SaveAsync" />
 
 <ConfirmationDialog IsOpen="ConfirmRestDayRemoval" Eyebrow="OPERACIÓN SEMANAL" Title="Retirar descanso"
@@ -213,18 +215,27 @@
     {
         var previous = Rows.FirstOrDefault(person => person.Id == Editor?.Id);
         if (previous is not null && (previous.IsActive != Editor!.IsActive || previous.Role != Editor.Role
-            || previous.Username != IdentityNormalization.Normalize(Editor.Username))) ConfirmSave = true;
+            || previous.Username != IdentityNormalization.Normalize(Editor.Username)
+            || !string.IsNullOrWhiteSpace(Editor.Password))) ConfirmSave = true;
         else await SaveAsync();
     }
 
     private async Task SaveAsync()
     {
         if (Editor is null || Busy) return;
+        if (!string.IsNullOrWhiteSpace(Editor.Password) && Editor.Password.Length < 8)
+        {
+            Error = "La contraseña debe tener al menos 8 caracteres.";
+            return;
+        }
         Busy = true;
         Error = null;
         try
         {
+            var password = Editor.Password;
             var saved = await DirectoryService.SaveAsync(Editor.ToRecord(), ActorId, Editor.Revision);
+            if (!string.IsNullOrWhiteSpace(password))
+                await CredentialService.SetPasswordAsync(saved.Id, password, ActorId);
             Rows = Rows.Where(person => person.Id != saved.Id).Append(saved).OrderBy(person => person.DisplayName).ToArray();
             Editor = null;
             ConfirmSave = false;
@@ -291,6 +302,7 @@
         public string MaternalSurname { get; set; } = string.Empty;
         public string DisplayAlias { get; set; } = string.Empty;
         public string Username { get; set; } = string.Empty;
+        public string Password { get; set; } = string.Empty;
         public string Role { get; set; } = "Agente";
         public bool IsActive { get; set; } = true;
         public string State { get => IsActive ? "Activo" : "Inactivo"; set => IsActive = value == "Activo"; }
