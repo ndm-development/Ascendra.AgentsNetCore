@@ -15,12 +15,10 @@ else
 {
     <section class="assignment-heading glass-card">
         <div><p class="eyebrow">CARTERA MANUAL</p><h1>Mi asignación</h1></div>
-        <div class="assignment-heading__summary"><strong>@Summary.AccountCount.ToString("N0")</strong><span>cuentas asignadas</span></div>
-    </section>
-
-    <section class="assignment-metrics" aria-label="Resumen de asignación">
-        <article class="glass-card"><span>Ancladas por promesa</span><strong>@Summary.PromiseAnchoredCount.ToString("N0")</strong></article>
-        <article class="glass-card"><span>Última actualización</span><strong>@(Summary.UpdatedAt is null ? "Sin carga" : OperationalClock.Format(Summary.UpdatedAt.Value, "dd MMM · HH:mm"))</strong></article>
+        <div class="assignment-heading__summaries">
+            <div class="assignment-heading__summary"><strong>@Summary.AccountCount.ToString("N0")</strong><span>cuentas asignadas</span></div>
+            <div class="assignment-heading__summary assignment-heading__summary--anchored"><strong>@Summary.PromiseAnchoredCount.ToString("N0")</strong><span>ancladas por promesa</span></div>
+        </div>
     </section>
 
     @if (Accounts.Count == 0)

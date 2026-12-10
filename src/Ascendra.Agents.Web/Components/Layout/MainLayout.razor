@@ -26,7 +26,7 @@
                 <nav class="main-tabs" aria-label="Módulos principales">
                     @if (DirectoryOptions.Value.UsePostgres && Session.CanManagePromises)
                     {
-                        <NavLink href="/usuarios" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="9" cy="8" r="3" /><path d="M3.75 19.25c.55-3.05 2.4-4.75 5.25-4.75s4.7 1.7 5.25 4.75M16.5 8.25a2.5 2.5 0 1 1 1.9 4.18c1.38.62 2.2 1.8 2.48 3.57" /></svg></span>Gestores</NavLink>
+                        <NavLink href="/usuarios" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="9" cy="8" r="3" /><path d="M3.75 19.25c.55-3.05 2.4-4.75 5.25-4.75s4.7 1.7 5.25 4.75M16.5 8.25a2.5 2.5 0 1 1 1.9 4.18c1.38 0.62 2.2 1.8 2.48 3.57" /></svg></span>Administrar usuarios</NavLink>
                         <NavLink href="/cargas" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M12 15.5V4.75M8.25 8.5 12 4.75l3.75 3.75M5 14.5v3.1A1.9 1.9 0 0 0 6.9 19.5h10.2a1.9 1.9 0 0 0 1.9-1.9v-3.1" /></svg></span>Cargas</NavLink>
                     }
                     @if (Session.HasFullAccess)
@@ -38,7 +38,6 @@
                         <NavLink href="/referencias" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="10.25" cy="10.25" r="5.5" /><path d="m14.4 14.4 4.85 4.85" /></svg></span>Búsqueda clientes</NavLink>
                         @if (Session.IsSupervisor)
                         {
-                            <NavLink href="/equipo" Match="NavLinkMatch.All" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5.25 5.75h13.5a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2H5.25a2 2 0 0 1-2-2v-8.5a2 2 0 0 1 2-2Z" /><path d="M7.5 9.5h9M7.5 13h6" /></svg></span>Mensajes</NavLink>
                             <NavLink href="/equipo/promesas" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m12 3.75 8 4.25-8 4.25L4 8l8-4.25Z" /><path d="m4 12 8 4.25 8-4.25M4 16l8 4.25 8-4.25" /></svg></span>Promesas</NavLink>
                             <NavLink href="/equipo/pagos" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><rect x="3.75" y="6.25" width="16.5" height="11.5" rx="2" /><path d="M3.75 10h16.5M8 14h3" /></svg></span>Pagos</NavLink>
                         }

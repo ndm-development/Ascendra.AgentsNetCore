@@ -364,7 +364,7 @@ button { cursor: pointer; }
 /* Chat efímero: una conversación ligera que reutiliza el mismo vidrio de la
    aplicación y no añade una pantalla ni un módulo nuevo. */
 .chat-control { position:relative; z-index:5; }
-.app-shell--team .chat-control { display:none; }
+.app-shell--team .header-actions .chat-control { display:none; }
 .chat-button { display:inline-flex; min-height:40px; align-items:center; gap:7px; padding:0 14px; border:1px solid color-mix(in srgb,var(--accent) 37%,var(--line)); border-radius:999px; background:color-mix(in srgb,var(--glass-control) 86%,transparent); color:var(--accent-strong); box-shadow:inset 0 1px rgba(255,255,255,.54); font:inherit; font-size:13px; font-weight:730; transition:transform .16s ease,border-color .16s ease,filter .16s ease; }.chat-button:hover,.chat-button[aria-expanded="true"] { border-color:var(--accent); filter:saturate(1.06); transform:translateY(-1px); }.chat-button__mark { display:grid; width:14px; height:14px; place-items:center; border-radius:50%; background:color-mix(in srgb,var(--accent) 25%,transparent); color:var(--accent-strong); font-size:15px; font-weight:900; line-height:1; }.chat-button__badge { display:grid; min-width:17px; height:17px; place-items:center; padding:0 4px; border-radius:999px; background:var(--accent); color:#fff; font-size:10px; font-variant-numeric:tabular-nums; }
 .chat-button {
   min-height: 44px;
