@@ -129,12 +129,13 @@ public sealed class ExcelExportService
 
     public byte[] Assignment(IReadOnlyList<AgentAssignment> accounts)
     {
-        var headers = new[] { "CLIENTE_UNICO", "NOMBRE_CTE", "DIQUE", "PRODUCTO" };
+        var headers = new[] { "CLIENTE_UNICO", "NOMBRE_CTE", "DIQUE", "PRODUCTO", "SALDO_TOTAL", "TIPIFICACION_MAYOR_PESO" };
         var rows = accounts.Select(account => new object?[]
         {
-            account.ClientId, account.ClientName, account.Dique, account.Product,
+            account.ClientId, account.ClientName, account.Dique, account.Product, account.Balance,
+            account.HighestDisposition ?? "Sin tipificación",
         });
-        return Create("Mi asignación", headers, rows, moneyColumns: new HashSet<int>());
+        return Create("Mi asignación", headers, rows, moneyColumns: new HashSet<int> { 5 });
     }
 
     private static byte[] Create(

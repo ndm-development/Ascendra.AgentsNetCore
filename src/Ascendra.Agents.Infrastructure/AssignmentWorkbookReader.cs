@@ -15,7 +15,8 @@ public sealed class AssignmentWorkbookReader
         ["cliente_unico"] = "CLIENTE_UNICO",
         ["nombre_cte"] = "NOMBRE_CTE",
         ["dique"] = "DIQUE",
-        ["producto"] = "PRODUCTO"
+        ["producto"] = "PRODUCTO",
+        ["saldo_total"] = "SALDO_TOTAL"
     };
 
     public async Task<AssignmentWorkbook> ReadAsync(Stream source, string fileName,
@@ -50,7 +51,7 @@ public sealed class AssignmentWorkbookReader
             var client = ClientId(values[0]);
             if (string.IsNullOrWhiteSpace(client))
                 throw new InvalidDataException($"La fila {sourceRow:N0} no contiene CLIENTE_UNICO.");
-            rows.Add(new AssignmentPortfolioRow(client, Text(values[3]), null, Dique(values[2]), sourceRow, Text(values[1])));
+            rows.Add(new AssignmentPortfolioRow(client, Text(values[3]), Decimal(values[4]), Dique(values[2]), sourceRow, Text(values[1])));
         }
         if (rows.Count == 0) throw new InvalidDataException("El Excel no contiene cuentas para asignar.");
         var duplicates = rows.GroupBy(row => row.ClientId, StringComparer.OrdinalIgnoreCase)

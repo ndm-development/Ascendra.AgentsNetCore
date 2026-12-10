@@ -76,7 +76,7 @@
                 </select>
             </div>
             <label class="uploads-file-picker @(AssignmentBusy ? "uploads-file-picker--disabled" : string.Empty)">
-                <span><strong>Seleccionar cartera</strong><small>Columnas: CLIENTE_UNICO · NOMBRE_CTE · DIQUE · PRODUCTO</small></span>
+                <span><strong>Seleccionar cartera</strong><small>Columnas: CLIENTE_UNICO · NOMBRE_CTE · DIQUE · PRODUCTO · SALDO_TOTAL</small></span>
                 <InputFile @key="AssignmentFileInputKey" OnChange="SelectAssignmentFileAsync" accept=".xlsx,.xls" disabled="@(Busy || AssignmentBusy)" aria-label="Selecciona la cartera para asignación" />
             </label>
         </div>

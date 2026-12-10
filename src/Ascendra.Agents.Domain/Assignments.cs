@@ -33,7 +33,8 @@ public sealed record AgentAssignment(
     int? AnchorPromiseId,
     DateTimeOffset UpdatedAt,
     string? ClientName = null,
-    bool IsDrip = false);
+    bool IsDrip = false,
+    string? HighestDisposition = null);
 
 public sealed record AssignmentPromiseAnchor(string ClientId, string AgentId, int PromiseId);
 

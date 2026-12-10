@@ -176,18 +176,29 @@ public sealed class PostgresAssignmentRepository(PostgresDatabase database) : IA
         await using var connection = await database.OpenConnectionAsync(cancellationToken);
         await using var command = new NpgsqlCommand("""
             SELECT cliente_unico, nombre_producto, saldo_total, dique, producto_grupo, dique_grupo,
-                   agente_id, activo, anclada_por_promesa, id_promesa_ancla, updated_at, nombre_cte, es_goteo
-            FROM crm_assignment_accounts
-            WHERE activo IS TRUE AND agente_id=@agentId
-            ORDER BY es_goteo DESC, producto_grupo, dique_grupo, cliente_unico;
+                   agente_id, activo, anclada_por_promesa, id_promesa_ancla, updated_at, nombre_cte, es_goteo,
+                   highest.category, highest.result
+            FROM crm_assignment_accounts account
+            LEFT JOIN LATERAL (
+                SELECT disposition.category, disposition.result
+                FROM call_dispositions disposition
+                WHERE disposition.client_id = account.cliente_unico
+                ORDER BY disposition.weight DESC, disposition.recorded_at DESC, disposition.id DESC
+                LIMIT 1
+            ) highest ON true
+            WHERE account.activo IS TRUE AND account.agente_id=@agentId
+            ORDER BY account.es_goteo DESC, account.producto_grupo, account.dique_grupo, account.cliente_unico;
             """, connection);
         command.Parameters.AddWithValue("agentId", agentId);
         var rows = new List<AgentAssignment>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
+        {
+            var highestDisposition = reader.IsDBNull(13) ? null : $"{reader.GetString(13)} · {reader.GetString(14)}";
             rows.Add(new AgentAssignment(reader.GetString(0), Text(reader, 1), Decimal(reader, 2), Text(reader, 3),
                 reader.GetString(4), reader.GetString(5), Text(reader, 6), reader.GetBoolean(7), reader.GetBoolean(8),
-                reader.IsDBNull(9) ? null : reader.GetInt32(9), reader.GetFieldValue<DateTimeOffset>(10), Text(reader, 11), reader.GetBoolean(12)));
+                reader.IsDBNull(9) ? null : reader.GetInt32(9), reader.GetFieldValue<DateTimeOffset>(10), Text(reader, 11), reader.GetBoolean(12), highestDisposition));
+        }
         return rows;
     }
 
