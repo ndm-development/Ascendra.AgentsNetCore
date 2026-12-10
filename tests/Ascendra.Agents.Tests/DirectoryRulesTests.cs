@@ -22,6 +22,7 @@ public sealed class DirectoryRulesTests
     [Theory]
     [InlineData("Agente", false, false)]
     [InlineData("Supervisor", false, true)]
+    [InlineData("Floor Support", false, true)]
     [InlineData("Gerente", true, true)]
     [InlineData("Director", true, false)]
     public void PermissionsPreserveRoleBoundaries(string role, bool canManage, bool fullAccess)
@@ -30,6 +31,13 @@ public sealed class DirectoryRulesTests
         Assert.Equal(canManage, AgentDirectoryRules.CanManage(row));
         Assert.Equal(fullAccess, row.ToUser().HasFullAccess);
         Assert.False(AgentDirectoryRules.CanManage(row with { IsActive = false }));
+    }
+
+    [Fact]
+    public void PromiseEditingIsGrantedToSupervisorsButNotFloorSupport()
+    {
+        Assert.True(Person(role: "Supervisor").ToUser().CanManagePromises);
+        Assert.False(Person(role: "Floor Support").ToUser().CanManagePromises);
     }
 
     [Fact]

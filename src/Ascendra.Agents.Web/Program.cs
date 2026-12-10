@@ -227,7 +227,7 @@ app.MapPost("/account/login", async (
     // propias promesas y Gerencia administra la carga operativa.
     var defaultDestination = user.IsManager
         ? "/cargas"
-        : user.IsSupervisor
+        : user.IsSupervisorView
             ? "/registrar-promesa"
             : user.CanManagePromises ? "/equipo" : "/registrar-promesa";
     return Results.LocalRedirect(IsSafeReturnUrl(returnUrl) ? returnUrl : defaultDestination);

@@ -1,5 +1,5 @@
 @page "/monitoreo"
-@attribute [Authorize(Roles = "Gerente,Supervisor")]
+@attribute [Authorize(Roles = "Gerente,Supervisor,Floor Support")]
 @implements IDisposable
 @inject MonitoringService MonitorService
 @inject CallDispositionService Dispositions

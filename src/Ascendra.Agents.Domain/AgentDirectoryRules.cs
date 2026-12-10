@@ -2,7 +2,7 @@ namespace Ascendra.Agents.Domain;
 
 public static class AgentDirectoryRules
 {
-    public static readonly IReadOnlyList<string> Roles = ["Agente", "Supervisor", "Gerente", "Director"];
+    public static readonly IReadOnlyList<string> Roles = ["Agente", "Supervisor", "Floor Support", "Gerente", "Director"];
 
     public static IReadOnlyList<AgentDirectoryRecord> Validate(
         IEnumerable<AgentDirectoryRecord> source, bool requireActiveUsers = false)

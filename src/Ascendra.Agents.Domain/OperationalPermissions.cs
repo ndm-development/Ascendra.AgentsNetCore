@@ -6,13 +6,16 @@ namespace Ascendra.Agents.Domain;
 /// </summary>
 public static class OperationalPermissions
 {
-    public const string TeamConsoleRoles = "Gerente,Supervisor,Director";
-    public const string PromiseManagementRoles = "Gerente,Director";
+    public const string TeamConsoleRoles = "Gerente,Supervisor,Floor Support,Director";
+    public const string PromiseManagementRoles = "Gerente,Supervisor,Director";
 
     public const string DirectoryManagementRoles = "Gerente,Director";
-    public static bool CanManageDirectory(string? role) => CanManagePromises(role);
+    public static bool CanManageDirectory(string? role) =>
+        role?.Equals("Gerente", StringComparison.OrdinalIgnoreCase) == true
+        || role?.Equals("Director", StringComparison.OrdinalIgnoreCase) == true;
 
     public static bool CanManagePromises(string? role) =>
         role?.Equals("Gerente", StringComparison.OrdinalIgnoreCase) == true
+        || role?.Equals("Supervisor", StringComparison.OrdinalIgnoreCase) == true
         || role?.Equals("Director", StringComparison.OrdinalIgnoreCase) == true;
 }

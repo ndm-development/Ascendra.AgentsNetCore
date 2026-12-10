@@ -540,6 +540,7 @@ public sealed class EphemeralChatService : IHostedService, IDisposable
     private static ChatUserRole RoleFor(string role) => role.Equals("Gerente", StringComparison.OrdinalIgnoreCase)
         ? ChatUserRole.Manager
         : role.Equals("Supervisor", StringComparison.OrdinalIgnoreCase)
+            || role.Equals("Floor Support", StringComparison.OrdinalIgnoreCase)
             ? ChatUserRole.Supervisor
             : ChatUserRole.Agent;
 

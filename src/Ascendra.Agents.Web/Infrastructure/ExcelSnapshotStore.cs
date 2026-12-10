@@ -377,10 +377,10 @@ public sealed class ExcelSnapshotStore(
     }
 
     private static bool IsActive(string value) => TextNormalization.Normalize(value) is "activo" or "active" or "1" or "true" or "si";
-    private static bool IsKnownRole(string value) => TextNormalization.Normalize(value) is "agente" or "supervisor" or "gerente" or "director";
+    private static bool IsKnownRole(string value) => TextNormalization.Normalize(value) is "agente" or "supervisor" or "floor support" or "gerente" or "director";
     private static string NormaliseRole(string value) => TextNormalization.Normalize(value) switch
     {
-        "agente" => "Agente", "supervisor" => "Supervisor", "gerente" => "Gerente", "director" => "Director",
+        "agente" => "Agente", "supervisor" => "Supervisor", "floor support" => "Floor Support", "gerente" => "Gerente", "director" => "Director",
         // Compatibilidad con un registro histórico donde el estado se copió
         // accidentalmente en la columna rol. Sólo concede facultades de agente.
         "activo" => "Agente", _ => "Agente",

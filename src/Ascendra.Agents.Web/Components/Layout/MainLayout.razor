@@ -24,19 +24,19 @@
                 </button>
 
                 <nav class="main-tabs" aria-label="Módulos principales">
-                    @if (DirectoryOptions.Value.UsePostgres && Session.CanManagePromises)
+                    @if (DirectoryOptions.Value.UsePostgres && Session.CanManageDirectory)
                     {
                         <NavLink href="/usuarios" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="9" cy="8" r="3" /><path d="M3.75 19.25c.55-3.05 2.4-4.75 5.25-4.75s4.7 1.7 5.25 4.75M16.5 8.25a2.5 2.5 0 1 1 1.9 4.18c1.38 0.62 2.2 1.8 2.48 3.57" /></svg></span>Administrar usuarios</NavLink>
                         <NavLink href="/cargas" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M12 15.5V4.75M8.25 8.5 12 4.75l3.75 3.75M5 14.5v3.1A1.9 1.9 0 0 0 6.9 19.5h10.2a1.9 1.9 0 0 0 1.9-1.9v-3.1" /></svg></span>Cargas</NavLink>
                     }
                     @if (Session.HasFullAccess)
                     {
-                        @if (Session.IsSupervisor)
+                        @if (Session.IsSupervisorView)
                         {
                             <NavLink href="/registrar-promesa" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><rect x="5.25" y="3.75" width="13.5" height="16.5" rx="2" /><path d="M8.5 8h7M8.5 11.75h7M8.5 15.5h4.25" /></svg></span>Registrar promesa</NavLink>
                         }
                         <NavLink href="/referencias" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="10.25" cy="10.25" r="5.5" /><path d="m14.4 14.4 4.85 4.85" /></svg></span>Búsqueda clientes</NavLink>
-                        @if (Session.IsSupervisor)
+                        @if (Session.IsSupervisorView)
                         {
                             <NavLink href="/equipo/promesas" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m12 3.75 8 4.25-8 4.25L4 8l8-4.25Z" /><path d="m4 12 8 4.25 8-4.25M4 16l8 4.25 8-4.25" /></svg></span>Promesas</NavLink>
                             <NavLink href="/equipo/pagos" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><rect x="3.75" y="6.25" width="16.5" height="11.5" rx="2" /><path d="M3.75 10h16.5M8 14h3" /></svg></span>Pagos</NavLink>
@@ -78,7 +78,7 @@
 
                 <div class="side-navigation__footer">
                     <div class="side-navigation__quick-actions">
-                        @if (Session.User?.IsAgent == true || Session.IsSupervisor)
+                        @if (Session.User?.IsAgent == true || Session.IsSupervisorView)
                         {
                             <div class="chat-control" @onclick:stopPropagation="true">
                                 <button type="button" class="chat-button chat-button--icon" @onclick="ToggleChatPanel" aria-expanded="@IsChatOpen" aria-controls="ascendra-chat-panel" title="Abrir chat" aria-label="Abrir chat">
@@ -94,7 +94,7 @@
                                     }
                                 </button>
                             </div>
-                            @if (Session.IsSupervisor || AssignedRestDay is not null)
+                            @if (Session.IsSupervisorView || AssignedRestDay is not null)
                             {
                                 <div class="rest-day-control" @onclick:stopPropagation="true">
                                     <button type="button" class="rest-day-button" @onclick="ToggleRestDayCard" aria-expanded="@IsRestDayCardOpen" aria-controls="ascendra-rest-day-card" title="Ver mi descanso semanal" aria-label="Ver mi descanso semanal">
@@ -116,7 +116,7 @@
                                     }
                                 </div>
                             }
-                            @if (Session.IsSupervisor)
+                            @if (Session.IsSupervisorView)
                             {
                                 <div class="reminder-control" @onclick:stopPropagation="true">
                                     <button type="button" class="reminder-button" @onclick="OpenMonitoringQuickAction" title="Abrir monitoreo" aria-label="Abrir monitoreo">
@@ -657,7 +657,7 @@
     {
         var personId = Session.User is { IsAgent: true } user
             ? user.Id
-            : Session.IsSupervisor ? Session.User?.Id : null;
+            : Session.IsSupervisorView ? Session.User?.Id : null;
         if (string.IsNullOrWhiteSpace(personId)) return;
 
         try

@@ -8,11 +8,15 @@ public sealed record AgentUser(
     bool IsActive)
 {
     public bool HasFullAccess => Role.Equals("Gerente", StringComparison.OrdinalIgnoreCase)
-        || Role.Equals("Supervisor", StringComparison.OrdinalIgnoreCase);
+        || Role.Equals("Supervisor", StringComparison.OrdinalIgnoreCase)
+        || Role.Equals("Floor Support", StringComparison.OrdinalIgnoreCase);
     public bool IsManager => Role.Equals("Gerente", StringComparison.OrdinalIgnoreCase);
     public bool IsSupervisor => Role.Equals("Supervisor", StringComparison.OrdinalIgnoreCase);
+    public bool IsFloorSupport => Role.Equals("Floor Support", StringComparison.OrdinalIgnoreCase);
+    public bool IsSupervisorView => IsSupervisor || IsFloorSupport;
     public bool IsDirector => Role.Equals("Director", StringComparison.OrdinalIgnoreCase);
     public bool CanManagePromises => OperationalPermissions.CanManagePromises(Role);
+    public bool CanManageDirectory => OperationalPermissions.CanManageDirectory(Role);
     public bool IsAgent => Role.Equals("Agente", StringComparison.OrdinalIgnoreCase);
 }
 

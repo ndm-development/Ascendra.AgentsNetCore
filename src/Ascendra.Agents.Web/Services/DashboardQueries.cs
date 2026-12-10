@@ -112,7 +112,7 @@ public sealed class DashboardQueries(ExcelSnapshotStore snapshots, DashboardSess
 
         var snapshot = Snapshot;
         EnsureSnapshotCaches(snapshot.Version);
-        var cacheKey = session.IsSupervisor ? "supervisor" : "manager";
+        var cacheKey = session.IsSupervisorView ? "supervisor" : "manager";
         if (_teamScopeCache is not null && string.Equals(_teamScopeCacheKey, cacheKey, StringComparison.Ordinal))
         {
             return _teamScopeCache;
@@ -121,7 +121,7 @@ public sealed class DashboardQueries(ExcelSnapshotStore snapshots, DashboardSess
         // El orgánico no pertenece a la cartera de un agente. Supervisión
         // trabaja sólo con la cobranza asignada; Gerencia conserva la vista
         // íntegra para sus revisiones operativas y exportaciones.
-        var payments = session.IsSupervisor
+        var payments = session.IsSupervisorView
             ? snapshot.Payments
             : snapshot.Payments.Concat(snapshot.OrganicPayments).ToArray();
 

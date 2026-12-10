@@ -5,7 +5,7 @@
 @inject WhatsAppTemplateCatalog Templates
 @inject IJSRuntime JS
 
-@if (Session.User?.IsAgent != true && Session.User?.IsSupervisor != true)
+@if (Session.User?.IsAgent != true && Session.User?.IsSupervisorView != true)
 {
     <section class="empty-state glass-card">
         <p class="eyebrow">OPERACIÓN DE EQUIPO</p>

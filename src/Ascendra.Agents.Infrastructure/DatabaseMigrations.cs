@@ -81,6 +81,13 @@ public static class DatabaseMigrations
                 imported_at timestamptz NOT NULL DEFAULT now()
             );
             """),
+        new("2026-12-10-01-floor-support-role", """
+            ALTER TABLE crm_agent_directory
+                DROP CONSTRAINT IF EXISTS crm_agent_directory_role_check;
+            ALTER TABLE crm_agent_directory
+                ADD CONSTRAINT crm_agent_directory_role_check
+                CHECK (role IN ('Agente', 'Supervisor', 'Floor Support', 'Gerente', 'Director'));
+            """),
         new(OperationalImportSchema.MigrationId, OperationalImportSchema.Sql),
         new("2026-11-27-03-operational-processing", """
             CREATE TABLE IF NOT EXISTS crm_proceso_ejecuciones (

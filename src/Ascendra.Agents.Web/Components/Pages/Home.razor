@@ -165,7 +165,7 @@ else
             var destination = Session.User switch
             {
                 { IsManager: true } => "/cargas",
-                { IsSupervisor: true } => "/registrar-promesa",
+                { IsSupervisorView: true } => "/registrar-promesa",
                 _ => null,
             };
             if (destination is not null)
