@@ -177,10 +177,19 @@ public sealed class PostgresAssignmentRepository(PostgresDatabase database) : IA
     {
         await using var connection = await database.OpenConnectionAsync(cancellationToken);
         await using var command = new NpgsqlCommand("""
-            SELECT cliente_unico, nombre_producto, saldo_total, dique, producto_grupo, dique_grupo,
-                   agente_id, activo, anclada_por_promesa, id_promesa_ancla, updated_at, nombre_cte, es_goteo, goteo_at,
+            SELECT account.cliente_unico, account.nombre_producto, account.saldo_total, account.dique, account.producto_grupo, account.dique_grupo,
+                   account.agente_id, account.activo, account.anclada_por_promesa, account.id_promesa_ancla, account.updated_at, account.nombre_cte, account.es_goteo,
+                   COALESCE(GREATEST(account.goteo_at, drip_history.recorded_at), account.goteo_at, drip_history.recorded_at) AS goteo_at,
                    highest.category, highest.result
             FROM crm_assignment_accounts account
+            LEFT JOIN LATERAL (
+                SELECT history.recorded_at
+                FROM crm_assignment_history history
+                WHERE history.cliente_unico = account.cliente_unico
+                  AND history.action = 'Goteo distribuido'
+                ORDER BY history.recorded_at DESC, history.id DESC
+                LIMIT 1
+            ) drip_history ON true
             LEFT JOIN LATERAL (
                 SELECT disposition.category, disposition.result
                 FROM call_dispositions disposition
@@ -272,8 +281,20 @@ public sealed class PostgresAssignmentRepository(PostgresDatabase database) : IA
         NpgsqlTransaction transaction, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand("""
-            SELECT cliente_unico, nombre_producto, saldo_total, dique, agente_id, anclada_por_promesa, id_promesa_ancla, nombre_cte, es_goteo, goteo_at
-            FROM crm_assignment_accounts WHERE activo IS TRUE;
+            SELECT account.cliente_unico, account.nombre_producto, account.saldo_total, account.dique,
+                   account.agente_id, account.anclada_por_promesa, account.id_promesa_ancla, account.nombre_cte,
+                   account.es_goteo,
+                   COALESCE(GREATEST(account.goteo_at, drip_history.recorded_at), account.goteo_at, drip_history.recorded_at) AS goteo_at
+            FROM crm_assignment_accounts account
+            LEFT JOIN LATERAL (
+                SELECT history.recorded_at
+                FROM crm_assignment_history history
+                WHERE history.cliente_unico = account.cliente_unico
+                  AND history.action = 'Goteo distribuido'
+                ORDER BY history.recorded_at DESC, history.id DESC
+                LIMIT 1
+            ) drip_history ON true
+            WHERE account.activo IS TRUE;
             """, connection, transaction);
         var result = new Dictionary<string, Stored>(StringComparer.OrdinalIgnoreCase);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);

@@ -1920,3 +1920,14 @@ th, td { padding: 10px 12px; }
   .client-facts { gap: 9px; margin-bottom: 13px; }
   .client-facts div { padding: 11px 12px; border-radius: 13px; }
 }
+
+/* El panel lateral ocupa sólo el ancho necesario para sus etiquetas y deja
+   unos píxeles más al espacio operativo en escritorio. */
+@media (min-width: 961px) {
+  .app-shell { grid-template-columns: minmax(164px, 194px) minmax(0, 1fr); }
+  .app-shell--sidebar-collapsed { grid-template-columns: 52px minmax(0, 1fr); }
+  .app-shell--sidebar-collapsed .side-navigation:hover,
+  .app-shell--sidebar-collapsed:has(.side-navigation__edge-sensor:hover) .side-navigation {
+    width: min(194px, calc(100vw - 24px));
+  }
+}
