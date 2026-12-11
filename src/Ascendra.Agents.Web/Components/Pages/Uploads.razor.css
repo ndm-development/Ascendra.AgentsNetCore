@@ -43,6 +43,13 @@
 .uploads-recalculate-assignment { display:flex; align-items:center; justify-content:space-between; gap:16px; padding-top:12px; border-top:1px solid color-mix(in srgb,var(--line) 70%,transparent); }
 .uploads-recalculate-assignment>div { display:grid; gap:3px; }
 .uploads-recalculate-assignment span { color:var(--ink-muted); font-size:12px; }
+@media (min-width:821px) {
+    .uploads-page { gap: 11px; }
+    .uploads-heading,.uploads-panel,.uploads-preview { padding: 15px 16px; }
+    .uploads-grid { gap: 11px; }
+    .uploads-card-heading h2,.assignment-upload-panel__intro h2 { font-size: 20px; }
+    .uploads-file-picker { min-height: 48px; padding: 7px 10px; }
+}
 @media (max-width:820px) {
     .uploads-grid,.assignment-upload-panel__controls { grid-template-columns:1fr; }
 }

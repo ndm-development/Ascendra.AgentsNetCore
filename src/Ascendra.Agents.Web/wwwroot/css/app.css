@@ -1881,3 +1881,32 @@ th, td { padding: 10px 12px; }
 
 .monitoring-chart-card--wide { grid-column: 1 / -1; }
 .monitoring-chart-heading__metric { flex: 0 0 auto; align-self: end; color: var(--accent-strong); font-size: 12px; font-weight: 760; white-space: nowrap; }
+
+/* Densidad CRM: un lienzo más eficiente para escritorio, sin reducir la talla
+   base de lectura ni alterar el flujo responsive de pantallas pequeñas. */
+@media (min-width: 681px) {
+  .page-content { padding-top: 15px; padding-right: 28px; padding-bottom: 30px; padding-left: 15px; }
+  .glass-card:not(.side-navigation):not(.brand-card):not(.chat-panel):not(.promise-editor):not(.confirmation-dialog) { border-radius: 18px; }
+  .page-heading, .lookup-shell, .whatsapp-hero { gap: 16px; padding: 15px 18px; margin-bottom: 9px; }
+  .page-heading h1, .lookup-heading h1, .whatsapp-heading h1 { font-size: clamp(24px, 2.1vw, 31px); }
+  .page-heading p:not(.eyebrow), .lookup-heading p:not(.eyebrow), .whatsapp-heading p:not(.eyebrow) { margin-top: 6px; line-height: 1.42; }
+  .metric-grid { gap: 8px; margin-bottom: 9px; }
+  .metric-card { min-height: 88px; padding: 12px; border-radius: 14px; }
+  .metric-card strong { margin-top: 6px; }
+  .metric-card::after { left: 12px; bottom: 9px; }
+  .reference-result, .table-card, .selection-card { padding: 14px 16px; margin-bottom: 10px; }
+  .result-heading { margin-bottom: 10px; }
+  .chart-card { padding: 8px 12px 10px; margin-bottom: 9px; }
+  .monitoring-hero { gap: 18px; padding: 18px 20px; margin-bottom: 10px; }
+  .monitoring-hero h1 { font-size: clamp(26px, 2.7vw, 37px); }
+  .monitoring-filters { gap: 10px; padding: 13px; margin-bottom: 10px; }
+  .monitoring-charts { gap: 11px; }
+  .team-console__hero { gap: 18px; padding: 18px 20px; }
+  .team-console__hero h1 { font-size: clamp(27px, 2.8vw, 40px); }
+  .team-chat { padding: 16px 18px; }
+  .coding-console__hero { gap: 18px; padding: 16px 18px; }
+  .coding-console__hero h1 { font-size: clamp(25px, 2.3vw, 33px); }
+  .follow-up-planner, .follow-up-list { padding: 17px 18px; }
+  .weekly-pulse { gap: 16px; margin-bottom: 10px; padding: 13px 16px; }
+  .compliance-summary { gap: 12px; margin-bottom: 10px; padding: 13px 16px; }
+}

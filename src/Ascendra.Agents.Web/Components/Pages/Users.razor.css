@@ -41,5 +41,17 @@
 .rest-days-history { display: grid; gap: .4rem; }
 .rest-days-history__item { align-items: center; color: var(--muted); display: flex; font-size: .82rem; justify-content: space-between; gap: .75rem; }
 .rest-days-history__item .secondary-button { padding: .35rem .65rem; }
+@media (min-width:681px) {
+    .directory-page { gap: .75rem; }
+    .directory-heading { gap: .8rem; padding: .9rem 1rem; }
+    .directory-panel { padding: 1rem; }
+    .directory-notice { padding: .8rem 1rem; }
+    .directory-tabs { gap: .35rem; padding: .3rem; }
+    .directory-tab { min-height: 2.55rem; padding: .55rem .8rem; }
+    .directory-fields { gap: .75rem; }
+    .directory-actions { margin-top: .75rem; }
+    .directory-table { margin-top: .75rem; }
+    .directory-table th, .directory-table td { padding: .58rem .65rem; }
+}
 @media (max-width: 780px) { .rest-days-editor { grid-template-columns: 1fr; } .rest-days-editor__action { padding-bottom: 0; } }
 @media (max-width: 640px) { .directory-fields { grid-template-columns: 1fr; } .directory-heading { align-items: flex-start; flex-direction: column; } .directory-tabs { grid-template-columns: 1fr; } .rest-days-heading__actions { justify-content: flex-start; } }
