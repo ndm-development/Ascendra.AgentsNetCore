@@ -45,6 +45,32 @@ public sealed class AssignmentRulesTests
     }
 
     [Fact]
+    public void DripGivesEachActiveAgentANewAccountBeforeRepeating()
+    {
+        var rows = new[]
+        {
+            new AssignmentDistributionInput(new AssignmentPortfolioRow("OLD-1", "CONSUMO", 1m, "10"), "101"),
+            new AssignmentDistributionInput(new AssignmentPortfolioRow("OLD-2", "CONSUMO", 1m, "10"), "101"),
+            new AssignmentDistributionInput(new AssignmentPortfolioRow("OLD-3", "CONSUMO", 1m, "10"), "101"),
+            new AssignmentDistributionInput(new AssignmentPortfolioRow("NEW-1", "CONSUMO", 1m, "10")),
+            new AssignmentDistributionInput(new AssignmentPortfolioRow("NEW-2", "CONSUMO", 1m, "10")),
+            new AssignmentDistributionInput(new AssignmentPortfolioRow("NEW-3", "CONSUMO", 1m, "10")),
+            new AssignmentDistributionInput(new AssignmentPortfolioRow("NEW-4", "CONSUMO", 1m, "10")),
+            new AssignmentDistributionInput(new AssignmentPortfolioRow("NEW-5", "CONSUMO", 1m, "10"))
+        };
+
+        var result = AssignmentRules.Distribute(rows, ["101", "102", "103"]);
+        var drip = result.Where(item => item.ClientId.StartsWith("NEW-", StringComparison.Ordinal)).ToArray();
+
+        Assert.Equal(5, drip.Length);
+        var counts = new[] { "101", "102", "103" }
+            .Select(agent => drip.Count(item => item.AgentId == agent))
+            .ToArray();
+        Assert.True(counts.Max() - counts.Min() <= 1);
+        Assert.All(new[] { "101", "102", "103" }, agent => Assert.Contains(drip, item => item.AgentId == agent));
+    }
+
+    [Fact]
     public void RecalculateKeepsAccountsWithActiveAgents()
     {
         var rows = new[]

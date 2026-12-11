@@ -116,6 +116,10 @@ public static class AssignmentRules
         if (agents.Length == 0) throw new InvalidOperationException("No hay agentes activos para repartir la asignación.");
 
         var totals = agents.ToDictionary(id => id, _ => 0, StringComparer.OrdinalIgnoreCase);
+        // El lote nuevo se reparte por rondas: antes de repetir agente, una
+        // cuenta debe pasar por cada agente disponible. Así una cartera previa
+        // desigual no concentra todo el goteo en los mismos agentes.
+        var pendingTotals = agents.ToDictionary(id => id, _ => 0, StringComparer.OrdinalIgnoreCase);
         var strata = agents.ToDictionary(id => id, _ => new Dictionary<string, int>(StringComparer.Ordinal), StringComparer.OrdinalIgnoreCase);
         var decisions = new List<AssignmentDecision>(inputs.Count);
 
@@ -150,12 +154,14 @@ public static class AssignmentRules
         {
             var key = Stratum(input.Row);
             var selected = agents
-                .OrderBy(agent => strata[agent].GetValueOrDefault(key))
+                .OrderBy(agent => pendingTotals[agent])
+                .ThenBy(agent => strata[agent].GetValueOrDefault(key))
                 .ThenBy(agent => totals[agent])
                 .ThenBy(agent => TieBreak(input.Row.ClientId, agent))
                 .ThenBy(agent => agent, StringComparer.Ordinal)
                 .First();
             Add(selected, input.Row, totals, strata);
+            pendingTotals[selected]++;
             decisions.Add(new AssignmentDecision(input.Row.ClientId, selected, false, null));
         }
 
