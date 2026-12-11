@@ -1274,6 +1274,22 @@ th, td { padding: 10px 12px; }
   backface-visibility: hidden;
 }
 
+/* El gorro es una decoración independiente: queda por encima del marco y no
+   altera el recurso del lobo ni sus filtros de color por tema. */
+.side-navigation__brand { position:relative; overflow:visible; }
+.side-navigation__brand .brand-hat {
+  position:absolute;
+  z-index:3;
+  top:-30px;
+  left:24px;
+  width:72px;
+  height:auto;
+  pointer-events:none;
+  filter:none;
+  transform:rotate(-7deg);
+  transform-origin:50% 90%;
+}
+
 /* Sólo el selector de agentes concentra el vidrio para que sus sugerencias
    permanezcan legibles aun cuando cubran una tabla o tarjeta. */
 .team-agent-suggestions {
@@ -1928,12 +1944,17 @@ th, td { padding: 10px 12px; }
      las etiquetas del menú. */
   .app-shell { grid-template-columns: minmax(212px, 228px) minmax(0, 1fr); }
   .side-navigation__brand-copy strong { font-size:22px; letter-spacing:-.045em; }
-  /* El sombrero conserva sus colores navideños; el recurso ya incluye el
-     contraste blanco/rojo necesario sobre el marco de la marca. */
-  .side-navigation__brand .brand-logo-frame img { filter:none; }
   .app-shell--sidebar-collapsed { grid-template-columns: 52px minmax(0, 1fr); }
   .app-shell--sidebar-collapsed .side-navigation:hover,
   .app-shell--sidebar-collapsed:has(.side-navigation__edge-sensor:hover) .side-navigation {
     width: min(228px, calc(100vw - 24px));
   }
+}
+
+@media (max-width: 960px) {
+  .side-navigation__brand .brand-hat { top:-22px; left:20px; width:56px; }
+}
+
+@media (min-width: 961px) {
+  .app-shell--sidebar-collapsed .side-navigation__brand .brand-hat { display:none; }
 }
