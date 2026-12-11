@@ -1280,7 +1280,7 @@ th, td { padding: 10px 12px; }
 .side-navigation__brand .brand-hat {
   position:absolute;
   z-index:3;
-  top:-25px;
+  top:-16px;
   left:3px;
   width:44px;
   height:auto;
