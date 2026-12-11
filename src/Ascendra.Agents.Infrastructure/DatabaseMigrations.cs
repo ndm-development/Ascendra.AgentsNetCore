@@ -848,6 +848,9 @@ public static class DatabaseMigrations
         new("2026-12-09-19-assignment-drip-date", """
             ALTER TABLE crm_assignment_accounts
                 ADD COLUMN IF NOT EXISTS goteo_at timestamptz NULL;
+            UPDATE crm_assignment_accounts
+               SET goteo_at = updated_at
+             WHERE es_goteo IS TRUE AND goteo_at IS NULL;
             """),
     ];
 }
