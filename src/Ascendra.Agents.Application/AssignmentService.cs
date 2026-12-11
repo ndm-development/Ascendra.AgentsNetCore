@@ -27,6 +27,8 @@ public interface IAssignmentRepository
     Task<int> ReconcileWithActivePortfolioAsync(string actorId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<AgentAssignment>> ReadForAgentAsync(string agentId,
         CancellationToken cancellationToken = default);
+    Task<IReadOnlyDictionary<string, AssignmentOwner>> ReadOwnersForClientsAsync(
+        IReadOnlyCollection<string> clientIds, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -76,11 +78,30 @@ public sealed class AssignmentService(
     public async Task<(AssignmentSummary Summary, IReadOnlyList<AgentAssignment> Accounts)> GetForAgentAsync(
         string agentId, CancellationToken cancellationToken = default)
     {
-        var user = await directory.RequireActiveAsync(agentId, cancellationToken);
+        // Ambas lecturas son independientes y antes ocurrían una después de la
+        // otra. En PostgreSQL cada una implica al menos un viaje de red; hacerlas
+        // en paralelo reduce el tiempo de entrada sin relajar la validación.
+        var normalizedAgentId = IdentityNormalization.AgentId(agentId);
+        var userTask = directory.RequireActiveAsync(normalizedAgentId, cancellationToken);
+        var accountsTask = repository.ReadForAgentAsync(normalizedAgentId, cancellationToken);
+        await Task.WhenAll(userTask, accountsTask);
+
+        var user = await userTask;
         if (!user.IsAgent) throw new InvalidOperationException("La asignación manual corresponde únicamente a los agentes.");
-        var accounts = await repository.ReadForAgentAsync(user.Id, cancellationToken);
+        var accounts = await accountsTask;
         return (new AssignmentSummary(accounts.Count, accounts.Sum(item => item.Balance ?? 0m),
             accounts.Count(item => item.IsPromiseAnchored), accounts.Select(item => (DateTimeOffset?)item.UpdatedAt).Max()), accounts);
+    }
+
+    public Task<IReadOnlyDictionary<string, AssignmentOwner>> GetOwnersForClientsAsync(
+        IEnumerable<string> clientIds, CancellationToken cancellationToken = default)
+    {
+        var normalized = clientIds
+            .Select(clientId => (clientId ?? string.Empty).Trim().ToUpperInvariant())
+            .Where(clientId => !string.IsNullOrWhiteSpace(clientId))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        return repository.ReadOwnersForClientsAsync(normalized, cancellationToken);
     }
 
     private async Task<IReadOnlyCollection<string>> ActiveAgentsForManagementAsync(string editorId,

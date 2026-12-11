@@ -1909,4 +1909,14 @@ th, td { padding: 10px 12px; }
   .follow-up-planner, .follow-up-list { padding: 17px 18px; }
   .weekly-pulse { gap: 16px; margin-bottom: 10px; padding: 13px 16px; }
   .compliance-summary { gap: 12px; margin-bottom: 10px; padding: 13px 16px; }
+  .lookup-shell { gap: 12px; padding: 12px 16px; }
+  .lookup-heading h1 { font-size: clamp(23px, 2vw, 29px); }
+  .lookup-controls { gap: 7px; }
+  .lookup-search-input, .lookup-controls .primary-button, .lookup-controls .secondary-button { min-height: 42px; }
+  .lookup-search-input { padding: 0 12px; border-radius: 12px; }
+  .lookup-controls .primary-button, .lookup-controls .secondary-button { padding: 0 15px; border-radius: 12px; font-size: 14px; }
+  .segmented-control { gap: 3px; padding: 3px; border-radius: 12px; }
+  .segmented-control button { min-height: 34px; border-radius: 9px; font-size: 14px; }
+  .client-facts { gap: 9px; margin-bottom: 13px; }
+  .client-facts div { padding: 11px 12px; border-radius: 13px; }
 }

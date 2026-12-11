@@ -845,5 +845,9 @@ public static class DatabaseMigrations
                 last_checked_at timestamptz NOT NULL DEFAULT now()
             );
             """),
+        new("2026-12-09-19-assignment-drip-date", """
+            ALTER TABLE crm_assignment_accounts
+                ADD COLUMN IF NOT EXISTS goteo_at timestamptz NULL;
+            """),
     ];
 }

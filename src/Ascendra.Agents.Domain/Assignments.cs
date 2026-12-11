@@ -34,6 +34,7 @@ public sealed record AgentAssignment(
     DateTimeOffset UpdatedAt,
     string? ClientName = null,
     bool IsDrip = false,
+    DateTimeOffset? DripUploadedAt = null,
     string? HighestDisposition = null);
 
 public sealed record AssignmentPromiseAnchor(string ClientId, string AgentId, int PromiseId);
@@ -54,6 +55,8 @@ public sealed record AssignmentSummary(
     decimal Balance,
     int PromiseAnchoredCount,
     DateTimeOffset? UpdatedAt);
+
+public sealed record AssignmentOwner(string AgentId, string AgentName);
 
 public enum AssignmentLoadKind
 {

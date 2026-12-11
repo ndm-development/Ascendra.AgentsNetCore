@@ -245,7 +245,8 @@ public sealed record ContactRecord(
 public sealed record ReferenceLookupResult(
     ContactRecord Contact,
     string LatestPromiseAgent,
-    string LatestPromiseStatus);
+    string LatestPromiseStatus,
+    string AssignedAgent = "");
 
 /// <summary>
 /// Catálogo visible de resultados de llamada. El código y la ponderación se

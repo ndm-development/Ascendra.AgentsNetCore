@@ -4,6 +4,7 @@
 @using System.Security.Claims
 @inject DashboardQueries Queries
 @inject CallDispositionService Dispositions
+@inject AssignmentService AssignmentService
 @inject AuthenticationStateProvider AuthenticationStateProvider
 @inject NavigationManager Navigation
 
@@ -141,6 +142,7 @@ else if (Results.Count > 0)
                 <div><dt>Saldo total</dt><dd>@(contact.TotalBalance is null ? "No disponible" : DashboardQueries.Currency(contact.TotalBalance.Value))</dd></div>
                 <div><dt>Última promesa · Agente</dt><dd>@(string.IsNullOrWhiteSpace(first.LatestPromiseAgent) ? "Sin promesa registrada" : first.LatestPromiseAgent)</dd></div>
                 <div><dt>Última promesa · Estatus</dt><dd>@(string.IsNullOrWhiteSpace(first.LatestPromiseStatus) ? "—" : DashboardQueries.PromiseStatusLabel(first.LatestPromiseStatus))</dd></div>
+                <div><dt>Agente asignado</dt><dd>@(string.IsNullOrWhiteSpace(first.AssignedAgent) ? "Sin asignar" : first.AssignedAgent)</dd></div>
             </dl>
             <div class="table-wrap"><table><thead><tr><th>Teléfono</th><th>Referencia</th><th>Parentesco</th><th>Origen</th></tr></thead><tbody>
                 @foreach (var row in group.OrderBy(x => x.Contact.Phone).ThenBy(x => x.Contact.ReferenceName))
@@ -233,12 +235,27 @@ else if (Results.Count > 0)
         DispositionMessage = null;
         DispositionSucceeded = false;
 
+        var ownersTask = !ByPhone && Results.Count > 0
+            ? AssignmentService.GetOwnersForClientsAsync(Results.Select(result => result.Contact.ClientId))
+            : Task.FromResult<IReadOnlyDictionary<string, AssignmentOwner>>(
+                new Dictionary<string, AssignmentOwner>(StringComparer.OrdinalIgnoreCase));
+
         var histories = new Dictionary<string, ClientDispositionHistory>(StringComparer.OrdinalIgnoreCase);
         foreach (var clientId in ClientGroups.Select(group => group.Key))
         {
             histories[clientId] = await Dispositions.GetHistoryAsync(clientId);
         }
         Histories = histories;
+
+        var owners = await ownersTask;
+        if (owners.Count > 0)
+        {
+            Results = Results
+                .Select(result => owners.TryGetValue(result.Contact.ClientId, out var owner)
+                    ? result with { AssignedAgent = owner.AgentName }
+                    : result)
+                .ToArray();
+        }
 
         SelectedDispositionClientId = ByPhone && PhoneCandidates.Count == 1
             ? PhoneCandidates[0].ClientId

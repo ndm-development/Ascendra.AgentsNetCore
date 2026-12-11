@@ -59,7 +59,7 @@ else
             <div class="table-wrap"><table><thead><tr><th>CLIENTE_UNICO</th><th>NOMBRE_CTE</th><th>PRODUCTO</th><th>SALDO_TOTAL</th><th>TIPIFICACIÓN MAYOR PESO</th></tr></thead><tbody>
             @foreach (var account in FilteredAccounts)
             {
-                <tr><td><a class="assignment-client-link" href="@ClientLookupUrl(account.ClientId)" title="Ver cliente en Búsqueda clientes">@account.ClientId</a>@if (account.IsDrip) { <small class="assignment-drip">Goteo</small> }@if (account.IsPromiseAnchored) { <small class="assignment-anchor">Promesa</small> }</td><td>@(account.ClientName ?? "—")</td><td>@(account.Product ?? "—")</td><td class="assignment-balance">@(account.Balance is null ? "—" : DashboardQueries.Currency(account.Balance.Value))</td><td>@(account.HighestDisposition ?? "Sin tipificación")</td></tr>
+                <tr><td><a class="assignment-client-link" href="@ClientLookupUrl(account.ClientId)" title="Ver cliente en Búsqueda clientes">@account.ClientId</a>@if (IsGoteoVisible(account)) { <small class="assignment-drip">Goteo</small> }@if (account.IsPromiseAnchored) { <small class="assignment-anchor">Promesa</small> }</td><td>@(account.ClientName ?? "—")</td><td>@(account.Product ?? "—")</td><td class="assignment-balance">@(account.Balance is null ? "—" : DashboardQueries.Currency(account.Balance.Value))</td><td>@(account.HighestDisposition ?? "Sin tipificación")</td></tr>
             }
             </tbody></table></div>
             }
@@ -128,6 +128,11 @@ else
 
     private static string ClientLookupUrl(string clientId) =>
         $"/referencias?cliente={Uri.EscapeDataString(clientId)}";
+
+    private static bool IsGoteoVisible(AgentAssignment account) =>
+        account.IsDrip
+        && account.DripUploadedAt is { } uploadedAt
+        && OperationalClock.Date(uploadedAt) == OperationalClock.Date(DateTimeOffset.UtcNow);
 
     protected override async Task OnInitializedAsync()
     {
