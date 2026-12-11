@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.IO.Compression;
 using System.Threading.RateLimiting;
 using Ascendra.Agents.Web.Auth;
 using Ascendra.Agents.Web.Components;
@@ -10,6 +11,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.Extensions.FileProviders;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -37,6 +39,18 @@ builder.Services.Configure<SecurityOptions>(builder.Configuration.GetSection("Se
 builder.Services.Configure<ChatOptions>(builder.Configuration.GetSection(ChatOptions.SectionName));
 builder.Services.Configure<CallDispositionOptions>(builder.Configuration.GetSection(CallDispositionOptions.SectionName));
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
+// Reduce el tiempo de descarga del documento inicial y de los recursos de
+// texto sin tocar la calidad visual ni la información que recibe el cliente.
+// Fastest prioriza la latencia de Render sobre unos pocos bytes adicionales.
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+    options.MimeTypes = ResponseCompressionDefaults.MimeTypes
+        .Concat(["application/wasm"])
+        .ToArray();
+});
+builder.Services.Configure<BrotliCompressionProviderOptions>(options => options.Level = CompressionLevel.Fastest);
+builder.Services.Configure<GzipCompressionProviderOptions>(options => options.Level = CompressionLevel.Fastest);
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddScoped<Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider, DirectoryAuthenticationStateProvider>();
 builder.Services.AddHttpContextAccessor();
@@ -150,6 +164,7 @@ if (!app.Environment.IsDevelopment())
 {
     app.UseHttpsRedirection();
 }
+app.UseResponseCompression();
 // Los fondos operativos viven en /assets en la raíz del proyecto, para que se
 // puedan sustituir sin navegar por wwwroot. Los recursos internos conservan un
 // respaldo por si la carpeta no existe en un entorno antiguo.

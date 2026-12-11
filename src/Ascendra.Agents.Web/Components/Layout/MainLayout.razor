@@ -1101,9 +1101,11 @@
             // El chat es común a todos los roles. La restricción de WhatsApp
             // para Supervisión y Gerencia no debe impedirles participar aquí.
             await StartChatAsync();
-            await CheckDueRemindersAsync();
             StartReminderPolling();
-            await LoadRestDayAsync();
+            // Recordatorios y descanso son datos auxiliares: no deben bloquear
+            // la primera pintura de la aplicación. Se hidratan después de que
+            // la pantalla ya está disponible para el usuario.
+            _ = WarmAuxiliaryPanelsAsync();
         }
 
         if (ScrollChatThreadToBottom && IsChatOpen)
@@ -1122,6 +1124,24 @@
         if (!RefreshChartsAfterRender) return;
         RefreshChartsAfterRender = false;
         await JS.InvokeVoidAsync("ascendraCharts.refreshTheme");
+    }
+
+    private async Task WarmAuxiliaryPanelsAsync()
+    {
+        try
+        {
+            await CheckDueRemindersAsync();
+            await LoadRestDayAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            // La navegación o el circuito pueden terminar durante la carga.
+        }
+        catch
+        {
+            // Estos datos son accesorios; la navegación principal no depende de
+            // que una consulta puntual responda durante el arranque.
+        }
     }
 
     public async ValueTask DisposeAsync()
