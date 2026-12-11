@@ -1924,10 +1924,16 @@ th, td { padding: 10px 12px; }
 /* El panel lateral ocupa sólo el ancho necesario para sus etiquetas y deja
    unos píxeles más al espacio operativo en escritorio. */
 @media (min-width: 961px) {
-  .app-shell { grid-template-columns: minmax(164px, 194px) minmax(0, 1fr); }
+  /* La marca necesita espacio para leerse completa sin ensanchar en exceso
+     las etiquetas del menú. */
+  .app-shell { grid-template-columns: minmax(212px, 228px) minmax(0, 1fr); }
+  .side-navigation__brand-copy strong { font-size:22px; letter-spacing:-.045em; }
+  /* El sombrero conserva sus colores navideños; el recurso ya incluye el
+     contraste blanco/rojo necesario sobre el marco de la marca. */
+  .side-navigation__brand .brand-logo-frame img { filter:none; }
   .app-shell--sidebar-collapsed { grid-template-columns: 52px minmax(0, 1fr); }
   .app-shell--sidebar-collapsed .side-navigation:hover,
   .app-shell--sidebar-collapsed:has(.side-navigation__edge-sensor:hover) .side-navigation {
-    width: min(194px, calc(100vw - 24px));
+    width: min(228px, calc(100vw - 24px));
   }
 }
