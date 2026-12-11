@@ -1280,13 +1280,13 @@ th, td { padding: 10px 12px; }
 .side-navigation__brand .brand-hat {
   position:absolute;
   z-index:3;
-  top:-30px;
-  left:24px;
-  width:72px;
+  top:-25px;
+  left:3px;
+  width:44px;
   height:auto;
   pointer-events:none;
   filter:none;
-  transform:rotate(-7deg);
+  transform:rotate(-4deg);
   transform-origin:50% 90%;
 }
 
