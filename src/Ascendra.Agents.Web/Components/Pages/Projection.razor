@@ -1,0 +1,126 @@
+@page "/proyeccion"
+@attribute [Authorize(Roles = "Gerente")]
+@implements IAsyncDisposable
+@using Ascendra.Agents.Web.Infrastructure
+@inject DashboardQueries Queries
+@inject ExcelSnapshotStore Snapshots
+@inject IJSRuntime JS
+
+@{
+    var scope = Queries.TeamScope();
+    SyncSelection(scope);
+    var dailyProjection = Queries.DailyProjection(scope, _projectionDate, _projectionWeeks.Order().ToArray(), _projectionMetric, _projectionValidationWindow);
+    var projectionContext = dailyProjection.Context;
+    var projectionValidation = dailyProjection.Validation;
+}
+
+<div class="analysis-page projection-page" @ref="_projectionRoot" @onclick="CloseFilterMenu">
+    <section class="analysis-hero glass-card">
+        <div>
+            <p class="eyebrow">PROYECCIÓN · GERENCIA</p>
+            <h1>Proyección diaria</h1>
+        </div>
+        <div class="analysis-hero__metric"><strong>@DashboardQueries.Currency(projectionContext.Projection)</strong><span>proyección operativa</span></div>
+    </section>
+
+    <section class="analysis-projection glass-card" aria-label="Proyección diaria de gerencia">
+        <div class="analysis-projection__heading">
+            <div><p class="eyebrow">ESCENARIO OPERATIVO</p><h2>Proyección diaria</h2></div>
+            <button type="button" class="secondary-button" @onclick="ResetProjection">Restablecer</button>
+        </div>
+        <div class="analysis-projection__controls">
+            <div class="analysis-choice"><label for="projection-date">Fecha a proyectar</label><input id="projection-date" type="date" value="@_projectionDate.ToString("yyyy-MM-dd")" @onchange="UpdateProjectionDate" /></div>
+            <AnalysisMultiSelect Id="projection-weeks" Label="Semanas de referencia" Options="@WeekOptions(scope)" Selected="@ProjectionWeekValues" SelectedChanged="UpdateProjectionWeeks" OpenMenuId="@_openFilterId" OpenMenuIdChanged="SetOpenFilter" />
+            <div class="analysis-choice"><label for="projection-metric">Monto de promesa</label><select id="projection-metric" @bind="_projectionMetric">@foreach (var metric in DashboardQueries.DailyProjectionMetrics) { <option value="@metric.Key">@metric.Label</option> }</select></div>
+            <div class="analysis-choice"><label for="projection-validation-window">Ventana de validación</label><select id="projection-validation-window" @bind="_projectionValidationWindow">@foreach (var window in DashboardQueries.DailyProjectionValidationWindows) { <option value="@window">Últimas @window semanas</option> }</select></div>
+        </div>
+        <div class="analysis-projection__kpis">
+            <article><span>Proyección operativa</span><strong>@DashboardQueries.Currency(projectionContext.Projection)</strong><small>@projectionContext.ModelLabel · @projectionContext.TargetDay @projectionContext.TargetDate.ToString("dd/MM/yyyy")</small></article>
+            <article><span>Cobranza histórica mediana</span><strong>@DashboardQueries.Currency(projectionContext.HistoricalCollectionMedian)</strong><small>Rango intercuartil: @DashboardQueries.Currency(projectionContext.CollectionQ1) – @DashboardQueries.Currency(projectionContext.CollectionQ3)</small></article>
+            <article><span>Promesa objetivo · @projectionContext.MetricLabel</span><strong>@DashboardQueries.Currency(projectionContext.TargetAmount)</strong><small>Mediana histórica: @DashboardQueries.Currency(projectionContext.HistoricalPromisedMedian)</small></article>
+            <article><span>Incumplimiento histórico</span><strong>@(projectionContext.FailureRate is null ? "Sin datos" : $"{projectionContext.FailureRate:P0}")</strong><small>@projectionContext.HistoricalPromiseCount promesas resueltas · @projectionContext.FailedPromiseCount incumplidas</small></article>
+        </div>
+        <div class="analysis-projection__charts">
+            <section class="chart-card"><div class="chart-heading"><div><p class="eyebrow">ESCENARIO</p><h3>Distribución histórica</h3></div><span>@projectionContext.SelectedWeeks.Count semanas</span></div><PlotlyChart Id="management-daily-projection-chart" Model="Queries.DailyProjectionChart(projectionContext)" AccessibleLabel="Distribución histórica y proyección diaria" /></section>
+            <section class="chart-card"><div class="chart-heading"><div><p class="eyebrow">CONTROL</p><h3>Validación histórica</h3></div><span>@projectionValidation.ValidDays días</span></div><PlotlyChart Id="management-daily-validation-chart" Model="Queries.DailyValidationChart(projectionValidation)" AccessibleLabel="Validación histórica de la proyección diaria" /></section>
+        </div>
+        <p class="analysis-projection__method">@Queries.DailyProjectionMethod(projectionContext, projectionValidation)</p>
+    </section>
+</div>
+
+@code {
+    private HashSet<int> _projectionWeeks = [];
+    private DateOnly _projectionDate = OperationalClock.Date(DateTimeOffset.UtcNow);
+    private string _projectionMetric = "initial";
+    private int _projectionValidationWindow = DashboardQueries.DailyProjectionDefaultValidationWindow;
+    private string _knownWeeks = string.Empty;
+    private string? _openFilterId;
+    private ElementReference _projectionRoot;
+    private DotNetObjectReference<Projection>? _outsideClickReference;
+
+    private string[] ProjectionWeekValues => _projectionWeeks.Order().Select(week => $"S{week}").ToArray();
+
+    protected override void OnInitialized() => Snapshots.Changed += HandleSnapshotChanged;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _outsideClickReference = DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("ascendraAnalysis.registerDismissal", _projectionRoot, _outsideClickReference);
+    }
+
+    private void SyncSelection(ScopedOperations scope)
+    {
+        var key = string.Join(',', scope.Weeks);
+        if (key == _knownWeeks) return;
+        _knownWeeks = key;
+        _projectionWeeks = Queries.DefaultDailyProjectionWeeks(scope, _projectionDate).ToHashSet();
+    }
+
+    private static string[] WeekOptions(ScopedOperations scope) => scope.Weeks.Select(week => $"S{week}").ToArray();
+
+    private void UpdateProjectionWeeks(string[] values) => _projectionWeeks = values
+        .Select(value => int.TryParse(value.TrimStart('S'), out var week) ? (int?)week : null)
+        .Where(week => week.HasValue)
+        .Select(week => week!.Value)
+        .ToHashSet();
+
+    private void UpdateProjectionDate(ChangeEventArgs args)
+    {
+        if (DateOnly.TryParse(args.Value?.ToString(), out var date)) _projectionDate = date;
+    }
+
+    private void ResetProjection()
+    {
+        _projectionDate = OperationalClock.Date(DateTimeOffset.UtcNow);
+        _projectionMetric = "initial";
+        _projectionValidationWindow = DashboardQueries.DailyProjectionDefaultValidationWindow;
+        _projectionWeeks = Queries.DefaultDailyProjectionWeeks(Queries.TeamScope(), _projectionDate).ToHashSet();
+    }
+
+    private void SetOpenFilter(string? id) => _openFilterId = id;
+    private void CloseFilterMenu() => _openFilterId = null;
+
+    [JSInvokable]
+    public Task CloseFilterMenuFromOutside()
+    {
+        if (_openFilterId is null) return Task.CompletedTask;
+        _openFilterId = null;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    private void HandleSnapshotChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public async ValueTask DisposeAsync()
+    {
+        Snapshots.Changed -= HandleSnapshotChanged;
+        if (_outsideClickReference is null) return;
+        try
+        {
+            await JS.InvokeVoidAsync("ascendraAnalysis.unregisterDismissal", _projectionRoot);
+        }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+        _outsideClickReference.Dispose();
+    }
+}

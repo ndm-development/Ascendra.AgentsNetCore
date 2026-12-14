@@ -18,9 +18,6 @@
     var activeWeeks = filteredPayments.Select(payment => payment.Week).Where(week => week.HasValue).Distinct().Count();
     var clientCount = filteredPayments.Select(payment => payment.ClientId).Where(client => !string.IsNullOrWhiteSpace(client)).Distinct(StringComparer.OrdinalIgnoreCase).Count();
     var agentCount = filteredPayments.Select(payment => PaymentAgent(payment)).Distinct(StringComparer.OrdinalIgnoreCase).Count();
-    var dailyProjection = Queries.DailyProjection(scope, _projectionDate, _projectionWeeks.Order().ToArray(), _projectionMetric, _projectionValidationWindow);
-    var projectionContext = dailyProjection.Context;
-    var projectionValidation = dailyProjection.Validation;
 }
 
 <div class="analysis-page" @ref="_analysisRoot" @onclick="CloseFilterMenu">
@@ -61,30 +58,6 @@
     <article class="analysis-summary__card glass-card"><span>Agentes</span><strong>@agentCount.ToString("N0")</strong></article>
 </section>
 
-<section class="analysis-projection glass-card" aria-label="Proyección diaria de gerencia">
-    <div class="analysis-projection__heading">
-        <div><p class="eyebrow">PROYECCIÓN DIARIA · GERENCIA</p><h2>Proyección diaria</h2></div>
-        <button type="button" class="secondary-button" @onclick="ResetProjection">Restablecer</button>
-    </div>
-    <div class="analysis-projection__controls">
-        <div class="analysis-choice"><label for="analysis-projection-date">Fecha a proyectar</label><input id="analysis-projection-date" type="date" value="@_projectionDate.ToString("yyyy-MM-dd")" @onchange="UpdateProjectionDate" /></div>
-        <AnalysisMultiSelect Id="analysis-projection-weeks" Label="Semanas de referencia" Options="@WeekOptions(scope)" Selected="@ProjectionWeekValues" SelectedChanged="UpdateProjectionWeeks" OpenMenuId="@_openFilterId" OpenMenuIdChanged="SetOpenFilter" />
-        <div class="analysis-choice"><label for="analysis-projection-metric">Monto de promesa</label><select id="analysis-projection-metric" @bind="_projectionMetric">@foreach (var metric in DashboardQueries.DailyProjectionMetrics) { <option value="@metric.Key">@metric.Label</option> }</select></div>
-        <div class="analysis-choice"><label for="analysis-validation-window">Ventana de validación</label><select id="analysis-validation-window" @bind="_projectionValidationWindow">@foreach (var window in DashboardQueries.DailyProjectionValidationWindows) { <option value="@window">Últimas @window semanas</option> }</select></div>
-    </div>
-    <div class="analysis-projection__kpis">
-        <article><span>Proyección operativa</span><strong>@DashboardQueries.Currency(projectionContext.Projection)</strong><small>@projectionContext.ModelLabel · @projectionContext.TargetDay @projectionContext.TargetDate.ToString("dd/MM/yyyy")</small></article>
-        <article><span>Cobranza histórica mediana</span><strong>@DashboardQueries.Currency(projectionContext.HistoricalCollectionMedian)</strong><small>Rango intercuartil: @DashboardQueries.Currency(projectionContext.CollectionQ1) – @DashboardQueries.Currency(projectionContext.CollectionQ3)</small></article>
-        <article><span>Promesa objetivo · @projectionContext.MetricLabel</span><strong>@DashboardQueries.Currency(projectionContext.TargetAmount)</strong><small>Mediana histórica: @DashboardQueries.Currency(projectionContext.HistoricalPromisedMedian)</small></article>
-        <article><span>Incumplimiento histórico</span><strong>@(projectionContext.FailureRate is null ? "Sin datos" : $"{projectionContext.FailureRate:P0}")</strong><small>@projectionContext.HistoricalPromiseCount promesas resueltas · @projectionContext.FailedPromiseCount incumplidas</small></article>
-    </div>
-    <div class="analysis-projection__charts">
-        <section class="chart-card"><div class="chart-heading"><div><p class="eyebrow">ESCENARIO</p><h3>Distribución histórica</h3></div><span>@projectionContext.SelectedWeeks.Count semanas</span></div><PlotlyChart Id="management-daily-projection-chart" Model="Queries.DailyProjectionChart(projectionContext)" AccessibleLabel="Distribución histórica y proyección diaria" /></section>
-        <section class="chart-card"><div class="chart-heading"><div><p class="eyebrow">CONTROL</p><h3>Validación histórica</h3></div><span>@projectionValidation.ValidDays días</span></div><PlotlyChart Id="management-daily-validation-chart" Model="Queries.DailyValidationChart(projectionValidation)" AccessibleLabel="Validación histórica de la proyección diaria" /></section>
-    </div>
-    <p class="analysis-projection__method">@Queries.DailyProjectionMethod(projectionContext, projectionValidation)</p>
-</section>
-
 <section class="chart-card glass-card analysis-chart-card">
     <div class="chart-heading">
         <div><p class="eyebrow">COBRANZA DEL CORTE</p><h2>@ViewTitle</h2></div>
@@ -103,10 +76,6 @@
     private string[] _selectedBalances = [];
     private string[] _selectedOrigins = [];
     private string[] _selectedAgents = [];
-    private HashSet<int> _projectionWeeks = [];
-    private DateOnly _projectionDate = OperationalClock.Date(DateTimeOffset.UtcNow);
-    private string _projectionMetric = "initial";
-    private int _projectionValidationWindow = DashboardQueries.DailyProjectionDefaultValidationWindow;
     private string _axis = "product";
     private string _series = "origin";
     private string _view = "period";
@@ -119,7 +88,6 @@
     private static readonly string[] OriginOptions = ["Gestores", "Orgánico"];
     private string ViewTitle => _view switch { "trend" => "Tendencia de cobranza", "matrix" => "Matriz temporal de cobranza", _ => "Resumen de cobranza" };
     private string[] SelectedWeekValues => _selectedWeeks.Order().Select(week => $"S{week}").ToArray();
-    private string[] ProjectionWeekValues => _projectionWeeks.Order().Select(week => $"S{week}").ToArray();
 
     protected override void OnInitialized() => Snapshots.Changed += HandleSnapshotChanged;
 
@@ -136,7 +104,6 @@
         if (key == _knownWeeks) return;
         _knownWeeks = key;
         _selectedWeeks = scope.Weeks.Count == 0 ? [] : [LatestWeekWithRecovery(scope)];
-        _projectionWeeks = Queries.DefaultDailyProjectionWeeks(scope, _projectionDate).ToHashSet();
     }
 
     private static int LatestWeekWithRecovery(ScopedOperations scope)
@@ -251,22 +218,6 @@
         .Where(week => week.HasValue)
         .Select(week => week!.Value)
         .ToHashSet();
-    private void UpdateProjectionWeeks(string[] values) => _projectionWeeks = values
-        .Select(value => int.TryParse(value.TrimStart('S'), out var week) ? (int?)week : null)
-        .Where(week => week.HasValue)
-        .Select(week => week!.Value)
-        .ToHashSet();
-    private void UpdateProjectionDate(ChangeEventArgs args)
-    {
-        if (DateOnly.TryParse(args.Value?.ToString(), out var date)) _projectionDate = date;
-    }
-    private void ResetProjection()
-    {
-        _projectionDate = OperationalClock.Date(DateTimeOffset.UtcNow);
-        _projectionMetric = "initial";
-        _projectionValidationWindow = DashboardQueries.DailyProjectionDefaultValidationWindow;
-        _projectionWeeks = Queries.DefaultDailyProjectionWeeks(Queries.TeamScope(), _projectionDate).ToHashSet();
-    }
     private void SetOpenFilter(string? id) => _openFilterId = id;
     private void CloseFilterMenu() => _openFilterId = null;
     [JSInvokable]
