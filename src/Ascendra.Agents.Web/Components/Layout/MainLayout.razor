@@ -54,6 +54,10 @@
                             </div>
                         }
                         <NavLink href="/codificacion" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><rect x="5.25" y="3.75" width="13.5" height="16.5" rx="2" /><path d="M8.5 8h7M8.5 11.75h7M8.5 15.5h4.25" /></svg></span>Codificación</NavLink>
+                            @if (Session.IsManager)
+                            {
+                                <NavLink href="/analisis" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M4.5 19.5h15M6.75 17V11.5M11.5 17V6.5M16.25 17V9.25" /><path d="m6.5 8.75 4-3.25 3.25 2.1 4-3.35" /></svg></span>Analítica</NavLink>
+                            }
                         <NavLink href="/monitoreo" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M4.25 19.5h15.5M6.5 17.25v-4.5M12 17.25V6.75M17.5 17.25V9.5" /></svg></span>Monitoreo</NavLink>
                     }
                     else if (Session.CanManagePromises)
