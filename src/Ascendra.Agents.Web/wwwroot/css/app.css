@@ -531,6 +531,7 @@ button { cursor: pointer; }
 .reference-additional__message { margin: 10px 1px 0; font-size: 12px; font-weight: 650; }
 .reference-additional__message--success { color: #14785f; }
 .reference-additional__message--error { color: #ad3d32; }
+.reference-additional__tipify { margin-top: 10px; min-height: 36px; padding: 0 14px; font-size: 12px; }
 .result-heading { justify-content: space-between; gap: 15px; margin-bottom: 18px; }.result-heading h2 { margin-top: 5px; font-size: 22px; letter-spacing: -.037em; }.result-heading p:not(.eyebrow) { color: var(--ink-muted); font-size: 13px; max-width: 470px; line-height: 1.5; }
 .collection-export-actions { display:flex; align-items:center; justify-content:flex-end; gap:8px; flex-wrap:wrap; }.collection-export-actions > p { color:var(--ink-muted); font-size:12px; font-weight:620; }.collection-export-button { display:inline-flex; align-items:center; gap:7px; text-decoration:none; white-space:nowrap; }
 .status-badge, .promise-status { display: inline-flex; align-items: center; min-height: 27px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 780; color: #4f6177; background: rgba(113,137,162,.17); border: 1px solid rgba(113,137,162,.22); }.status-active { color:#146f54; background: rgba(37,157,112,.16); border-color: rgba(37,157,112,.31); }

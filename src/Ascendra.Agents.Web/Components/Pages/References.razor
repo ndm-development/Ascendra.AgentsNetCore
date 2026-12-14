@@ -177,6 +177,12 @@ else if (Results.Count > 0)
                     && !string.IsNullOrWhiteSpace(AdditionalMessage))
                 {
                     <p class="reference-additional__message @(AdditionalSucceeded ? "reference-additional__message--success" : "reference-additional__message--error")" role="status">@AdditionalMessage</p>
+                    @if (AdditionalSucceeded && !string.IsNullOrWhiteSpace(AdditionalAddedPhone))
+                    {
+                        <button type="button" class="secondary-button reference-additional__tipify" @onclick="TipifyAddedContact">
+                            Tipificar contacto
+                        </button>
+                    }
                 }
             </section>
 
@@ -226,6 +232,7 @@ else if (Results.Count > 0)
     private string AdditionalRelationship { get; set; } = string.Empty;
     private string? AdditionalMessage { get; set; }
     private string? AdditionalMessageClientId { get; set; }
+    private string? AdditionalAddedPhone { get; set; }
     private bool AdditionalSucceeded { get; set; }
     private bool IsAddingReference { get; set; }
 
@@ -273,6 +280,7 @@ else if (Results.Count > 0)
         DispositionSucceeded = false;
         AdditionalMessage = null;
         AdditionalMessageClientId = null;
+        AdditionalAddedPhone = null;
         AdditionalSucceeded = false;
 
         var ownersTask = !ByPhone && Results.Count > 0
@@ -361,6 +369,7 @@ else if (Results.Count > 0)
         AdditionalRelationship = string.Empty;
         AdditionalMessage = null;
         AdditionalMessageClientId = null;
+        AdditionalAddedPhone = null;
         AdditionalSucceeded = false;
     }
 
@@ -440,11 +449,13 @@ else if (Results.Count > 0)
             var agentId = principal.FindFirst(AgentClaimTypes.AgentId)?.Value
                 ?? principal.FindFirst(ClaimTypes.NameIdentifier)?.Value
                 ?? string.Empty;
+            var normalizedPhone = TextNormalization.Phone(AdditionalPhone);
             await ReferenceContacts.AddAsync(clientId, AdditionalPhone, AdditionalRelationship, agentId);
             AdditionalPhone = string.Empty;
             AdditionalRelationship = string.Empty;
             await SearchAsync();
             AdditionalMessageClientId = clientId;
+            AdditionalAddedPhone = normalizedPhone;
             AdditionalMessage = "Número adicional anexado correctamente.";
             AdditionalSucceeded = true;
         }
@@ -462,6 +473,15 @@ else if (Results.Count > 0)
         {
             IsAddingReference = false;
         }
+    }
+
+    private void TipifyAddedContact()
+    {
+        if (string.IsNullOrWhiteSpace(AdditionalAddedPhone)) return;
+        ByPhone = true;
+        Query = AdditionalAddedPhone;
+        LastNavigationSearch = null;
+        Navigation.NavigateTo(PhoneLookupUrl(AdditionalAddedPhone));
     }
 
     private async Task SaveDispositionAsync()
