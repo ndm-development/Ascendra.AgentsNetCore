@@ -9,25 +9,49 @@
 @{
     var scope = Queries.TeamScope();
     SyncWeek(scope);
-    var rows = Queries.CollectionMatrix(scope, _week, _status);
+    var isWeekly = _view == "weekly";
+    var rows = isWeekly ? Array.Empty<CollectionMatrixRow>() : Queries.CollectionMatrix(scope, _week, _status);
+    var weeklyRows = isWeekly ? Queries.CollectionWeeklyMatrix(scope, scope.Weeks, _status) : Array.Empty<CollectionWeeklyMatrixRow>();
     var selectedPayments = _selectedAgentKey is null || _selectedDay is null
         ? Array.Empty<PaymentRecord>()
         : Queries.CollectionPaymentDetail(scope, _week, _selectedAgentKey, _selectedDay);
     var selectedRow = rows.FirstOrDefault(row => row.AgentKey.Equals(_selectedAgentKey, StringComparison.OrdinalIgnoreCase));
     var maxValue = rows.SelectMany(row => row.Values).DefaultIfEmpty(0m).Max();
+    var weeklyMaxValue = weeklyRows.SelectMany(row => row.Values).DefaultIfEmpty(0m).Max();
 }
 
 <div class="collection-page">
     <section class="collection-toolbar glass-card" aria-label="Filtros de cobranza">
-        <div class="collection-filter"><label for="collection-view">Vista</label><select id="collection-view" @bind="_view"><option value="agent-day">Agente × Día</option></select></div>
-        <div class="collection-filter"><label for="collection-week">Semana</label><select id="collection-week" @bind="_week">@foreach (var week in scope.Weeks.OrderDescending()) { <option value="@week">Semana @week</option> }</select></div>
+        <div class="collection-filter"><label for="collection-view">Vista</label><select id="collection-view" @bind="_view"><option value="agent-day">Agente × Día</option><option value="weekly">Comparativo semanal</option></select></div>
+        @if (!isWeekly)
+        {
+            <div class="collection-filter"><label for="collection-week">Semana</label><select id="collection-week" @bind="_week">@foreach (var week in scope.Weeks.OrderDescending()) { <option value="@week">Semana @week</option> }</select></div>
+        }
+        else
+        {
+            <div class="collection-filter"><label>Semanas</label><div class="collection-period">@string.Join(" · ", scope.Weeks.Order().Select(week => $"S{week}"))</div></div>
+        }
         <div class="collection-filter"><label for="collection-status">Estatus del agente</label><select id="collection-status" @bind="_status"><option value="all">Activos e inactivos</option><option value="active">Activos</option><option value="inactive">Inactivos</option></select></div>
         <a class="collection-download" href="@ExportUrl" download>↓ Descargar Excel</a>
     </section>
 
     <section class="collection-card glass-card">
-        <div class="collection-heading"><div><p class="eyebrow">COBRANZA</p><h1>Recuperación diaria por agente</h1></div><button type="button" class="secondary-button" @onclick="ClearSelection">Limpiar selección</button></div>
+        <div class="collection-heading"><div><p class="eyebrow">COBRANZA</p><h1>@(isWeekly ? "Comparativo semanal" : "Recuperación diaria por agente")</h1></div>@if (!isWeekly) { <button type="button" class="secondary-button" @onclick="ClearSelection">Limpiar selección</button> }</div>
         <div class="collection-grid-wrap">
+        @if (isWeekly)
+        {
+            <table class="collection-grid collection-grid--weekly">
+                <thead><tr><th>Agente</th>@foreach (var week in scope.Weeks.Order()) { <th>Semana @week</th> }<th>Total</th></tr></thead>
+                <tbody>
+                    @foreach (var row in weeklyRows)
+                    {
+                        <tr><th scope="row"><span>@row.Agent</span></th>@for (var index = 0; index < row.Values.Count; index++) { var value = row.Values[index]; <td class="collection-cell" style="@CellStyle(value, weeklyMaxValue)"><span class="collection-cell__value">@(value == 0m ? "—" : DashboardQueries.Currency(value))</span></td> }<td class="collection-total">@DashboardQueries.Currency(row.Total)</td></tr>
+                    }
+                </tbody>
+            </table>
+        }
+        else
+        {
             <table class="collection-grid">
                 <thead><tr><th>Agente</th>@foreach (var day in DashboardQueries.Days) { <th>@day</th> }<th>Total</th></tr></thead>
                 <tbody>
@@ -46,6 +70,7 @@
                     }
                 </tbody>
             </table>
+        }
         </div>
     </section>
 
@@ -71,7 +96,7 @@
     private string? _selectedDay;
     private string _knownWeeks = string.Empty;
 
-    private string ExportUrl => $"{Navigation.BaseUri.TrimEnd('/')}/exports/team/collection?week={_week}&status={Uri.EscapeDataString(_status)}";
+    private string ExportUrl => $"{Navigation.BaseUri.TrimEnd('/')}/exports/team/collection?week={_week}&status={Uri.EscapeDataString(_status)}&view={Uri.EscapeDataString(_view)}";
 
     protected override void OnInitialized() => Snapshots.Changed += HandleSnapshotChanged;
 

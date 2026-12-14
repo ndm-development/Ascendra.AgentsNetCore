@@ -38,6 +38,21 @@ public sealed class ExcelExportService
         return Create("Cobranza", headers, values, moneyColumns: new HashSet<int> { 4, 5, 6, 7, 8, 9, 10, 11 });
     }
 
+    public byte[] CollectionWeeklyMatrix(IReadOnlyList<CollectionWeeklyMatrixRow> rows)
+    {
+        var weeks = rows.FirstOrDefault()?.Weeks ?? [];
+        var headers = new[] { "Agente", "ID de agente", "Estatus" }
+            .Concat(weeks.Select(week => $"Semana {week}"))
+            .Append("Total")
+            .ToArray();
+        var values = rows.Select(row => new object?[] { row.Agent, row.AgentId, row.IsActive ? "Activo" : "Inactivo" }
+            .Concat(row.Values.Cast<object?>())
+            .Append(row.Total)
+            .ToArray());
+        var moneyColumns = Enumerable.Range(4, Math.Max(1, weeks.Count + 1)).ToHashSet();
+        return Create("Comparativo semanal", headers, values, moneyColumns);
+    }
+
     public byte[] Promises(IReadOnlyList<PromiseRecord> promises)
     {
         var headers = new[]

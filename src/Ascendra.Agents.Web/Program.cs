@@ -408,15 +408,20 @@ app.MapGet("/exports/team/collection", (
     DashboardQueries queries,
     ExcelExportService exports,
     int? week,
-    string? status) =>
+    string? status,
+    string? view) =>
 {
     session.Apply(context.User);
     if (!session.IsManager) return Results.Forbid();
     var scope = queries.TeamScope();
     var selectedWeek = week is > 0 ? week.Value : queries.CurrentWeek(scope);
+    if (string.Equals(view, "weekly", StringComparison.OrdinalIgnoreCase))
+    {
+        var weeklyRows = queries.CollectionWeeklyMatrix(scope, scope.Weeks, status);
+        return Results.File(exports.CollectionWeeklyMatrix(weeklyRows), ExcelExportService.ExcelContentType, "comparativo_semanal.xlsx");
+    }
     var rows = queries.CollectionMatrix(scope, selectedWeek, status);
-    var content = exports.CollectionMatrix(rows);
-    return Results.File(content, ExcelExportService.ExcelContentType, $"cobranza_semana_{selectedWeek}.xlsx");
+    return Results.File(exports.CollectionMatrix(rows), ExcelExportService.ExcelContentType, $"cobranza_semana_{selectedWeek}.xlsx");
 }).RequireAuthorization();
 
 app.MapGet("/exports/team/promises", async (

@@ -667,6 +667,35 @@ public sealed class DashboardQueries(ExcelSnapshotStore snapshots, DashboardSess
         return rows;
     }
 
+    public IReadOnlyList<CollectionWeeklyMatrixRow> CollectionWeeklyMatrix(ScopedOperations scope, IReadOnlyList<int> weeks, string? status)
+    {
+        var selectedWeeks = weeks.Distinct().Order().ToArray();
+        if (selectedWeeks.Length == 0) return [];
+        var directory = Snapshot.AgentDirectory
+            .Where(agent => agent.Role.Equals("Agente", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        var byAlias = directory.SelectMany(agent => agent.Aliases.Select(alias => (Alias: TextNormalization.Normalize(alias), Agent: agent)))
+            .Where(item => item.Alias.Length > 0)
+            .GroupBy(item => item.Alias, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.First().Agent, StringComparer.OrdinalIgnoreCase);
+        var agents = directory.ToDictionary(agent => TextNormalization.AgentId(agent.Id), agent => (agent.DisplayName, agent.Id, agent.IsActive), StringComparer.OrdinalIgnoreCase);
+        var payments = scope.Payments.Where(payment => payment.Recovery > 0m && payment.Week.HasValue && selectedWeeks.Contains(payment.Week.Value)).ToArray();
+        foreach (var payment in payments)
+        {
+            var key = CollectionAgentKey(payment, byAlias);
+            if (!agents.ContainsKey(key)) agents[key] = (string.IsNullOrWhiteSpace(payment.Agent) ? "Sin agente" : payment.Agent.Trim(), payment.AgentId, true);
+        }
+        var valuesByAgent = payments.GroupBy(payment => CollectionAgentKey(payment, byAlias), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => selectedWeeks.Select(week => group.Where(payment => payment.Week == week).Sum(payment => payment.Recovery)).ToArray(), StringComparer.OrdinalIgnoreCase);
+        return agents.Select(pair => new CollectionWeeklyMatrixRow(
+                pair.Key, pair.Value.DisplayName, pair.Value.Id, pair.Value.IsActive, selectedWeeks,
+                valuesByAgent.TryGetValue(pair.Key, out var values) ? values : new decimal[selectedWeeks.Length]))
+            .Where(row => status switch { "active" => row.IsActive, "inactive" => !row.IsActive, _ => true })
+            .OrderByDescending(row => row.Total)
+            .ThenBy(row => row.Agent, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
     public IReadOnlyList<PaymentRecord> CollectionPaymentDetail(ScopedOperations scope, int week, string agentKey, string day)
     {
         var directory = Snapshot.AgentDirectory

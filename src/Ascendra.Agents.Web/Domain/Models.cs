@@ -434,6 +434,17 @@ public sealed record CollectionMatrixRow(
     public decimal Total => Values.Sum();
 }
 
+public sealed record CollectionWeeklyMatrixRow(
+    string AgentKey,
+    string Agent,
+    string AgentId,
+    bool IsActive,
+    IReadOnlyList<int> Weeks,
+    IReadOnlyList<decimal> Values)
+{
+    public decimal Total => Values.Sum();
+}
+
 /// <summary>
 /// Marca elegida en una gráfica Plotly. Sólo conserva el cruce operativo que
 /// permite consultar el detalle en el servidor.
