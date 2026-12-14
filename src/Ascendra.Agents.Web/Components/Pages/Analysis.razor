@@ -33,16 +33,16 @@
         <div class="analysis-week-options">
             @foreach (var week in scope.Weeks)
             {
-                <label><input type="checkbox" checked="@_selectedWeeks.Contains(week)" @onchange="args => ToggleWeek(week, args)" /> S@week</label>
+                <label><input type="checkbox" checked="@_selectedWeeks.Contains(week)" @onchange="args => ToggleWeek(week, args)" /> @($"S{week}")</label>
             }
         </div>
     </div>
-    <div class="analysis-filter"><label for="analysis-days">Días de cobro</label><select id="analysis-days" multiple @bind="_selectedDays">@foreach (var day in DashboardQueries.Days) { <option value="@day">@day</option> }</select></div>
-    <div class="analysis-filter"><label for="analysis-products">Producto</label><select id="analysis-products" multiple @bind="_selectedProducts">@foreach (var value in Values(scope.Payments.Select(payment => payment.Product))) { <option value="@value">@value</option> }</select></div>
-    <div class="analysis-filter"><label for="analysis-concepts">Concepto</label><select id="analysis-concepts" multiple @bind="_selectedConcepts">@foreach (var value in Values(scope.Payments.Select(payment => payment.Concept))) { <option value="@value">@value</option> }</select></div>
-    <div class="analysis-filter"><label for="analysis-zones">Zona geográfica</label><select id="analysis-zones" multiple @bind="_selectedZones">@foreach (var value in Values(scope.Payments.Select(payment => payment.Zone))) { <option value="@value">@value</option> }</select></div>
-    <div class="analysis-filter"><label for="analysis-balances">Segmento de saldo</label><select id="analysis-balances" multiple @bind="_selectedBalances">@foreach (var value in BalanceSegments) { <option value="@value">@value</option> }</select></div>
-    <div class="analysis-filter"><label for="analysis-origins">Origen de cobranza</label><select id="analysis-origins" multiple @bind="_selectedOrigins"><option value="Gestores">Gestores</option><option value="Orgánico">Orgánico</option></select></div>
+    <AnalysisMultiSelect Id="analysis-days" Label="Días de cobro" Options="@DashboardQueries.Days" @bind-Selected="_selectedDays" />
+    <AnalysisMultiSelect Id="analysis-products" Label="Producto" Options="@Values(scope.Payments.Select(payment => payment.Product))" @bind-Selected="_selectedProducts" />
+    <AnalysisMultiSelect Id="analysis-concepts" Label="Concepto" Options="@Values(scope.Payments.Select(payment => payment.Concept))" @bind-Selected="_selectedConcepts" />
+    <AnalysisMultiSelect Id="analysis-zones" Label="Zona geográfica" Options="@Values(scope.Payments.Select(payment => payment.Zone))" @bind-Selected="_selectedZones" />
+    <AnalysisMultiSelect Id="analysis-balances" Label="Segmento de saldo" Options="@BalanceSegments" @bind-Selected="_selectedBalances" />
+    <AnalysisMultiSelect Id="analysis-origins" Label="Origen de cobranza" Options="@OriginOptions" @bind-Selected="_selectedOrigins" />
 
     <div class="analysis-pivot-heading"><span class="eyebrow">PIVOTE DE COMPARACIÓN</span><span>La métrica está fija en Cobranza.</span></div>
     <div class="analysis-filter"><label for="analysis-axis">Eje</label><select id="analysis-axis" @bind="_axis"><option value="product">Producto</option><option value="zone">Zona geográfica</option><option value="balance">Segmento de saldo</option><option value="origin">Origen de cobranza</option><option value="agent">Agente</option></select></div>
@@ -80,6 +80,7 @@
     private string _knownWeeks = string.Empty;
 
     private static readonly string[] BalanceSegments = ["Saldo bajo (< $20 mil)", "Saldo medio ($20 mil–< $60 mil)", "Saldo alto (≥ $60 mil)", "Sin saldo disponible"];
+    private static readonly string[] OriginOptions = ["Gestores", "Orgánico"];
     private string ViewTitle => _view switch { "trend" => "Tendencia de cobranza", "matrix" => "Matriz temporal de cobranza", _ => "Resumen de cobranza" };
 
     protected override void OnInitialized() => Snapshots.Changed += HandleSnapshotChanged;

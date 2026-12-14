@@ -1,0 +1,56 @@
+<div class="analysis-multi-select">
+    <label for="@Id">@Label</label>
+    <button id="@Id" type="button" class="analysis-multi-select__trigger" aria-haspopup="listbox" aria-expanded="@IsOpen" @onclick="ToggleOpen">
+        <span class="analysis-multi-select__summary">@Summary</span>
+        <span class="analysis-multi-select__chevron" aria-hidden="true">⌄</span>
+    </button>
+    @if (IsOpen)
+    {
+        <div class="analysis-multi-select__menu" role="listbox" aria-label="@Label" aria-multiselectable="true">
+            <div class="analysis-multi-select__actions">
+                <button type="button" @onclick="SelectAll">Seleccionar todo</button>
+                <button type="button" @onclick="ClearAll">Limpiar</button>
+            </div>
+            <div class="analysis-multi-select__options">
+                @foreach (var option in Options)
+                {
+                    <label class="analysis-multi-select__option">
+                        <input type="checkbox" checked="@IsSelected(option)" @onchange="args => ToggleOption(option, args)" />
+                        <span>@option</span>
+                    </label>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
+    [Parameter] public IReadOnlyList<string> Options { get; set; } = [];
+    [Parameter] public string[] Selected { get; set; } = [];
+    [Parameter] public EventCallback<string[]> SelectedChanged { get; set; }
+
+    private bool IsOpen { get; set; }
+    private string Summary => Selected.Length switch
+    {
+        0 => "Todos",
+        1 => Selected[0],
+        _ when Selected.Length == Options.Count => "Todos",
+        _ => $"{Selected.Length} seleccionados",
+    };
+
+    private void ToggleOpen() => IsOpen = !IsOpen;
+    private bool IsSelected(string option) => Selected.Contains(option, StringComparer.OrdinalIgnoreCase);
+
+    private async Task ToggleOption(string option, ChangeEventArgs args)
+    {
+        var next = Selected.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (bool.TryParse(args.Value?.ToString(), out var isSelected) && isSelected) next.Add(option);
+        else next.Remove(option);
+        await SelectedChanged.InvokeAsync(next.ToArray());
+    }
+
+    private Task SelectAll() => SelectedChanged.InvokeAsync(Options.ToArray());
+    private Task ClearAll() => SelectedChanged.InvokeAsync([]);
+}

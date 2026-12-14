@@ -8,8 +8,6 @@
 .analysis-filters { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.8rem; margin-bottom:1rem; }
 .analysis-filter { min-width:0; }
 .analysis-filter label { display:block; margin-bottom:.32rem; font-size:.78rem; font-weight:700; color:var(--text-muted); }
-.analysis-filter select { width:100%; min-height:2.55rem; padding:.48rem .6rem; border:1px solid rgba(96,137,181,.34); border-radius:.7rem; background:rgba(248,251,255,.78); color:var(--text-main); }
-.analysis-filter select[multiple] { min-height:3.05rem; }
 .analysis-week-options { display:flex; flex-wrap:wrap; gap:.38rem; max-height:3.1rem; overflow:auto; padding:.2rem; }
 .analysis-week-options label { display:flex; align-items:center; gap:.28rem; margin:0; padding:.32rem .48rem; border:1px solid rgba(96,137,181,.3); border-radius:.55rem; background:rgba(248,251,255,.65); white-space:nowrap; }
 .analysis-pivot-heading { grid-column:1/-1; display:flex; align-items:baseline; gap:.7rem; padding-top:.25rem; border-top:1px solid rgba(96,137,181,.2); }
