@@ -35,6 +35,15 @@ public sealed class DashboardQueries(ExcelSnapshotStore snapshots, DashboardSess
     private ScopedOperations? _teamScopeCache;
     private readonly Dictionary<(int Week, int TopCount), IReadOnlyList<WeeklyAgentRecoveryRank>> _rankingCache = [];
 
+    public static readonly IReadOnlyList<DailyProjectionMetric> DailyProjectionMetrics =
+    [
+        new("initial", "Monto inicial"),
+        new("weekly", "Monto semanal"),
+    ];
+
+    public static readonly IReadOnlyList<int> DailyProjectionValidationWindows = [3, 4, 5, 6];
+    public const int DailyProjectionDefaultValidationWindow = 4;
+
     public AgentDataSnapshot Snapshot => snapshots.Current;
 
     public ScopedOperations Scope()
@@ -697,6 +706,327 @@ public sealed class DashboardQueries(ExcelSnapshotStore snapshots, DashboardSess
         return new ChartModel(
         [new { type = "heatmap", z = values, x = weeks.Select(x => $"Semana {x}").ToArray(), y = rows.Select(x => x.Agent).ToArray(), text = rows.Select(x => x.Values.Select(MoneyLabel).ToArray()).ToArray(), texttemplate = "%{text}", colorscale = "Blues", xgap = 4, ygap = 4, zmin = 0d, zmax = Math.Max(values.SelectMany(x => x).DefaultIfEmpty(0d).Max(), 1d), colorbar = new { title = "Cobranza", thickness = 10 }, hovertemplate = "<b>Agente:</b> %{y}<br><b>%{x}</b><br>Cobranza: $%{z:,.2f}<extra></extra>" }],
         HeatmapLayout("Comparativo semanal por agente", rows.Length), Config());
+    }
+
+    /// <summary>
+    /// Replica el escenario diario del dashboard Python. La proyección usa
+    /// semanas cerradas, la mediana del mismo día y un ajuste por la promesa
+    /// objetivo ponderado por el cumplimiento resuelto.
+    /// </summary>
+    public (DailyProjectionContext Context, DailyProjectionValidation Validation) DailyProjection(
+        ScopedOperations scope,
+        DateOnly targetDate,
+        IReadOnlyList<int>? selectedWeeks,
+        string? metricKey,
+        int validationWindow = DailyProjectionDefaultValidationWindow)
+    {
+        var validation = DailyProjectionBacktest(scope, metricKey, validationWindow, targetDate);
+        var context = BuildDailyProjectionContext(scope, selectedWeeks, targetDate, metricKey, validation);
+        return (context, validation);
+    }
+
+    public IReadOnlyList<int> DefaultDailyProjectionWeeks(ScopedOperations scope, DateOnly targetDate)
+    {
+        var weeks = PaymentWeeks(scope).ToArray();
+        return CompletedProjectionWeeks(scope.Payments, weeks, targetDate).TakeLast(8).ToArray();
+    }
+
+    public ChartModel DailyProjectionChart(DailyProjectionContext context)
+    {
+        if (context.SelectedWeeks.Count == 0)
+            return EmptyChart("Proyección diaria", "Selecciona semanas cerradas de referencia.");
+
+        var fig = new List<object>();
+        var targetPosition = Array.IndexOf(Days, context.TargetDay);
+        var useViolin = context.SelectedWeeks.Count >= 8;
+        for (var position = 0; position < Days.Length; position++)
+        {
+            var day = Days[position];
+            var values = context.HistoricalCollectionsByDay.TryGetValue(day, out var daily)
+                ? daily
+                : Array.Empty<decimal>();
+            var target = string.Equals(day, context.TargetDay, StringComparison.OrdinalIgnoreCase);
+            var lineColor = target ? "#0a84ff" : "rgba(83,111,151,.55)";
+            var fillColor = target ? "rgba(10,132,255,.22)" : "rgba(83,111,151,.09)";
+            var pointColor = target ? "rgba(10,132,255,.86)" : "rgba(83,111,151,.58)";
+            var x = Enumerable.Repeat((double)position, values.Count).ToArray();
+            var y = values.Select(value => (double)value).ToArray();
+            var hover = $"<b>{day}</b><br>Cobranza histórica: $%{{y:,.2f}}<extra></extra>";
+            fig.Add(useViolin
+                ? new
+                {
+                    type = "violin", x, y, name = day, showlegend = false, points = "all", jitter = .22,
+                    pointpos = 0, line = new { color = lineColor }, fillcolor = fillColor,
+                    box = new { visible = true }, meanline = new { visible = true }, hovertemplate = hover,
+                }
+                : new
+                {
+                    type = "box", x, y, name = day, showlegend = false, boxpoints = "all", jitter = .24,
+                    pointpos = 0, line = new { color = lineColor, width = 2 }, fillcolor = fillColor,
+                    marker = new { color = pointColor, size = 7, opacity = .78 }, hovertemplate = hover,
+                });
+        }
+
+        fig.Add(new
+        {
+            type = "scatter", x = new[] { targetPosition - .075 }, y = new[] { (double)context.Projection },
+            mode = "markers", showlegend = false, hoverinfo = "skip",
+            marker = new { symbol = "circle", size = 28, color = "rgba(10,132,255,.13)", line = new { color = "rgba(10,132,255,.22)", width = 1 } },
+        });
+        fig.Add(new
+        {
+            type = "scatter", x = new[] { targetPosition - .075 }, y = new[] { (double)context.Projection },
+            name = "Proyección operativa", mode = "markers",
+            marker = new { symbol = "diamond", size = 16, color = "#0a84ff", line = new { color = "#ffffff", width = 2.4 } },
+            hovertemplate = $"<b>Proyección operativa</b><br>{context.TargetDay}: $%{{y:,.2f}}<extra></extra>",
+        });
+        fig.Add(new
+        {
+            type = "scatter", x = new[] { targetPosition + .075 }, y = new[] { (double)context.TargetAmount },
+            name = "Promesa objetivo", mode = "markers",
+            marker = new { symbol = "circle-open", size = 15, color = "#8b5cf6", line = new { width = 3 } },
+            hovertemplate = $"<b>Promesa objetivo</b><br>{context.TargetDay}: $%{{y:,.2f}}<extra></extra>",
+        });
+
+        var weeksLabel = string.Join(", ", context.SelectedWeeks);
+        var shapes = targetPosition >= 0
+            ? new[] { new { type = "rect", x0 = targetPosition - .43, x1 = targetPosition + .43, y0 = 0d, y1 = 1d, xref = "x", yref = "paper", line = new { width = 1, color = "rgba(10,132,255,.15)" }, fillcolor = "rgba(10,132,255,.07)", layer = "below" } }
+            : Array.Empty<object>();
+        var layout = new
+        {
+            title = new { text = $"Distribución histórica · Semanas {weeksLabel}", x = .5, xanchor = "center" },
+            height = 520, margin = new { l = 86, r = 46, t = 96, b = 78 },
+            paper_bgcolor = "rgba(0,0,0,0)", plot_bgcolor = "rgba(0,0,0,0)", font = new { color = "#1e3a5f" },
+            boxmode = "group", shapes,
+            legend = new { orientation = "h", yanchor = "bottom", y = 1.02, xanchor = "center", x = .5 },
+            xaxis = new { title = (string?)null, tickmode = "array", tickvals = Enumerable.Range(0, Days.Length).ToArray(), ticktext = Days, range = new[] { -.55, Days.Length - .45 }, fixedrange = true },
+            yaxis = new { title = "Cobranza recibida", tickprefix = "$", separatethousands = true, rangemode = "tozero" },
+            annotations = new[] { new { text = $"Distribución: {(useViolin ? "violín" : "caja y puntos")} · {context.SelectedWeeks.Count} semanas", xref = "paper", yref = "paper", x = .01, y = 1.12, showarrow = false, font = new { size = 11, color = "#718096" }, align = "left" } },
+        };
+        return new ChartModel(fig.ToArray(), layout, Config());
+    }
+
+    public ChartModel DailyValidationChart(DailyProjectionValidation validation)
+    {
+        if (validation.Points.Count == 0)
+            return EmptyChart("Validación histórica", "Aún no hay días cerrados suficientes para validar el modelo.");
+
+        var points = validation.Points.TakeLast(14).ToArray();
+        var labels = points.Select(point => point.Date.ToString("dd/MM", CultureInfo.GetCultureInfo("es-MX"))).ToArray();
+        var lower = points.Select(point => (double)Math.Max(0m, point.Projection + validation.ResidualP10)).ToArray();
+        var upper = points.Select((point, index) => Math.Max(lower[index], (double)(point.Projection + validation.ResidualP90))).ToArray();
+        var projection = points.Select(point => (double)point.Projection).ToArray();
+        var actual = points.Select(point => (double)point.Actual).ToArray();
+        var customData = points.Select(point => new object[] { (double)point.Error, (double)point.AbsoluteError }).ToArray();
+        var data = new object[]
+        {
+            new { type = "scatter", x = labels, y = upper, mode = "lines", name = "Banda empírica 80%", line = new { width = 0, color = "rgba(139,92,246,0)" }, hoverinfo = "skip", showlegend = false },
+            new { type = "scatter", x = labels, y = lower, mode = "lines", name = "Banda empírica 80%", line = new { width = 0, color = "rgba(139,92,246,0)" }, fill = "tonexty", fillcolor = "rgba(139,92,246,.11)", hoverinfo = "skip" },
+            new { type = "scatter", x = labels, y = actual, mode = "lines+markers", name = "Cobranza real", line = new { color = "#0a84ff", width = 3 }, marker = new { size = 7, color = "#0a84ff" }, hovertemplate = "<b>%{x}</b><br>Cobranza real: $%{y:,.2f}<extra></extra>" },
+            new { type = "scatter", x = labels, y = projection, mode = "lines+markers", name = "Proyección", line = new { color = "#8b5cf6", width = 2.5, dash = "dot" }, marker = new { size = 6, color = "#8b5cf6" }, customdata = customData, hovertemplate = "<b>%{x}</b><br>Proyección: $%{y:,.2f}<br>Error: $%{customdata[0]:,.2f}<br>Error absoluto: $%{customdata[1]:,.2f}<extra></extra>" },
+        };
+        var layout = new
+        {
+            title = new { text = $"Estimado contra cobranza real · últimos {points.Length} días", x = .015, xanchor = "left" },
+            height = 365, margin = new { l = 72, r = 30, t = 62, b = 58 }, paper_bgcolor = "rgba(0,0,0,0)", plot_bgcolor = "rgba(0,0,0,0)",
+            legend = new { orientation = "h", yanchor = "bottom", y = 1.03, xanchor = "right", x = 1d }, hovermode = "x unified",
+            yaxis = new { title = "Cobranza", tickprefix = "$", separatethousands = true, rangemode = "tozero" }, xaxis = new { title = (string?)null, type = "category", fixedrange = true },
+        };
+        return new ChartModel(data, layout, Config());
+    }
+
+    public string DailyProjectionMethod(DailyProjectionContext context, DailyProjectionValidation validation)
+    {
+        var references = context.SelectedWeeks.Count == 0 ? "ninguna" : string.Join(", ", context.SelectedWeeks);
+        var exclusion = context.ExcludedWeeks.Count == 0
+            ? string.Empty
+            : $" Se excluyeron las semanas {string.Join(", ", context.ExcludedWeeks)} porque aún no estaban cerradas.";
+        var calibration = validation.UsesCalibration
+            ? $" Se añadió una corrección por sesgo de {Currency(validation.NextBiasCorrection)} porque redujo el WAPE histórico."
+            : " La corrección por sesgo no se activó porque no redujo el WAPE histórico.";
+        return $"Semanas cerradas: {references}. La base es la mediana de cobranza del mismo día; la diferencia entre la promesa objetivo ({context.MetricLabel.ToLowerInvariant()}) y la mediana prometida se pondera por el cumplimiento resuelto. Vigentes no entran al denominador; Robadas y Duplicadas se excluyen.{calibration}{exclusion}";
+    }
+
+    public string DailyProjectionCutoffLabel(ScopedOperations scope, DateOnly targetDate)
+    {
+        var cutoff = ProjectionCutoff(scope, targetDate);
+        return cutoff.ToString("HH:mm", CultureInfo.GetCultureInfo("es-MX"));
+    }
+
+    private DailyProjectionContext BuildDailyProjectionContext(
+        ScopedOperations scope,
+        IReadOnlyList<int>? selectedWeeks,
+        DateOnly targetDate,
+        string? metricKey,
+        DailyProjectionValidation? validation)
+    {
+        var metric = DailyProjectionMetrics.FirstOrDefault(x => x.Key.Equals(metricKey ?? "initial", StringComparison.OrdinalIgnoreCase)) ?? DailyProjectionMetrics[0];
+        var availableWeeks = PaymentWeeks(scope).ToArray();
+        var requested = (selectedWeeks is { Count: > 0 } ? selectedWeeks : DefaultDailyProjectionWeeks(scope, targetDate))
+            .Where(availableWeeks.Contains).Distinct().Order().ToArray();
+        var completed = CompletedProjectionWeeks(scope.Payments, requested, targetDate).ToArray();
+        var excluded = requested.Except(completed).Order().ToArray();
+        var targetDay = DayName(targetDate);
+        var collectionsByDay = Days.ToDictionary(
+            day => day,
+            day => (IReadOnlyList<decimal>)completed.Select(week => scope.Payments
+                .Where(payment => payment.Week == week && ProjectionPaymentDay(payment).Equals(day, StringComparison.OrdinalIgnoreCase))
+                .Sum(payment => payment.Recovery)).ToArray(),
+            StringComparer.OrdinalIgnoreCase);
+        var historicalCollections = collectionsByDay[targetDay];
+        var cutoff = ProjectionCutoff(scope, targetDate);
+        var historicalPromises = scope.Promises
+            .Where(promise => promise.PromiseDate.HasValue
+                && completed.Contains(PromiseWeek(promise) ?? -1)
+                && !IsExcludedProjectionStatus(promise.Status)
+                && PromiseCreatedBefore(promise, cutoff))
+            .ToArray();
+        var sameDayPromises = historicalPromises.Where(promise => DayName(promise.PromiseDate).Equals(targetDay, StringComparison.OrdinalIgnoreCase)).ToArray();
+        var historicalPromised = completed.Select(week => sameDayPromises
+            .Where(promise => PromiseWeek(promise) == week)
+            .Sum(promise => PromiseAmount(promise, metric.Key))).ToArray();
+        var targetAmount = scope.Promises
+            .Where(promise => promise.PromiseDate == targetDate
+                && !IsExcludedProjectionStatus(promise.Status)
+                && PromiseCreatedBefore(promise, cutoff))
+            .Sum(promise => PromiseAmount(promise, metric.Key));
+        var resolved = sameDayPromises.Where(promise => IsResolvedProjectionStatus(promise.Status)).ToArray();
+        var paid = resolved.Count(promise => IsPaidProjectionStatus(promise.Status));
+        var successRate = resolved.Length == 0 ? null : (double?)paid / resolved.Length;
+        var resolvedAmount = resolved.Sum(promise => PromiseAmount(promise, metric.Key));
+        var paidAmount = resolved.Where(promise => IsPaidProjectionStatus(promise.Status)).Sum(promise => PromiseAmount(promise, metric.Key));
+        var amountSuccessRate = resolvedAmount == 0m ? null : (double?)((double)paidAmount / (double)resolvedAmount);
+        var collectionMedian = Median(historicalCollections);
+        var promisedMedian = Median(historicalPromised);
+        var adjustment = (targetAmount - promisedMedian) * (decimal)(successRate ?? 0d);
+        var baseProjection = Math.Max(0m, collectionMedian + adjustment);
+        var biasCorrection = validation?.UsesCalibration == true ? validation.NextBiasCorrection : 0m;
+        var projection = Math.Max(0m, baseProjection + biasCorrection);
+        return new DailyProjectionContext(
+            metric.Key, metric.Label, targetDate, targetDay, requested, completed, excluded, collectionsByDay,
+            targetAmount, collectionMedian, Quantile(historicalCollections, .25), Quantile(historicalCollections, .75),
+            promisedMedian, resolved.Length, resolved.Count(promise => IsFailedProjectionStatus(promise.Status)),
+            resolved.Length == 0 ? null : 1d - (successRate ?? 0d), amountSuccessRate,
+            baseProjection, biasCorrection, projection, validation?.UsesCalibration == true ? "Modelo calibrado" : "Modelo base");
+    }
+
+    private DailyProjectionValidation DailyProjectionBacktest(
+        ScopedOperations scope,
+        string? metricKey,
+        int referenceWindow,
+        DateOnly beforeDate)
+    {
+        if (!DailyProjectionValidationWindows.Contains(referenceWindow)) referenceWindow = DailyProjectionDefaultValidationWindow;
+        var datedPayments = scope.Payments.Where(payment => payment.ReceivedOn.HasValue).ToArray();
+        if (datedPayments.Length == 0) return EmptyDailyProjectionValidation(referenceWindow);
+        var today = OperationalClock.Date(DateTimeOffset.UtcNow);
+        var historyEnd = datedPayments.Max(payment => payment.ReceivedOn!.Value);
+        if (today.AddDays(-1) < historyEnd) historyEnd = today.AddDays(-1);
+        if (beforeDate.AddDays(-1) < historyEnd) historyEnd = beforeDate.AddDays(-1);
+        var historyStart = datedPayments.Min(payment => payment.ReceivedOn!.Value);
+        if (historyEnd < historyStart) return EmptyDailyProjectionValidation(referenceWindow);
+        var rows = new List<DailyProjectionValidationPoint>();
+        for (var date = historyStart; date <= historyEnd; date = date.AddDays(1))
+        {
+            var references = CompletedProjectionWeeks(scope.Payments, PaymentWeeks(scope).ToArray(), date).TakeLast(referenceWindow).ToArray();
+            if (references.Length < referenceWindow) continue;
+            var context = BuildDailyProjectionContext(scope, references, date, metricKey, null);
+            if (context.SelectedWeeks.Count < referenceWindow) continue;
+            var actual = datedPayments.Where(payment => payment.ReceivedOn == date).Sum(payment => payment.Recovery);
+            rows.Add(new DailyProjectionValidationPoint(date, actual, context.BaseProjection, 0m, context.BaseProjection, context.BaseProjection, context.BaseProjection - actual, Math.Abs(context.BaseProjection - actual)));
+        }
+        if (rows.Count == 0) return EmptyDailyProjectionValidation(referenceWindow);
+
+        var residuals = rows.Select(row => row.Actual - row.BaseProjection).ToArray();
+        var calibratedRows = new List<DailyProjectionValidationPoint>(rows.Count);
+        for (var index = 0; index < rows.Count; index++)
+        {
+            var prior = residuals.Take(index).TakeLast(14).ToArray();
+            var correction = prior.Length >= 8 ? Median(prior) : 0m;
+            var calibrated = Math.Max(0m, rows[index].BaseProjection + correction);
+            calibratedRows.Add(rows[index] with { BiasCorrection = correction, CalibratedProjection = calibrated });
+        }
+        var baseWape = Wape(calibratedRows.Select(row => row.BaseProjection), calibratedRows.Select(row => row.Actual));
+        var calibratedWape = Wape(calibratedRows.Select(row => row.CalibratedProjection), calibratedRows.Select(row => row.Actual));
+        // El desplazamiento de una fila y min_periods=8 hacen válida la
+        // primera corrección en el noveno día del histórico.
+        var calibrationDays = Math.Max(0, calibratedRows.Count - 8);
+        var useCalibration = calibrationDays >= 8 && calibratedWape < baseWape;
+        var finalRows = calibratedRows.Select(row =>
+        {
+            var projection = useCalibration ? row.CalibratedProjection : row.BaseProjection;
+            var error = projection - row.Actual;
+            return row with { Projection = projection, Error = error, AbsoluteError = Math.Abs(error) };
+        }).ToArray();
+        var finalResiduals = finalRows.Select(row => row.Actual - row.Projection).ToArray();
+        var nextBias = useCalibration && finalRows.Length >= 8 ? Median(residuals.TakeLast(14).ToArray()) : 0m;
+        return new DailyProjectionValidation(
+            finalRows, referenceWindow, finalRows.Length,
+            finalRows.Length == 0 ? 0m : finalRows.Average(row => row.AbsoluteError),
+            Wape(finalRows.Select(row => row.Projection), finalRows.Select(row => row.Actual)),
+            finalRows.Length == 0 ? 0m : finalRows.Average(row => row.Error),
+            Quantile(finalResiduals, .10), Quantile(finalResiduals, .90), baseWape, calibratedWape,
+            calibrationDays, nextBias, useCalibration, useCalibration ? "Modelo calibrado" : "Modelo base");
+    }
+
+    private static DailyProjectionValidation EmptyDailyProjectionValidation(int window) =>
+        new([], window, 0, 0m, 0d, 0m, 0m, 0m, 0d, 0d, 0, 0m, false, "Modelo base");
+
+    private static IEnumerable<int> PaymentWeeks(ScopedOperations scope) => scope.Payments
+        .Select(payment => payment.Week).Where(week => week.HasValue).Select(week => week!.Value).Distinct().Order();
+
+    private static IEnumerable<int> CompletedProjectionWeeks(
+        IReadOnlyList<PaymentRecord> payments,
+        IEnumerable<int> requestedWeeks,
+        DateOnly target)
+    {
+        var dataAsOf = payments.Where(payment => payment.ReceivedOn.HasValue).Select(payment => payment.ReceivedOn!.Value).DefaultIfEmpty(DateOnly.MinValue).Max();
+        foreach (var week in requestedWeeks.Distinct().Order())
+        {
+            var firstDate = payments.Where(payment => payment.Week == week && payment.ReceivedOn.HasValue).Select(payment => payment.ReceivedOn!.Value).Order().FirstOrDefault();
+            if (firstDate == default) continue;
+            var mondayIndex = ((int)firstDate.DayOfWeek + 6) % 7;
+            var weekEnd = firstDate.AddDays(6 - mondayIndex);
+            if (weekEnd < target && weekEnd <= dataAsOf) yield return week;
+        }
+    }
+
+    private static DateTime ProjectionCutoff(ScopedOperations scope, DateOnly target)
+    {
+        var now = OperationalClock.LocalDateTime(DateTimeOffset.UtcNow);
+        if (target >= OperationalClock.Date(DateTimeOffset.UtcNow)) return now;
+        var latestTime = scope.Promises.Where(promise => promise.SourceCreatedAt.HasValue).Select(promise => promise.SourceCreatedAt!.Value.TimeOfDay).DefaultIfEmpty(new TimeSpan(23, 59, 59)).Max();
+        return target.ToDateTime(TimeOnly.MinValue).Add(latestTime);
+    }
+
+    private static bool PromiseCreatedBefore(PromiseRecord promise, DateTime cutoff) => promise.SourceCreatedAt.HasValue
+        ? promise.SourceCreatedAt.Value <= cutoff
+        : promise.CreatedOn.HasValue && promise.CreatedOn.Value <= DateOnly.FromDateTime(cutoff);
+
+    private static bool IsExcludedProjectionStatus(string status) => IsStatus(status, "duplicada", "robada");
+    private static bool IsResolvedProjectionStatus(string status) => IsStatus(status, "activa", "incumplida");
+    private static bool IsPaidProjectionStatus(string status) => IsStatus(status, "activa");
+    private static bool IsFailedProjectionStatus(string status) => IsStatus(status, "incumplida");
+    private static string ProjectionPaymentDay(PaymentRecord payment) => !string.IsNullOrWhiteSpace(payment.Day) ? payment.Day : DayName(payment.ReceivedOn);
+    private static decimal PromiseAmount(PromiseRecord promise, string metricKey) => metricKey.Equals("weekly", StringComparison.OrdinalIgnoreCase) ? promise.WeeklyAmount : promise.InitialAmount;
+    private static double Wape(IEnumerable<decimal> predictions, IEnumerable<decimal> actuals)
+    {
+        var predicted = predictions.ToArray();
+        var observed = actuals.ToArray();
+        var total = observed.Sum();
+        return total == 0m ? 0d : (double)predicted.Zip(observed, (estimate, actual) => Math.Abs(estimate - actual)).Sum() / (double)total;
+    }
+    private static decimal Median(IEnumerable<decimal> values) => Quantile(values, .5);
+    private static decimal Quantile(IEnumerable<decimal> values, double quantile)
+    {
+        var ordered = values.Order().ToArray();
+        if (ordered.Length == 0) return 0m;
+        var position = (ordered.Length - 1) * quantile;
+        var lower = (int)Math.Floor(position);
+        var upper = (int)Math.Ceiling(position);
+        if (lower == upper) return ordered[lower];
+        var fraction = (decimal)(position - lower);
+        return ordered[lower] + (ordered[upper] - ordered[lower]) * fraction;
     }
 
     private ChartModel RecoveryMatrix(ScopedOperations scope, int week, IReadOnlyList<string> dimensions, string dimensionLabel, string title, string? selectedAgent)

@@ -30,7 +30,45 @@ public sealed class DashboardQueriesTests
             });
     }
 
+    [Fact]
+    public void DailyProjection_UsesSameDayMedianAndResolvedPromiseRate()
+    {
+        var payments = new[]
+        {
+            Payment("cliente-uno", new DateOnly(2026, 3, 3), 10, 100m),
+            Payment("cliente-uno", new DateOnly(2026, 3, 10), 11, 200m),
+            Payment("cliente-uno", new DateOnly(2026, 3, 17), 12, 300m),
+            Payment("cliente-uno", new DateOnly(2026, 3, 24), 13, 400m),
+            Payment("cliente-uno", new DateOnly(2026, 3, 31), 14, 0m),
+        };
+        var promises = new[]
+        {
+            Promise("p10", new DateOnly(2026, 3, 3), 100m, "Activa"),
+            Promise("p11", new DateOnly(2026, 3, 10), 100m, "Activa"),
+            Promise("p12", new DateOnly(2026, 3, 17), 100m, "Incumplida"),
+            Promise("p13", new DateOnly(2026, 3, 24), 100m, "Vigente"),
+            Promise("p14", new DateOnly(2026, 3, 31), 250m, "Vigente"),
+        };
+        var scope = new ScopedOperations(payments, promises, [], [10, 11, 12, 13, 14]);
+        var queries = new DashboardQueries(null!, new DashboardSession());
+
+        var result = queries.DailyProjection(scope, new DateOnly(2026, 3, 31), [10, 11, 12, 13], "initial", 4);
+
+        Assert.Equal(250m, result.Context.HistoricalCollectionMedian);
+        Assert.Equal(100m, result.Context.HistoricalPromisedMedian);
+        Assert.Equal(250m, result.Context.TargetAmount);
+        Assert.NotNull(result.Context.FailureRate);
+        Assert.Equal(2d / 3d, 1d - result.Context.FailureRate!.Value, 6);
+        Assert.Equal(350m, Math.Round(result.Context.BaseProjection, 2));
+        Assert.Equal(350m, Math.Round(result.Context.Projection, 2));
+        Assert.Equal(4, result.Context.SelectedWeeks.Count);
+    }
+
+    private static PromiseRecord Promise(string id, DateOnly date, decimal initialAmount, string status) => new(
+        id, "cliente-uno", "Cliente de prueba", string.Empty, "Agente de prueba", "agent-1", date,
+        initialAmount, 0m, "Tipo", 1, date, status);
+
     private static PaymentRecord Payment(string clientId, DateOnly receivedOn, int week, decimal recovery) => new(
         "Agente de prueba", "agent-1", receivedOn, "Producto", string.Empty, recovery, week,
-        clientId, "Cliente de prueba", "Lunes", string.Empty, string.Empty, string.Empty, string.Empty);
+        clientId, "Cliente de prueba", DashboardQueries.DayName(receivedOn), string.Empty, string.Empty, string.Empty, string.Empty);
 }

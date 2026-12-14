@@ -365,6 +365,61 @@ public sealed record ScopedOperations(
     IReadOnlyList<PortfolioRecord> Portfolio,
     IReadOnlyList<int> Weeks);
 
+/// <summary>
+/// Definición de la métrica de promesa usada por la proyección diaria de
+/// Gerencia. Mantiene el mismo contrato que el dashboard Python.
+/// </summary>
+public sealed record DailyProjectionMetric(string Key, string Label);
+
+public sealed record DailyProjectionValidationPoint(
+    DateOnly Date,
+    decimal Actual,
+    decimal BaseProjection,
+    decimal BiasCorrection,
+    decimal CalibratedProjection,
+    decimal Projection,
+    decimal Error,
+    decimal AbsoluteError);
+
+public sealed record DailyProjectionValidation(
+    IReadOnlyList<DailyProjectionValidationPoint> Points,
+    int Window,
+    int ValidDays,
+    decimal MeanAbsoluteError,
+    double Wape,
+    decimal Bias,
+    decimal ResidualP10,
+    decimal ResidualP90,
+    double BaseWape,
+    double CalibratedWape,
+    int CalibrationDays,
+    decimal NextBiasCorrection,
+    bool UsesCalibration,
+    string ModelLabel);
+
+public sealed record DailyProjectionContext(
+    string MetricKey,
+    string MetricLabel,
+    DateOnly TargetDate,
+    string TargetDay,
+    IReadOnlyList<int> RequestedWeeks,
+    IReadOnlyList<int> SelectedWeeks,
+    IReadOnlyList<int> ExcludedWeeks,
+    IReadOnlyDictionary<string, IReadOnlyList<decimal>> HistoricalCollectionsByDay,
+    decimal TargetAmount,
+    decimal HistoricalCollectionMedian,
+    decimal CollectionQ1,
+    decimal CollectionQ3,
+    decimal HistoricalPromisedMedian,
+    int HistoricalPromiseCount,
+    int FailedPromiseCount,
+    double? FailureRate,
+    double? AmountSuccessRate,
+    decimal BaseProjection,
+    decimal BiasCorrection,
+    decimal Projection,
+    string ModelLabel);
+
 public sealed record MetricCard(string Label, string Value, string Supporting, string Tone = "neutral");
 
 public sealed record ChartModel(object[] Data, object Layout, object? Config = null);
