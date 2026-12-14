@@ -90,7 +90,18 @@
         var key = string.Join(',', scope.Weeks);
         if (key == _knownWeeks) return;
         _knownWeeks = key;
-        _selectedWeeks = scope.Weeks.Count == 0 ? [] : [Queries.CurrentWeek(scope)];
+        _selectedWeeks = scope.Weeks.Count == 0 ? [] : [LatestWeekWithRecovery(scope)];
+    }
+
+    private static int LatestWeekWithRecovery(ScopedOperations scope)
+    {
+        var weeksWithRecovery = scope.Payments
+            .Where(payment => payment.Recovery > 0m && payment.Week.HasValue)
+            .Select(payment => payment.Week!.Value)
+            .Distinct()
+            .Order()
+            .ToArray();
+        return weeksWithRecovery.Length > 0 ? weeksWithRecovery[^1] : scope.Weeks.LastOrDefault();
     }
 
     private IEnumerable<PaymentRecord> ApplyFilters(IEnumerable<PaymentRecord> source, IReadOnlyDictionary<string, PortfolioRecord> portfolio)
