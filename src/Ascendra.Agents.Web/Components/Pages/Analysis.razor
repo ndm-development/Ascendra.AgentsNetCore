@@ -170,11 +170,18 @@
         var rows = pairs.Take(24).ToArray();
         var z = rows.Select(pair => time.Select(label => (double)payments.Where(payment => string.Equals(DimensionValue(payment, _axis, portfolio), pair.Axis, StringComparison.OrdinalIgnoreCase) && (!useSeries || string.Equals(DimensionValue(payment, _series, portfolio), pair.Series, StringComparison.OrdinalIgnoreCase)) && (multiWeek ? $"S{payment.Week}" == label : string.Equals(PaymentDay(payment), label, StringComparison.OrdinalIgnoreCase))).Sum(payment => payment.Recovery)).ToArray()).ToArray();
         var text = z.Select(row => row.Select(value => value == 0d ? "$0" : DashboardQueries.Currency((decimal)value)).ToArray()).ToArray();
-        return new ChartModel([new { type = "heatmap", z, text, texttemplate = "%{text}", textfont = new { color = "#13233a", size = 11 }, x = time, y = rows.Select(useSeriesLabel).ToArray(), colorscale = "Blues", hovertemplate = "%{y}<br>%{x}<br>Cobranza: $%{z:,.2f}<extra></extra>" }], Layout("Matriz temporal de cobranza", Math.Max(430, 170 + rows.Length * 24), false, currencyAxis: false));
+        var maxValue = z.SelectMany(row => row).DefaultIfEmpty(0d).Max();
+        var annotations = rows.SelectMany((row, rowIndex) => time.Select((label, columnIndex) =>
+        {
+            var value = z[rowIndex][columnIndex];
+            var color = maxValue > 0d && value / maxValue > .55d ? "#13233a" : "#ffffff";
+            return (object)new { x = label, y = useSeriesLabel(row), text = text[rowIndex][columnIndex], showarrow = false, font = new { color, size = 10 } };
+        })).ToArray();
+        return new ChartModel([new { type = "heatmap", z, x = time, y = rows.Select(useSeriesLabel).ToArray(), colorscale = "Blues", hovertemplate = "%{y}<br>%{x}<br>Cobranza: $%{z:,.2f}<extra></extra>" }], Layout("Matriz temporal de cobranza", Math.Max(430, 170 + rows.Length * 24), false, currencyAxis: false, annotations));
     }
 
     private static readonly string[] ChartColors = ["#2878d4", "#1c8b75", "#7567c7", "#c4773d", "#4d9bbd", "#bb5f79"];
-    private static object Layout(string title, int height, bool legend, bool currencyAxis) => new { title = new { text = title, x = .015 }, height, margin = new { l = 92, r = 28, t = 70, b = 92 }, paper_bgcolor = "rgba(0,0,0,0)", plot_bgcolor = "rgba(0,0,0,0)", font = new { color = "#17233b" }, showlegend = legend, legend = new { orientation = "h", y = -0.2 }, xaxis = new { fixedrange = true }, yaxis = new { fixedrange = true, tickprefix = currencyAxis ? "$" : string.Empty } };
+    private static object Layout(string title, int height, bool legend, bool currencyAxis, object[]? annotations = null) => new { title = new { text = title, x = .015 }, height, margin = new { l = 92, r = 28, t = 70, b = 92 }, paper_bgcolor = "rgba(0,0,0,0)", plot_bgcolor = "rgba(0,0,0,0)", font = new { color = "#17233b" }, showlegend = legend, legend = new { orientation = "h", y = -0.2 }, xaxis = new { fixedrange = true }, yaxis = new { fixedrange = true, tickprefix = currencyAxis ? "$" : string.Empty }, annotations = annotations ?? Array.Empty<object>() };
     private static ChartModel EmptyChart(string message) => new([new { type = "scatter", x = Array.Empty<string>(), y = Array.Empty<double>() }], new { height = 360, paper_bgcolor = "rgba(0,0,0,0)", plot_bgcolor = "rgba(0,0,0,0)", annotations = new[] { new { text = message, showarrow = false, x = .5, y = .5, xref = "paper", yref = "paper" } } });
 
     private string SelectedPeriodLabel(ScopedOperations scope) => _selectedWeeks.Count == 0 ? "Todas las semanas" : string.Join(" · ", _selectedWeeks.Order().Select(week => $"Semana {week}"));
