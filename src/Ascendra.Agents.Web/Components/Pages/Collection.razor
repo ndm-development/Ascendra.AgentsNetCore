@@ -46,7 +46,7 @@
                 <tbody>
                     @foreach (var row in weeklyRows)
                     {
-                        <tr><th scope="row"><span>@row.Agent</span></th>@for (var index = 0; index < row.Values.Count; index++) { var value = row.Values[index]; <td class="collection-cell" style="@CellStyle(value, weeklyMaxValue)"><span class="collection-cell__value">@(value == 0m ? "—" : DashboardQueries.Currency(value))</span></td> }<td class="collection-total">@DashboardQueries.Currency(row.Total)</td></tr>
+                        <tr><th scope="row"><span>@row.Agent</span></th>@for (var index = 0; index < row.Values.Count; index++) { var value = row.Values[index]; <td class="@CellClass(value, weeklyMaxValue)" style="@CellStyle(value, weeklyMaxValue)"><span class="collection-cell__value">@(value == 0m ? "—" : DashboardQueries.Currency(value))</span></td> }<td class="collection-total">@DashboardQueries.Currency(row.Total)</td></tr>
                     }
                 </tbody>
             </table>
@@ -64,7 +64,7 @@
                             {
                                 var dayIndex = index;
                                 var value = row.Values[dayIndex];
-                                <td class="collection-cell" style="@CellStyle(value, maxValue)"><button type="button" class="collection-cell__button" @onclick="() => SelectCell(row.AgentKey, DashboardQueries.Days[dayIndex])" aria-label="@($"{row.Agent}, {DashboardQueries.Days[dayIndex]}, {DashboardQueries.Currency(value)}")">@(value == 0m ? "—" : DashboardQueries.Currency(value))</button></td>
+                                <td class="@CellClass(value, maxValue)" style="@CellStyle(value, maxValue)"><button type="button" class="collection-cell__button" @onclick="() => SelectCell(row.AgentKey, DashboardQueries.Days[dayIndex])" aria-label="@($"{row.Agent}, {DashboardQueries.Days[dayIndex]}, {DashboardQueries.Currency(value)}")">@(value == 0m ? "—" : DashboardQueries.Currency(value))</button></td>
                             }
                             <td class="collection-total">@DashboardQueries.Currency(row.Total)</td>
                         </tr>
@@ -154,6 +154,9 @@
 
     private static string CellStyle(decimal value, decimal max) =>
         $"--collection-intensity:{(max <= 0m ? 0d : (double)(value / max)).ToString("0.###", CultureInfo.InvariantCulture)}";
+
+    private static string CellClass(decimal value, decimal max) =>
+        max > 0m && value / max >= .58m ? "collection-cell collection-cell--strong" : "collection-cell";
 
     private void HandleSnapshotChanged() => InvokeAsync(StateHasChanged);
 
