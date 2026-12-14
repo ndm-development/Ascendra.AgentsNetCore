@@ -10,7 +10,6 @@ namespace Ascendra.Agents.Web.Services;
 /// </summary>
 public sealed class ReferenceContactService(
     PostgresDatabase database,
-    OperationalProcessingService processing,
     ExcelSnapshotStore snapshots)
 {
     public static readonly IReadOnlyList<string> Relationships =
@@ -81,14 +80,36 @@ public sealed class ReferenceContactService(
                 await insert.ExecuteNonQueryAsync(cancellationToken);
             }
 
+            // Mantiene disponible el contacto en el corte actual sin lanzar
+            // un recálculo de pagos y promesas. El proceso nocturno volverá a
+            // reconstruir esta fila desde crm_referencias_manuales.
+            await using (var operationalContact = new NpgsqlCommand("""
+                INSERT INTO crm_contactos_operativos (
+                    clave_contacto, cliente_unico, telefono, nombre_referencia,
+                    parentesco, origen, primera_ejecucion, ultima_ejecucion,
+                    primera_visto_en, ultimo_visto_en)
+                SELECT concat_ws(E'\\x1f', @client, @phone, '', @relationship, 'Referencia'),
+                       @client, @phone, '', @relationship, 'Referencia',
+                       actual.id_ejecucion, actual.id_ejecucion, now(), now()
+                FROM crm_proceso_actual actual
+                WHERE actual.id=true
+                ON CONFLICT (clave_contacto) DO UPDATE SET
+                    ultima_ejecucion=excluded.ultima_ejecucion,
+                    ultimo_visto_en=excluded.ultimo_visto_en;
+                """, connection, transaction))
+            {
+                operationalContact.Parameters.AddWithValue("client", normalizedClientId);
+                operationalContact.Parameters.AddWithValue("phone", normalizedPhone);
+                operationalContact.Parameters.AddWithValue("relationship", normalizedRelationship);
+                await operationalContact.ExecuteNonQueryAsync(cancellationToken);
+            }
+
             await transaction.CommitAsync(cancellationToken);
         }
         catch (PostgresException exception) when (exception.SqlState == "23505")
         {
             throw new InvalidOperationException("Ese número ya está relacionado con este CLIENTE_UNICO.", exception);
         }
-
-        await processing.ProcessAsync(OperationalClock.Date(DateTimeOffset.UtcNow), cancellationToken);
-        await snapshots.RefreshAsync(cancellationToken);
+        snapshots.AppendReference(normalizedClientId, normalizedPhone, normalizedRelationship);
     }
 }

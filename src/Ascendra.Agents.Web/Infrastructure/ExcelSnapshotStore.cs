@@ -36,6 +36,47 @@ public sealed class ExcelSnapshotStore(
     public DataHealth Health => Volatile.Read(ref _health);
     public int RefreshSeconds => Math.Clamp(options.CurrentValue.RefreshSeconds, 15, 900);
 
+    /// <summary>
+    /// Publica de inmediato un contacto capturado desde la búsqueda. La fila
+    /// ya quedó confirmada en PostgreSQL; el siguiente corte operativo la
+    /// materializará de nuevo, pero la pantalla no debe esperar ese recálculo.
+    /// </summary>
+    public void AppendReference(string clientId, string phone, string relationship)
+    {
+        var current = Current;
+        if (current == AgentDataSnapshot.Empty
+            || current.ContactsByClientId.TryGetValue(clientId, out var clientContacts)
+                && clientContacts.Any(contact => contact.Phone.Equals(phone, StringComparison.Ordinal)))
+        {
+            return;
+        }
+
+        var existing = current.ContactsByClientId.TryGetValue(clientId, out clientContacts)
+            ? clientContacts.FirstOrDefault()
+            : null;
+        var portfolio = current.PortfolioByClientId.TryGetValue(clientId, out var clientPortfolio)
+            ? clientPortfolio
+            : null;
+        var contact = new ContactRecord(
+            clientId,
+            phone,
+            string.Empty,
+            relationship,
+            existing?.ClientName ?? portfolio?.ClientName ?? string.Empty,
+            existing?.Product ?? portfolio?.Product ?? string.Empty,
+            existing?.TotalBalance ?? portfolio?.TotalBalance,
+            existing?.Status ?? portfolio?.Status ?? "Activo",
+            "Referencia");
+        var next = current with
+        {
+            Version = $"{current.Version}:reference:{Guid.NewGuid():N}",
+            LoadedAt = DateTimeOffset.Now,
+            Contacts = current.Contacts.Append(contact).ToArray(),
+        };
+        Volatile.Write(ref _current, next);
+        Changed?.Invoke();
+    }
+
     public async Task RefreshAsync(CancellationToken cancellationToken = default)
     {
         await _refreshLock.WaitAsync(cancellationToken);
