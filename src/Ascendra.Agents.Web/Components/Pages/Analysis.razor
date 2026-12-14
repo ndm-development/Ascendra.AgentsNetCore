@@ -28,26 +28,24 @@
 </section>
 
 <section class="analysis-filters glass-card" aria-label="Filtros del explorador de cobranza">
-    <div class="analysis-filter analysis-filter--weeks">
-        <label>Semanas</label>
-        <div class="analysis-week-options">
-            @foreach (var week in scope.Weeks)
-            {
-                <label><input type="checkbox" checked="@_selectedWeeks.Contains(week)" @onchange="args => ToggleWeek(week, args)" /> @($"S{week}")</label>
-            }
-        </div>
-    </div>
+    <AnalysisMultiSelect Id="analysis-weeks" Label="Semanas" Options="@WeekOptions(scope)" Selected="@SelectedWeekValues" SelectedChanged="UpdateWeeks" />
     <AnalysisMultiSelect Id="analysis-days" Label="Días de cobro" Options="@DashboardQueries.Days" @bind-Selected="_selectedDays" />
     <AnalysisMultiSelect Id="analysis-products" Label="Producto" Options="@Values(scope.Payments.Select(payment => payment.Product))" @bind-Selected="_selectedProducts" />
     <AnalysisMultiSelect Id="analysis-concepts" Label="Concepto" Options="@Values(scope.Payments.Select(payment => payment.Concept))" @bind-Selected="_selectedConcepts" />
     <AnalysisMultiSelect Id="analysis-zones" Label="Zona geográfica" Options="@Values(scope.Payments.Select(payment => payment.Zone))" @bind-Selected="_selectedZones" />
     <AnalysisMultiSelect Id="analysis-balances" Label="Segmento de saldo" Options="@BalanceSegments" @bind-Selected="_selectedBalances" />
     <AnalysisMultiSelect Id="analysis-origins" Label="Origen de cobranza" Options="@OriginOptions" @bind-Selected="_selectedOrigins" />
+    @if (_axis == "agent" || _series == "agent")
+    {
+        <AnalysisMultiSelect Id="analysis-agents" Label="Agente" Options="@Values(scope.Payments.Select(PaymentAgent))" @bind-Selected="_selectedAgents" />
+    }
+</section>
 
-    <div class="analysis-pivot-heading"><span class="eyebrow">PIVOTE DE COMPARACIÓN</span><span>La métrica está fija en Cobranza.</span></div>
-    <div class="analysis-filter"><label for="analysis-axis">Eje</label><select id="analysis-axis" @bind="_axis"><option value="product">Producto</option><option value="zone">Zona geográfica</option><option value="balance">Segmento de saldo</option><option value="origin">Origen de cobranza</option><option value="agent">Agente</option></select></div>
-    <div class="analysis-filter"><label for="analysis-series">Series</label><select id="analysis-series" @bind="_series"><option value="none">Sin series</option><option value="product">Producto</option><option value="zone">Zona geográfica</option><option value="balance">Segmento de saldo</option><option value="origin">Origen de cobranza</option><option value="agent">Agente</option></select></div>
-    <div class="analysis-filter"><label for="analysis-view">Vista</label><select id="analysis-view" @bind="_view"><option value="period">Resumen del periodo</option><option value="trend">Tendencia</option><option value="matrix">Matriz temporal</option></select></div>
+<section class="analysis-pivot glass-card" aria-label="Configuración de comparación">
+    <div class="analysis-pivot-heading"><div><span class="eyebrow">PIVOTE DE COMPARACIÓN</span><span>Elige cómo quieres leer la cobranza.</span></div><span class="analysis-pivot-metric">Métrica: Cobranza</span></div>
+    <div class="analysis-choice"><label for="analysis-axis">Eje</label><select id="analysis-axis" @bind="_axis"><option value="product">Producto</option><option value="zone">Zona geográfica</option><option value="balance">Segmento de saldo</option><option value="origin">Origen de cobranza</option><option value="agent">Agente</option></select></div>
+    <div class="analysis-choice"><label for="analysis-series">Series</label><select id="analysis-series" @bind="_series"><option value="none">Sin series</option><option value="product">Producto</option><option value="zone">Zona geográfica</option><option value="balance">Segmento de saldo</option><option value="origin">Origen de cobranza</option><option value="agent">Agente</option></select></div>
+    <div class="analysis-choice"><label for="analysis-view">Vista</label><select id="analysis-view" @bind="_view"><option value="period">Resumen del periodo</option><option value="trend">Tendencia</option><option value="matrix">Matriz temporal</option></select></div>
     <button type="button" class="secondary-button analysis-reset" @onclick="ClearFilters">Limpiar filtros</button>
 </section>
 
@@ -74,6 +72,7 @@
     private string[] _selectedZones = [];
     private string[] _selectedBalances = [];
     private string[] _selectedOrigins = [];
+    private string[] _selectedAgents = [];
     private string _axis = "product";
     private string _series = "origin";
     private string _view = "period";
@@ -82,6 +81,7 @@
     private static readonly string[] BalanceSegments = ["Saldo bajo (< $20 mil)", "Saldo medio ($20 mil–< $60 mil)", "Saldo alto (≥ $60 mil)", "Sin saldo disponible"];
     private static readonly string[] OriginOptions = ["Gestores", "Orgánico"];
     private string ViewTitle => _view switch { "trend" => "Tendencia de cobranza", "matrix" => "Matriz temporal de cobranza", _ => "Resumen de cobranza" };
+    private string[] SelectedWeekValues => _selectedWeeks.Order().Select(week => $"S{week}").ToArray();
 
     protected override void OnInitialized() => Snapshots.Changed += HandleSnapshotChanged;
 
@@ -103,7 +103,8 @@
             Matches(_selectedConcepts, payment.Concept) &&
             Matches(_selectedZones, PaymentZone(payment, portfolio)) &&
             Matches(_selectedBalances, BalanceSegment(payment, portfolio)) &&
-            Matches(_selectedOrigins, PaymentOrigin(payment)));
+            Matches(_selectedOrigins, PaymentOrigin(payment)) &&
+            Matches(_selectedAgents, PaymentAgent(payment)));
     }
 
     private ChartModel BuildChart(IReadOnlyList<PaymentRecord> payments, IReadOnlyDictionary<string, PortfolioRecord> portfolio)
@@ -127,10 +128,11 @@
     private ChartModel BuildTrend(IReadOnlyList<PaymentRecord> payments, IReadOnlyDictionary<string, PortfolioRecord> portfolio, (string Axis, string Series)[] pairs)
     {
         var multiWeek = _selectedWeeks.Count > 1;
+        var useSeries = _series != "none" && !string.Equals(_axis, _series, StringComparison.OrdinalIgnoreCase);
         var time = multiWeek ? _selectedWeeks.Order().Select(week => $"S{week}").ToArray() : DashboardQueries.Days;
         var traces = pairs.Take(12).Select((pair, index) =>
         {
-            var values = time.Select(label => payments.Where(payment => string.Equals(DimensionValue(payment, _axis, portfolio), pair.Axis, StringComparison.OrdinalIgnoreCase) && (_series == "none" || string.Equals(DimensionValue(payment, _series, portfolio), pair.Series, StringComparison.OrdinalIgnoreCase)) && (multiWeek ? $"S{payment.Week}" == label : string.Equals(PaymentDay(payment), label, StringComparison.OrdinalIgnoreCase))).Sum(payment => (double)payment.Recovery)).ToArray();
+            var values = time.Select(label => payments.Where(payment => string.Equals(DimensionValue(payment, _axis, portfolio), pair.Axis, StringComparison.OrdinalIgnoreCase) && (!useSeries || string.Equals(DimensionValue(payment, _series, portfolio), pair.Series, StringComparison.OrdinalIgnoreCase)) && (multiWeek ? $"S{payment.Week}" == label : string.Equals(PaymentDay(payment), label, StringComparison.OrdinalIgnoreCase))).Sum(payment => (double)payment.Recovery)).ToArray();
             return (object)new { type = "scatter", mode = "lines+markers", name = useSeriesLabel(pair), x = time, y = values, line = new { color = ChartColors[index % ChartColors.Length], width = 3 }, marker = new { size = 8 }, hovertemplate = "%{x}<br>Cobranza: $%{y:,.2f}<extra></extra>" };
         }).ToArray();
         return new ChartModel(traces, Layout("Tendencia de cobranza", 470, true));
@@ -139,9 +141,10 @@
     private ChartModel BuildMatrix(IReadOnlyList<PaymentRecord> payments, IReadOnlyDictionary<string, PortfolioRecord> portfolio, (string Axis, string Series)[] pairs)
     {
         var multiWeek = _selectedWeeks.Count > 1;
+        var useSeries = _series != "none" && !string.Equals(_axis, _series, StringComparison.OrdinalIgnoreCase);
         var time = multiWeek ? _selectedWeeks.Order().Select(week => $"S{week}").ToArray() : DashboardQueries.Days;
         var rows = pairs.Take(24).ToArray();
-        var z = rows.Select(pair => time.Select(label => (double)payments.Where(payment => string.Equals(DimensionValue(payment, _axis, portfolio), pair.Axis, StringComparison.OrdinalIgnoreCase) && (_series == "none" || string.Equals(DimensionValue(payment, _series, portfolio), pair.Series, StringComparison.OrdinalIgnoreCase)) && (multiWeek ? $"S{payment.Week}" == label : string.Equals(PaymentDay(payment), label, StringComparison.OrdinalIgnoreCase))).Sum(payment => payment.Recovery)).ToArray()).ToArray();
+        var z = rows.Select(pair => time.Select(label => (double)payments.Where(payment => string.Equals(DimensionValue(payment, _axis, portfolio), pair.Axis, StringComparison.OrdinalIgnoreCase) && (!useSeries || string.Equals(DimensionValue(payment, _series, portfolio), pair.Series, StringComparison.OrdinalIgnoreCase)) && (multiWeek ? $"S{payment.Week}" == label : string.Equals(PaymentDay(payment), label, StringComparison.OrdinalIgnoreCase))).Sum(payment => payment.Recovery)).ToArray()).ToArray();
         return new ChartModel([new { type = "heatmap", z, x = time, y = rows.Select(useSeriesLabel).ToArray(), colorscale = "Blues", hovertemplate = "%{y}<br>%{x}<br>Cobranza: $%{z:,.2f}<extra></extra>" }], Layout("Matriz temporal de cobranza", Math.Max(430, 170 + rows.Length * 24), false));
     }
 
@@ -165,8 +168,13 @@
     private static string DimensionValue(PaymentRecord payment, string key, IReadOnlyDictionary<string, PortfolioRecord> portfolio) => key switch { "product" => PaymentProduct(payment, portfolio), "zone" => PaymentZone(payment, portfolio), "balance" => BalanceSegment(payment, portfolio), "origin" => PaymentOrigin(payment), "agent" => PaymentAgent(payment), _ => "Sin clasificación" };
     private static string DimensionLabel(string key) => key switch { "product" => "Producto", "zone" => "Zona geográfica", "balance" => "Segmento de saldo", "origin" => "Origen de cobranza", "agent" => "Agente", _ => "Dimensión" };
     private string useSeriesLabel((string Axis, string Series) pair) => _series == "none" || string.Equals(_axis, _series, StringComparison.OrdinalIgnoreCase) ? pair.Axis : $"{pair.Axis} · {pair.Series}";
-    private void ToggleWeek(int week, ChangeEventArgs args) { if (bool.TryParse(args.Value?.ToString(), out var selected) && selected) _selectedWeeks.Add(week); else _selectedWeeks.Remove(week); }
-    private void ClearFilters() { _selectedWeeks = []; _selectedDays = []; _selectedProducts = []; _selectedConcepts = []; _selectedZones = []; _selectedBalances = []; _selectedOrigins = []; _axis = "product"; _series = "origin"; _view = "period"; }
+    private static string[] WeekOptions(ScopedOperations scope) => scope.Weeks.Select(week => $"S{week}").ToArray();
+    private void UpdateWeeks(string[] values) => _selectedWeeks = values
+        .Select(value => int.TryParse(value.TrimStart('S'), out var week) ? (int?)week : null)
+        .Where(week => week.HasValue)
+        .Select(week => week!.Value)
+        .ToHashSet();
+    private void ClearFilters() { _selectedWeeks = []; _selectedDays = []; _selectedProducts = []; _selectedConcepts = []; _selectedZones = []; _selectedBalances = []; _selectedOrigins = []; _selectedAgents = []; _axis = "product"; _series = "origin"; _view = "period"; }
     private void HandleSnapshotChanged() => _ = InvokeAsync(StateHasChanged);
     public void Dispose() => Snapshots.Changed -= HandleSnapshotChanged;
 }
