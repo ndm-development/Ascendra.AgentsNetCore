@@ -272,6 +272,21 @@ else if (Results.Count > 0)
     private async Task SearchAsync()
     {
         Results = Queries.FindContacts(Query, ByPhone);
+        if (ByPhone)
+        {
+            var persistedContacts = await ReferenceContacts.FindPersistedByPhoneAsync(Query);
+            if (persistedContacts.Count > 0)
+            {
+                var existingKeys = Results
+                    .Select(result => ContactKey(result.Contact))
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                Results = Results
+                    .Concat(persistedContacts
+                        .Where(contact => existingKeys.Add(ContactKey(contact)))
+                        .Select(contact => new ReferenceLookupResult(contact, string.Empty, string.Empty)))
+                    .ToArray();
+            }
+        }
         Searched = true;
         ResetDispositionOutcome();
         SelectedChannel = null;
@@ -434,6 +449,8 @@ else if (Results.Count > 0)
 
     private static string AdditionalPhoneId(string clientId) => $"additional-phone-{clientId}";
     private static string AdditionalRelationshipId(string clientId) => $"additional-relationship-{clientId}";
+    private static string ContactKey(ContactRecord contact) =>
+        $"{contact.ClientId}\u001f{contact.Phone}\u001f{contact.ReferenceName}\u001f{contact.Relationship}\u001f{contact.Source}";
 
     private async Task AddReferenceAsync(string clientId)
     {

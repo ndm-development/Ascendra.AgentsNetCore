@@ -1,4 +1,5 @@
 using Ascendra.Agents.Web.Infrastructure;
+using Ascendra.Agents.Web.Domain;
 using Npgsql;
 
 namespace Ascendra.Agents.Web.Services;
@@ -116,6 +117,59 @@ public sealed class ReferenceContactService(
             throw new InvalidOperationException("Ese número ya está relacionado con este CLIENTE_UNICO.", exception);
         }
         snapshots.AppendReference(normalizedClientId, normalizedPhone, normalizedRelationship);
+    }
+
+    public async Task<IReadOnlyList<ContactRecord>> FindPersistedByPhoneAsync(
+        string? phone, CancellationToken cancellationToken = default)
+    {
+        var normalizedPhone = TextNormalization.Phone(phone);
+        if (normalizedPhone.Length != 10) return [];
+
+        await using var connection = await database.OpenConnectionAsync(cancellationToken);
+        await using var command = new NpgsqlCommand("""
+            SELECT cliente_unico, telefono, referencia, parentesco, nombre_cliente,
+                   producto, saldo_total, estatus, origen
+            FROM (
+                SELECT contacto.cliente_unico, contacto.telefono,
+                       COALESCE(contacto.nombre_referencia, '') AS referencia,
+                       COALESCE(contacto.parentesco, '') AS parentesco,
+                       COALESCE(cliente.nombre_cliente_ultimo, '') AS nombre_cliente,
+                       COALESCE(cliente.producto_ultimo, '') AS producto,
+                       cliente.saldo_total_ultimo AS saldo_total,
+                       CASE WHEN cliente.activo THEN 'Activo' ELSE 'Inactivo' END AS estatus,
+                       COALESCE(contacto.origen, 'Referencia') AS origen
+                FROM crm_contactos_operativos contacto
+                LEFT JOIN crm_clientes_operativos cliente
+                    ON upper(btrim(cliente.cliente_unico)) = upper(btrim(contacto.cliente_unico))
+                WHERE contacto.telefono = @phone
+
+                UNION
+
+                SELECT referencia.cliente_unico, referencia.telefono,
+                       '' AS referencia, referencia.parentesco,
+                       COALESCE(cliente.nombre_cliente_ultimo, '') AS nombre_cliente,
+                       COALESCE(cliente.producto_ultimo, '') AS producto,
+                       cliente.saldo_total_ultimo AS saldo_total,
+                       CASE WHEN cliente.activo THEN 'Activo' ELSE 'Inactivo' END AS estatus,
+                       'Referencia' AS origen
+                FROM crm_referencias_manuales referencia
+                LEFT JOIN crm_clientes_operativos cliente
+                    ON upper(btrim(cliente.cliente_unico)) = upper(btrim(referencia.cliente_unico))
+                WHERE referencia.telefono = @phone
+            ) contactos
+            ORDER BY cliente_unico, telefono, referencia, parentesco, origen;
+            """, connection);
+        command.Parameters.AddWithValue("phone", normalizedPhone);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var contacts = new List<ContactRecord>();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            contacts.Add(new ContactRecord(
+                reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3),
+                reader.GetString(4), reader.GetString(5), reader.IsDBNull(6) ? null : reader.GetDecimal(6),
+                reader.GetString(7), reader.GetString(8)));
+        }
+        return contacts;
     }
 
     private static async Task UpsertOperationalContactAsync(NpgsqlConnection connection,
