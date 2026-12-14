@@ -8,7 +8,6 @@
 @{
     var scope = Queries.TeamScope();
     SyncSelection(scope);
-    NormalizePivotSelection();
     var portfolio = scope.Portfolio
         .GroupBy(row => row.ClientId, StringComparer.OrdinalIgnoreCase)
         .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
@@ -203,10 +202,6 @@
             .OrderBy(pair => pair.Axis, StringComparer.OrdinalIgnoreCase)
             .ThenBy(pair => pair.Series, StringComparer.OrdinalIgnoreCase)
             .ToArray();
-    }
-    private void NormalizePivotSelection()
-    {
-        if (string.Equals(_axis, _series, StringComparison.OrdinalIgnoreCase)) _series = "none";
     }
     private static string[] WeekOptions(ScopedOperations scope) => scope.Weeks.Select(week => $"S{week}").ToArray();
     private void UpdateWeeks(string[] values) => _selectedWeeks = values
