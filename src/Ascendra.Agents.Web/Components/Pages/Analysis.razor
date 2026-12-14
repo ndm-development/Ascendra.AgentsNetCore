@@ -47,7 +47,7 @@
     <div class="analysis-pivot-heading"><span class="eyebrow">PIVOTE DE COMPARACIÓN</span><span class="analysis-pivot-metric">Métrica: Cobranza</span></div>
     <div class="analysis-choice"><label for="analysis-axis">Eje</label><select id="analysis-axis" @bind="_axis"><option value="product">Producto</option><option value="zone">Zona geográfica</option><option value="balance">Segmento de saldo</option><option value="origin">Origen de cobranza</option><option value="agent">Agente</option></select></div>
     <div class="analysis-choice"><label for="analysis-series">Series</label><select id="analysis-series" @bind="_series"><option value="none">Sin series</option><option value="product">Producto</option><option value="zone">Zona geográfica</option><option value="balance">Segmento de saldo</option><option value="origin">Origen de cobranza</option><option value="agent">Agente</option></select></div>
-    <div class="analysis-choice"><label for="analysis-view">Vista</label><select id="analysis-view" @bind="_view"><option value="period">Resumen del periodo</option><option value="trend">Tendencia</option></select></div>
+    <div class="analysis-choice"><label for="analysis-view">Vista</label><select id="analysis-view" @bind="_view"><option value="period">Resumen del periodo</option><option value="trend">Tendencia</option><option value="matrix">Matriz temporal</option></select></div>
     <button type="button" class="secondary-button analysis-reset" @onclick="ClearFilters">Limpiar filtros</button>
 </section>
 
@@ -86,7 +86,7 @@
 
     private static readonly string[] BalanceSegments = ["Saldo bajo (< $20 mil)", "Saldo medio ($20 mil–< $60 mil)", "Saldo alto (≥ $60 mil)", "Sin saldo disponible"];
     private static readonly string[] OriginOptions = ["Gestores", "Orgánico"];
-    private string ViewTitle => _view switch { "trend" => "Tendencia de cobranza", _ => "Resumen de cobranza" };
+    private string ViewTitle => _view switch { "trend" => "Tendencia de cobranza", "matrix" => "Matriz temporal de cobranza", _ => "Resumen de cobranza" };
     private string[] SelectedWeekValues => _selectedWeeks.Order().Select(week => $"S{week}").ToArray();
 
     protected override void OnInitialized() => Snapshots.Changed += HandleSnapshotChanged;
@@ -136,13 +136,16 @@
         if (payments.Count == 0) return EmptyChart("No hay cobranza para la selección actual.");
         var axisValues = payments.Select(payment => DimensionValue(payment, _axis, portfolio)).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray();
         var useSeries = _series != "none" && !string.Equals(_axis, _series, StringComparison.OrdinalIgnoreCase);
-        var pairs = payments.Select(payment => (Axis: DimensionValue(payment, _axis, portfolio), Series: useSeries ? DimensionValue(payment, _series, portfolio) : "Cobranza"))
-            .Distinct().OrderBy(pair => pair.Axis, StringComparer.OrdinalIgnoreCase).ThenBy(pair => pair.Series, StringComparer.OrdinalIgnoreCase).ToArray();
+        var pairs = BuildPairs(payments, portfolio, _axis, _series, axisValues, useSeries);
         if (_view == "trend") return BuildTrend(payments, portfolio, pairs);
-        var traces = pairs.Select((pair, index) =>
+        if (_view == "matrix") return BuildMatrix(payments, portfolio, pairs);
+        var seriesValues = useSeries
+            ? pairs.Select(pair => pair.Series).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray()
+            : ["Cobranza"];
+        var traces = seriesValues.Select((series, index) =>
         {
-            var amounts = axisValues.Select(axis => payments.Where(payment => string.Equals(DimensionValue(payment, _axis, portfolio), axis, StringComparison.OrdinalIgnoreCase) && (!useSeries || string.Equals(DimensionValue(payment, _series, portfolio), pair.Series, StringComparison.OrdinalIgnoreCase))).Sum(payment => (double)payment.Recovery)).ToArray();
-            return (object)new { type = "bar", name = pair.Series, x = axisValues, y = amounts, marker = new { color = ChartColors[index % ChartColors.Length] }, hovertemplate = "%{x}<br>Cobranza: $%{y:,.2f}<extra></extra>" };
+            var amounts = axisValues.Select(axis => payments.Where(payment => string.Equals(DimensionValue(payment, _axis, portfolio), axis, StringComparison.OrdinalIgnoreCase) && (!useSeries || string.Equals(DimensionValue(payment, _series, portfolio), series, StringComparison.OrdinalIgnoreCase))).Sum(payment => (double)payment.Recovery)).ToArray();
+            return (object)new { type = "bar", name = series, x = axisValues, y = amounts, marker = new { color = ChartColors[index % ChartColors.Length] }, hovertemplate = "%{x}<br>Cobranza: $%{y:,.2f}<extra></extra>" };
         }).ToArray();
         return new ChartModel(traces, Layout($"Cobranza por {DimensionLabel(_axis)}", 470, useSeries, currencyAxis: true));
     }
@@ -158,6 +161,16 @@
             return (object)new { type = "scatter", mode = "lines+markers", name = useSeriesLabel(pair), x = time, y = values, line = new { color = ChartColors[index % ChartColors.Length], width = 3 }, marker = new { size = 8 }, hovertemplate = "%{x}<br>Cobranza: $%{y:,.2f}<extra></extra>" };
         }).ToArray();
         return new ChartModel(traces, Layout("Tendencia de cobranza", 470, true, currencyAxis: true));
+    }
+
+    private ChartModel BuildMatrix(IReadOnlyList<PaymentRecord> payments, IReadOnlyDictionary<string, PortfolioRecord> portfolio, (string Axis, string Series)[] pairs)
+    {
+        var multiWeek = _selectedWeeks.Count > 1;
+        var useSeries = _series != "none" && !string.Equals(_axis, _series, StringComparison.OrdinalIgnoreCase);
+        var time = multiWeek ? _selectedWeeks.Order().Select(week => $"S{week}").ToArray() : DashboardQueries.Days;
+        var rows = pairs.Take(24).ToArray();
+        var z = rows.Select(pair => time.Select(label => (double)payments.Where(payment => string.Equals(DimensionValue(payment, _axis, portfolio), pair.Axis, StringComparison.OrdinalIgnoreCase) && (!useSeries || string.Equals(DimensionValue(payment, _series, portfolio), pair.Series, StringComparison.OrdinalIgnoreCase)) && (multiWeek ? $"S{payment.Week}" == label : string.Equals(PaymentDay(payment), label, StringComparison.OrdinalIgnoreCase))).Sum(payment => payment.Recovery)).ToArray()).ToArray();
+        return new ChartModel([new { type = "heatmap", z, x = time, y = rows.Select(useSeriesLabel).ToArray(), colorscale = "Blues", hovertemplate = "%{y}<br>%{x}<br>Cobranza: $%{z:,.2f}<extra></extra>" }], Layout("Matriz temporal de cobranza", Math.Max(430, 170 + rows.Length * 24), false, currencyAxis: false));
     }
 
     private static readonly string[] ChartColors = ["#2878d4", "#1c8b75", "#7567c7", "#c4773d", "#4d9bbd", "#bb5f79"];
@@ -181,9 +194,18 @@
     private static string DimensionValue(PaymentRecord payment, string key, IReadOnlyDictionary<string, PortfolioRecord> portfolio) => key switch { "product" => PaymentProduct(payment, portfolio), "zone" => PaymentZone(payment, portfolio), "balance" => BalanceSegment(payment, portfolio), "origin" => PaymentOrigin(payment), "agent" => PaymentAgent(payment), _ => "Sin clasificación" };
     private static string DimensionLabel(string key) => key switch { "product" => "Producto", "zone" => "Zona geográfica", "balance" => "Segmento de saldo", "origin" => "Origen de cobranza", "agent" => "Agente", _ => "Dimensión" };
     private string useSeriesLabel((string Axis, string Series) pair) => _series == "none" || string.Equals(_axis, _series, StringComparison.OrdinalIgnoreCase) ? pair.Axis : $"{pair.Axis} · {pair.Series}";
+    private static (string Axis, string Series)[] BuildPairs(IReadOnlyList<PaymentRecord> payments, IReadOnlyDictionary<string, PortfolioRecord> portfolio, string axisKey, string seriesKey, IReadOnlyList<string> axisValues, bool useSeries)
+    {
+        if (!useSeries) return axisValues.Select(axis => (Axis: axis, Series: "Cobranza")).ToArray();
+        return payments
+            .Select(payment => (Axis: DimensionValue(payment, axisKey, portfolio), Series: DimensionValue(payment, seriesKey, portfolio)))
+            .Distinct()
+            .OrderBy(pair => pair.Axis, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(pair => pair.Series, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
     private void NormalizePivotSelection()
     {
-        if (_view == "matrix") _view = "period";
         if (string.Equals(_axis, _series, StringComparison.OrdinalIgnoreCase)) _series = "none";
     }
     private static string[] WeekOptions(ScopedOperations scope) => scope.Weeks.Select(week => $"S{week}").ToArray();
