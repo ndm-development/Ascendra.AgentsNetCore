@@ -1,4 +1,4 @@
-<div class="analysis-multi-select">
+<div class="analysis-multi-select" @onclick:stopPropagation="true">
     <label for="@Id">@Label</label>
     <button id="@Id" type="button" class="analysis-multi-select__trigger" aria-haspopup="listbox" aria-expanded="@IsOpen" @onclick="ToggleOpen">
         <span class="analysis-multi-select__summary">@Summary</span>
@@ -11,8 +11,14 @@
                 <button type="button" @onclick="SelectAll">Seleccionar todo</button>
                 <button type="button" @onclick="ClearAll">Limpiar</button>
             </div>
+            @if (Searchable)
+            {
+                <div class="analysis-multi-select__search">
+                    <input type="search" @bind="SearchText" placeholder="Buscar @Label.ToLowerInvariant()" aria-label="Buscar @Label" />
+                </div>
+            }
             <div class="analysis-multi-select__options">
-                @foreach (var option in Options)
+                @foreach (var option in FilteredOptions)
                 {
                     <label class="analysis-multi-select__option">
                         <input type="checkbox" checked="@IsSelected(option)" @onchange="args => ToggleOption(option, args)" />
@@ -30,8 +36,15 @@
     [Parameter] public IReadOnlyList<string> Options { get; set; } = [];
     [Parameter] public string[] Selected { get; set; } = [];
     [Parameter] public EventCallback<string[]> SelectedChanged { get; set; }
+    [Parameter] public bool Searchable { get; set; }
+    [Parameter] public string? OpenMenuId { get; set; }
+    [Parameter] public EventCallback<string?> OpenMenuIdChanged { get; set; }
 
-    private bool IsOpen { get; set; }
+    private string SearchText { get; set; } = string.Empty;
+    private bool IsOpen => string.Equals(OpenMenuId, Id, StringComparison.Ordinal);
+    private IEnumerable<string> FilteredOptions => string.IsNullOrWhiteSpace(SearchText)
+        ? Options
+        : Options.Where(option => option.Contains(SearchText.Trim(), StringComparison.OrdinalIgnoreCase));
     private string Summary => Selected.Length switch
     {
         0 => "Todos",
@@ -40,7 +53,11 @@
         _ => $"{Selected.Length} seleccionados",
     };
 
-    private void ToggleOpen() => IsOpen = !IsOpen;
+    private Task ToggleOpen()
+    {
+        SearchText = string.Empty;
+        return OpenMenuIdChanged.InvokeAsync(IsOpen ? null : Id);
+    }
     private bool IsSelected(string option) => Selected.Contains(option, StringComparer.OrdinalIgnoreCase);
 
     private async Task ToggleOption(string option, ChangeEventArgs args)

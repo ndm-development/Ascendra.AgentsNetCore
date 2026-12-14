@@ -1,8 +1,9 @@
 @page "/analisis"
 @attribute [Authorize(Roles = "Gerente")]
-@implements IDisposable
+@implements IAsyncDisposable
 @inject DashboardQueries Queries
 @inject ExcelSnapshotStore Snapshots
+@inject IJSRuntime JS
 
 @{
     var scope = Queries.TeamScope();
@@ -18,31 +19,31 @@
     var agentCount = filteredPayments.Select(payment => PaymentAgent(payment)).Distinct(StringComparer.OrdinalIgnoreCase).Count();
 }
 
+<div class="analysis-page" @ref="_analysisRoot" @onclick="CloseFilterMenu">
 <section class="analysis-hero glass-card">
     <div>
         <p class="eyebrow">ANALÍTICA · GERENCIA</p>
         <h1>Explorador de cobranza</h1>
-        <p>Compara la cobranza del corte por producto, zona, saldo, origen o agente.</p>
     </div>
     <div class="analysis-hero__metric"><strong>@DashboardQueries.Currency(totalRecovery)</strong><span>cobranza seleccionada</span></div>
 </section>
 
 <section class="analysis-filters glass-card" aria-label="Filtros del explorador de cobranza">
-    <AnalysisMultiSelect Id="analysis-weeks" Label="Semanas" Options="@WeekOptions(scope)" Selected="@SelectedWeekValues" SelectedChanged="UpdateWeeks" />
-    <AnalysisMultiSelect Id="analysis-days" Label="Días de cobro" Options="@DashboardQueries.Days" @bind-Selected="_selectedDays" />
-    <AnalysisMultiSelect Id="analysis-products" Label="Producto" Options="@Values(scope.Payments.Select(payment => payment.Product))" @bind-Selected="_selectedProducts" />
-    <AnalysisMultiSelect Id="analysis-concepts" Label="Concepto" Options="@Values(scope.Payments.Select(payment => payment.Concept))" @bind-Selected="_selectedConcepts" />
-    <AnalysisMultiSelect Id="analysis-zones" Label="Zona geográfica" Options="@Values(scope.Payments.Select(payment => payment.Zone))" @bind-Selected="_selectedZones" />
-    <AnalysisMultiSelect Id="analysis-balances" Label="Segmento de saldo" Options="@BalanceSegments" @bind-Selected="_selectedBalances" />
-    <AnalysisMultiSelect Id="analysis-origins" Label="Origen de cobranza" Options="@OriginOptions" @bind-Selected="_selectedOrigins" />
+    <AnalysisMultiSelect Id="analysis-weeks" Label="Semanas" Options="@WeekOptions(scope)" Selected="@SelectedWeekValues" SelectedChanged="UpdateWeeks" OpenMenuId="@_openFilterId" OpenMenuIdChanged="SetOpenFilter" />
+    <AnalysisMultiSelect Id="analysis-days" Label="Días de cobro" Options="@DashboardQueries.Days" @bind-Selected="_selectedDays" OpenMenuId="@_openFilterId" OpenMenuIdChanged="SetOpenFilter" />
+    <AnalysisMultiSelect Id="analysis-products" Label="Producto" Options="@Values(scope.Payments.Select(payment => payment.Product))" @bind-Selected="_selectedProducts" OpenMenuId="@_openFilterId" OpenMenuIdChanged="SetOpenFilter" />
+    <AnalysisMultiSelect Id="analysis-concepts" Label="Concepto" Options="@Values(scope.Payments.Select(PaymentConcept))" @bind-Selected="_selectedConcepts" OpenMenuId="@_openFilterId" OpenMenuIdChanged="SetOpenFilter" />
+    <AnalysisMultiSelect Id="analysis-zones" Label="Zona geográfica" Options="@Values(scope.Payments.Select(payment => payment.Zone))" @bind-Selected="_selectedZones" OpenMenuId="@_openFilterId" OpenMenuIdChanged="SetOpenFilter" />
+    <AnalysisMultiSelect Id="analysis-balances" Label="Segmento de saldo" Options="@BalanceSegments" @bind-Selected="_selectedBalances" OpenMenuId="@_openFilterId" OpenMenuIdChanged="SetOpenFilter" />
+    <AnalysisMultiSelect Id="analysis-origins" Label="Origen de cobranza" Options="@OriginOptions" @bind-Selected="_selectedOrigins" OpenMenuId="@_openFilterId" OpenMenuIdChanged="SetOpenFilter" />
     @if (_axis == "agent" || _series == "agent")
     {
-        <AnalysisMultiSelect Id="analysis-agents" Label="Agente" Options="@Values(scope.Payments.Select(PaymentAgent))" @bind-Selected="_selectedAgents" />
+        <AnalysisMultiSelect Id="analysis-agents" Label="Agente" Options="@Values(scope.Payments.Select(PaymentAgent))" @bind-Selected="_selectedAgents" Searchable="true" OpenMenuId="@_openFilterId" OpenMenuIdChanged="SetOpenFilter" />
     }
 </section>
 
 <section class="analysis-pivot glass-card" aria-label="Configuración de comparación">
-    <div class="analysis-pivot-heading"><div><span class="eyebrow">PIVOTE DE COMPARACIÓN</span><span>Elige cómo quieres leer la cobranza.</span></div><span class="analysis-pivot-metric">Métrica: Cobranza</span></div>
+    <div class="analysis-pivot-heading"><span class="eyebrow">PIVOTE DE COMPARACIÓN</span><span class="analysis-pivot-metric">Métrica: Cobranza</span></div>
     <div class="analysis-choice"><label for="analysis-axis">Eje</label><select id="analysis-axis" @bind="_axis"><option value="product">Producto</option><option value="zone">Zona geográfica</option><option value="balance">Segmento de saldo</option><option value="origin">Origen de cobranza</option><option value="agent">Agente</option></select></div>
     <div class="analysis-choice"><label for="analysis-series">Series</label><select id="analysis-series" @bind="_series"><option value="none">Sin series</option><option value="product">Producto</option><option value="zone">Zona geográfica</option><option value="balance">Segmento de saldo</option><option value="origin">Origen de cobranza</option><option value="agent">Agente</option></select></div>
     <div class="analysis-choice"><label for="analysis-view">Vista</label><select id="analysis-view" @bind="_view"><option value="period">Resumen del periodo</option><option value="trend">Tendencia</option><option value="matrix">Matriz temporal</option></select></div>
@@ -58,11 +59,12 @@
 
 <section class="chart-card glass-card analysis-chart-card">
     <div class="chart-heading">
-        <div><p class="eyebrow">COBRANZA DEL CORTE</p><h2>@ViewTitle</h2><p>Selecciona una celda o barra para leer el cruce con la misma escala de cobranza.</p></div>
+        <div><p class="eyebrow">COBRANZA DEL CORTE</p><h2>@ViewTitle</h2></div>
         <span class="analysis-selection-label">@SelectedPeriodLabel(scope)</span>
     </div>
     <PlotlyChart Id="management-analysis-chart" Model="chart" AccessibleLabel="Gráfica de análisis de cobranza" />
 </section>
+</div>
 
 @code {
     private HashSet<int> _selectedWeeks = [];
@@ -77,6 +79,9 @@
     private string _series = "origin";
     private string _view = "period";
     private string _knownWeeks = string.Empty;
+    private string? _openFilterId;
+    private ElementReference _analysisRoot;
+    private DotNetObjectReference<Analysis>? _outsideClickReference;
 
     private static readonly string[] BalanceSegments = ["Saldo bajo (< $20 mil)", "Saldo medio ($20 mil–< $60 mil)", "Saldo alto (≥ $60 mil)", "Sin saldo disponible"];
     private static readonly string[] OriginOptions = ["Gestores", "Orgánico"];
@@ -84,6 +89,13 @@
     private string[] SelectedWeekValues => _selectedWeeks.Order().Select(week => $"S{week}").ToArray();
 
     protected override void OnInitialized() => Snapshots.Changed += HandleSnapshotChanged;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _outsideClickReference = DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("ascendraAnalysis.registerDismissal", _analysisRoot, _outsideClickReference);
+    }
 
     private void SyncSelection(ScopedOperations scope)
     {
@@ -111,7 +123,7 @@
             (weeks.Count == 0 || (payment.Week.HasValue && weeks.Contains(payment.Week.Value))) &&
             Matches(_selectedDays, PaymentDay(payment)) &&
             Matches(_selectedProducts, PaymentProduct(payment, portfolio)) &&
-            Matches(_selectedConcepts, payment.Concept) &&
+            Matches(_selectedConcepts, PaymentConcept(payment)) &&
             Matches(_selectedZones, PaymentZone(payment, portfolio)) &&
             Matches(_selectedBalances, BalanceSegment(payment, portfolio)) &&
             Matches(_selectedOrigins, PaymentOrigin(payment)) &&
@@ -167,6 +179,7 @@
     private static string[] Values(IEnumerable<string> values) => values.Where(value => !string.IsNullOrWhiteSpace(value)).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray();
     private static bool Matches(IReadOnlyCollection<string> selected, string value) => selected.Count == 0 || selected.Contains(value, StringComparer.OrdinalIgnoreCase);
     private static string PaymentAgent(PaymentRecord payment) => string.IsNullOrWhiteSpace(payment.Agent) ? "Sin agente" : payment.Agent;
+    private static string PaymentConcept(PaymentRecord payment) => string.IsNullOrWhiteSpace(payment.Concept) ? "Sin concepto" : payment.Concept.Trim();
     private static string PaymentOrigin(PaymentRecord payment) => TextNormalization.IsOrganic(payment.Agent) || TextNormalization.IsOrganic(payment.AssignmentType) ? "Orgánico" : "Gestores";
     private static string PaymentDay(PaymentRecord payment) => !string.IsNullOrWhiteSpace(payment.Day) ? payment.Day : DashboardQueries.DayName(payment.ReceivedOn);
     private static string PaymentProduct(PaymentRecord payment, IReadOnlyDictionary<string, PortfolioRecord> portfolio) => !string.IsNullOrWhiteSpace(payment.Product) ? payment.Product : portfolio.GetValueOrDefault(payment.ClientId)?.Product ?? "Sin producto disponible";
@@ -185,7 +198,27 @@
         .Where(week => week.HasValue)
         .Select(week => week!.Value)
         .ToHashSet();
-    private void ClearFilters() { _selectedWeeks = []; _selectedDays = []; _selectedProducts = []; _selectedConcepts = []; _selectedZones = []; _selectedBalances = []; _selectedOrigins = []; _selectedAgents = []; _axis = "product"; _series = "origin"; _view = "period"; }
+    private void SetOpenFilter(string? id) => _openFilterId = id;
+    private void CloseFilterMenu() => _openFilterId = null;
+    [JSInvokable]
+    public Task CloseFilterMenuFromOutside()
+    {
+        if (_openFilterId is null) return Task.CompletedTask;
+        _openFilterId = null;
+        return InvokeAsync(StateHasChanged);
+    }
+    private void ClearFilters() { _selectedWeeks = []; _selectedDays = []; _selectedProducts = []; _selectedConcepts = []; _selectedZones = []; _selectedBalances = []; _selectedOrigins = []; _selectedAgents = []; _axis = "product"; _series = "origin"; _view = "period"; _openFilterId = null; }
     private void HandleSnapshotChanged() => _ = InvokeAsync(StateHasChanged);
-    public void Dispose() => Snapshots.Changed -= HandleSnapshotChanged;
+    public async ValueTask DisposeAsync()
+    {
+        Snapshots.Changed -= HandleSnapshotChanged;
+        if (_outsideClickReference is null) return;
+        try
+        {
+            await JS.InvokeVoidAsync("ascendraAnalysis.unregisterDismissal", _analysisRoot);
+        }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+        _outsideClickReference.Dispose();
+    }
 }

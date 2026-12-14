@@ -296,3 +296,26 @@ window.ascendraTeamConsole = {
     element.__ascendraAgentSuggestionDismissal = null;
   }
 };
+
+window.ascendraAnalysis = {
+  registerDismissal: (element, dotNetReference) => {
+    if (!element) return;
+    const priorHandler = element.__ascendraAnalysisDismissal;
+    if (priorHandler) document.removeEventListener('pointerdown', priorHandler, true);
+
+    const closeOutside = event => {
+      if (!element.isConnected) return;
+      if (!element.contains(event.target)) {
+        dotNetReference.invokeMethodAsync('CloseFilterMenuFromOutside').catch(() => { });
+      }
+    };
+    element.__ascendraAnalysisDismissal = closeOutside;
+    document.addEventListener('pointerdown', closeOutside, true);
+  },
+  unregisterDismissal: element => {
+    const handler = element?.__ascendraAnalysisDismissal;
+    if (!handler) return;
+    document.removeEventListener('pointerdown', handler, true);
+    element.__ascendraAnalysisDismissal = null;
+  }
+};
