@@ -169,7 +169,8 @@
         var time = multiWeek ? _selectedWeeks.Order().Select(week => $"S{week}").ToArray() : DashboardQueries.Days;
         var rows = pairs.Take(24).ToArray();
         var z = rows.Select(pair => time.Select(label => (double)payments.Where(payment => string.Equals(DimensionValue(payment, _axis, portfolio), pair.Axis, StringComparison.OrdinalIgnoreCase) && (!useSeries || string.Equals(DimensionValue(payment, _series, portfolio), pair.Series, StringComparison.OrdinalIgnoreCase)) && (multiWeek ? $"S{payment.Week}" == label : string.Equals(PaymentDay(payment), label, StringComparison.OrdinalIgnoreCase))).Sum(payment => payment.Recovery)).ToArray()).ToArray();
-        return new ChartModel([new { type = "heatmap", z, x = time, y = rows.Select(useSeriesLabel).ToArray(), colorscale = "Blues", hovertemplate = "%{y}<br>%{x}<br>Cobranza: $%{z:,.2f}<extra></extra>" }], Layout("Matriz temporal de cobranza", Math.Max(430, 170 + rows.Length * 24), false, currencyAxis: false));
+        var text = z.Select(row => row.Select(value => value == 0d ? "$0" : DashboardQueries.Currency((decimal)value)).ToArray()).ToArray();
+        return new ChartModel([new { type = "heatmap", z, text, texttemplate = "%{text}", textfont = new { color = "#13233a", size = 11 }, x = time, y = rows.Select(useSeriesLabel).ToArray(), colorscale = "Blues", hovertemplate = "%{y}<br>%{x}<br>Cobranza: $%{z:,.2f}<extra></extra>" }], Layout("Matriz temporal de cobranza", Math.Max(430, 170 + rows.Length * 24), false, currencyAxis: false));
     }
 
     private static readonly string[] ChartColors = ["#2878d4", "#1c8b75", "#7567c7", "#c4773d", "#4d9bbd", "#bb5f79"];
