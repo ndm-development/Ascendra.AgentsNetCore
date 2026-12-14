@@ -32,7 +32,14 @@
 .projection-page .analysis-projection__charts .chart-heading { padding-bottom:.35rem; }
 .projection-page .analysis-projection__charts .chart-heading h3 { margin:.18rem 0 0; color:var(--ink); font-size:1rem; letter-spacing:-.03em; }
 .projection-page .analysis-projection__charts .chart-heading span { font-size:.68rem; }
+.projection-page .projection-validation-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.58rem; margin:.4rem 0 .72rem; }
+.projection-page .projection-validation-kpis article { min-width:0; padding:.58rem .68rem; border:1px solid color-mix(in srgb,var(--line) 82%,transparent); border-radius:.72rem; background:color-mix(in srgb,var(--glass-control) 68%,var(--glass-top)); }
+.projection-page .projection-validation-kpis span,.projection-page .projection-validation-kpis strong,.projection-page .projection-validation-kpis small { display:block; }
+.projection-page .projection-validation-kpis span { color:var(--ink-muted); font-size:.66rem; font-weight:780; letter-spacing:.03em; text-transform:uppercase; }
+.projection-page .projection-validation-kpis strong { margin-top:.18rem; color:var(--ink); font-size:1.12rem; letter-spacing:-.035em; font-variant-numeric:tabular-nums; }
+.projection-page .projection-validation-kpis small { margin-top:.2rem; color:var(--ink-muted); font-size:.66rem; line-height:1.3; }
 .projection-page .analysis-projection__method { margin:.7rem .2rem 0; color:var(--ink-muted); font-size:.7rem; line-height:1.45; }
 @media (max-width: 1100px) { .projection-page .analysis-projection__controls { grid-template-columns:repeat(2,minmax(0,1fr)); } .projection-page .analysis-projection__kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media (max-width: 760px) { .projection-page .analysis-hero { display:block; } .projection-page .analysis-hero__metric { margin-top:.8rem; text-align:left; } }
-@media (max-width: 520px) { .projection-page .analysis-projection__controls,.projection-page .analysis-projection__kpis { grid-template-columns:1fr; } }
+@media (max-width: 1100px) { .projection-page .projection-validation-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width: 520px) { .projection-page .analysis-projection__controls,.projection-page .analysis-projection__kpis,.projection-page .projection-validation-kpis { grid-template-columns:1fr; } }

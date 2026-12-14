@@ -2,6 +2,7 @@
 @attribute [Authorize(Roles = "Gerente")]
 @implements IAsyncDisposable
 @using Ascendra.Agents.Web.Infrastructure
+@using System.Globalization
 @inject DashboardQueries Queries
 @inject ExcelSnapshotStore Snapshots
 @inject IJSRuntime JS
@@ -42,7 +43,16 @@
         </div>
         <div class="analysis-projection__charts">
             <section class="chart-card"><div class="chart-heading"><div><p class="eyebrow">ESCENARIO</p><h3>Distribución histórica</h3></div><span>@projectionContext.SelectedWeeks.Count semanas</span></div><PlotlyChart Id="management-daily-projection-chart" Model="Queries.DailyProjectionChart(projectionContext)" AccessibleLabel="Distribución histórica y proyección diaria" /></section>
-            <section class="chart-card"><div class="chart-heading"><div><p class="eyebrow">CONTROL</p><h3>Validación histórica</h3></div><span>@projectionValidation.ValidDays días</span></div><PlotlyChart Id="management-daily-validation-chart" Model="Queries.DailyValidationChart(projectionValidation)" AccessibleLabel="Validación histórica de la proyección diaria" /></section>
+            <section class="chart-card projection-validation-card">
+                <div class="chart-heading"><div><p class="eyebrow">CONTROL</p><h3>Validación histórica</h3></div><span>@projectionValidation.ValidDays días</span></div>
+                <div class="projection-validation-kpis" aria-label="Indicadores de validación histórica">
+                    <article><span>Días validados</span><strong>@(projectionValidation.ValidDays == 0 ? "Sin datos" : projectionValidation.ValidDays.ToString("N0"))</strong><small>Ventana rolling de @projectionValidation.Window semanas</small></article>
+                    <article><span>Error absoluto medio</span><strong>@(projectionValidation.ValidDays == 0 ? "Sin datos" : DashboardQueries.Currency(projectionValidation.MeanAbsoluteError))</strong><small>Diferencia promedio entre estimado y real</small></article>
+                    <article><span>Error porcentual agregado</span><strong>@(projectionValidation.ValidDays == 0 ? "Sin datos" : projectionValidation.Wape.ToString("P1", CultureInfo.GetCultureInfo("es-MX")))</strong><small>@ValidationCalibrationDetail(projectionValidation)</small></article>
+                    <article><span>Sesgo del modelo</span><strong>@(projectionValidation.ValidDays == 0 ? "Sin datos" : DashboardQueries.Currency(Math.Abs(projectionValidation.Bias)))</strong><small>@ValidationBiasDetail(projectionValidation)</small></article>
+                </div>
+                <PlotlyChart Id="management-daily-validation-chart" Model="Queries.DailyValidationChart(projectionValidation)" AccessibleLabel="Validación histórica de la proyección diaria" />
+            </section>
         </div>
         <p class="analysis-projection__method">@Queries.DailyProjectionMethod(projectionContext, projectionValidation)</p>
     </section>
@@ -99,6 +109,14 @@
     }
 
     private static string[] WeekOptions(ScopedOperations scope) => scope.Weeks.Select(week => $"S{week}").ToArray();
+
+    private static string ValidationCalibrationDetail(DailyProjectionValidation validation) => validation.UsesCalibration
+        ? $"Base: {validation.BaseWape.ToString("P1", CultureInfo.GetCultureInfo("es-MX"))} · Calibrado: {validation.CalibratedWape.ToString("P1", CultureInfo.GetCultureInfo("es-MX"))}"
+        : $"Base: {validation.BaseWape.ToString("P1", CultureInfo.GetCultureInfo("es-MX"))} · La calibración no redujo el WAPE";
+
+    private static string ValidationBiasDetail(DailyProjectionValidation validation) => validation.Bias > 0m
+        ? "Tiende a sobrestimar"
+        : validation.Bias < 0m ? "Tiende a subestimar" : "Sin sesgo observable";
 
     private void UpdateProjectionWeeks(string[] values)
     {
