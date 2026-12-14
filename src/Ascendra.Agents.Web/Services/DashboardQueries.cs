@@ -33,7 +33,22 @@ public sealed class DashboardQueries(ExcelSnapshotStore snapshots, DashboardSess
     private ScopedOperations? _scopeCache;
     private string? _teamScopeCacheKey;
     private ScopedOperations? _teamScopeCache;
+    private ScopedOperations? _projectionIndexScope;
+    private ProjectionIndex? _projectionIndexCache;
     private readonly Dictionary<(int Week, int TopCount), IReadOnlyList<WeeklyAgentRecoveryRank>> _rankingCache = [];
+
+    private sealed class ProjectionIndex
+    {
+        public required IReadOnlyDictionary<int, IReadOnlyList<PaymentRecord>> PaymentsByWeek { get; init; }
+        public required IReadOnlyDictionary<int, IReadOnlyDictionary<string, decimal>> PaymentTotalsByWeekDay { get; init; }
+        public required IReadOnlyDictionary<DateOnly, decimal> DailyPaymentTotals { get; init; }
+        public required IReadOnlyDictionary<int, IReadOnlyList<PromiseRecord>> PromisesByWeek { get; init; }
+        public required IReadOnlyDictionary<DateOnly, IReadOnlyList<PromiseRecord>> PromisesByDate { get; init; }
+        public required IReadOnlyDictionary<int, DateOnly> WeekEnds { get; init; }
+        public DateOnly DataAsOf { get; init; }
+        public DateOnly HistoryStart { get; init; }
+        public DateOnly HistoryEnd { get; init; }
+    }
 
     public static readonly IReadOnlyList<DailyProjectionMetric> DailyProjectionMetrics =
     [
@@ -720,15 +735,23 @@ public sealed class DashboardQueries(ExcelSnapshotStore snapshots, DashboardSess
         string? metricKey,
         int validationWindow = DailyProjectionDefaultValidationWindow)
     {
-        var validation = DailyProjectionBacktest(scope, metricKey, validationWindow, targetDate);
-        var context = BuildDailyProjectionContext(scope, selectedWeeks, targetDate, metricKey, validation);
+        var index = ProjectionIndexFor(scope);
+        var validation = DailyProjectionBacktest(scope, metricKey, validationWindow, targetDate, index);
+        var context = BuildDailyProjectionContext(scope, selectedWeeks, targetDate, metricKey, validation, index);
         return (context, validation);
     }
 
     public IReadOnlyList<int> DefaultDailyProjectionWeeks(ScopedOperations scope, DateOnly targetDate)
     {
-        var weeks = PaymentWeeks(scope).ToArray();
-        return CompletedProjectionWeeks(scope.Payments, weeks, targetDate).TakeLast(8).ToArray();
+        var index = ProjectionIndexFor(scope);
+        return CompletedProjectionWeeks(index, index.PaymentsByWeek.Keys, targetDate).TakeLast(8).ToArray();
+    }
+
+    private ProjectionIndex ProjectionIndexFor(ScopedOperations scope)
+    {
+        if (_projectionIndexCache is not null && ReferenceEquals(_projectionIndexScope, scope)) return _projectionIndexCache;
+        _projectionIndexScope = scope;
+        return _projectionIndexCache = BuildProjectionIndex(scope);
     }
 
     public ChartModel DailyProjectionChart(DailyProjectionContext context)
@@ -858,37 +881,32 @@ public sealed class DashboardQueries(ExcelSnapshotStore snapshots, DashboardSess
         IReadOnlyList<int>? selectedWeeks,
         DateOnly targetDate,
         string? metricKey,
-        DailyProjectionValidation? validation)
+        DailyProjectionValidation? validation,
+        ProjectionIndex index)
     {
         var metric = DailyProjectionMetrics.FirstOrDefault(x => x.Key.Equals(metricKey ?? "initial", StringComparison.OrdinalIgnoreCase)) ?? DailyProjectionMetrics[0];
-        var availableWeeks = PaymentWeeks(scope).ToArray();
-        var requested = (selectedWeeks is { Count: > 0 } ? selectedWeeks : DefaultDailyProjectionWeeks(scope, targetDate))
+        var availableWeeks = index.PaymentsByWeek.Keys.ToArray();
+        var requested = (selectedWeeks is { Count: > 0 } ? selectedWeeks : CompletedProjectionWeeks(index, index.PaymentsByWeek.Keys, targetDate).TakeLast(8))
             .Where(availableWeeks.Contains).Distinct().Order().ToArray();
-        var completed = CompletedProjectionWeeks(scope.Payments, requested, targetDate).ToArray();
+        var completed = CompletedProjectionWeeks(index, requested, targetDate).ToArray();
         var excluded = requested.Except(completed).Order().ToArray();
         var targetDay = DayName(targetDate);
         var collectionsByDay = Days.ToDictionary(
             day => day,
-            day => (IReadOnlyList<decimal>)completed.Select(week => scope.Payments
-                .Where(payment => payment.Week == week && ProjectionPaymentDay(payment).Equals(day, StringComparison.OrdinalIgnoreCase))
-                .Sum(payment => payment.Recovery)).ToArray(),
+            day => (IReadOnlyList<decimal>)completed.Select(week => index.PaymentTotalsByWeekDay.TryGetValue(week, out var totals) && totals.TryGetValue(day, out var total) ? total : 0m).ToArray(),
             StringComparer.OrdinalIgnoreCase);
         var historicalCollections = collectionsByDay[targetDay];
         var cutoff = ProjectionCutoff(scope, targetDate);
-        var historicalPromises = scope.Promises
-            .Where(promise => promise.PromiseDate.HasValue
-                && completed.Contains(PromiseWeek(promise) ?? -1)
-                && !IsExcludedProjectionStatus(promise.Status)
-                && PromiseCreatedBefore(promise, cutoff))
+        var historicalPromises = completed
+            .SelectMany(week => index.PromisesByWeek.GetValueOrDefault(week, Array.Empty<PromiseRecord>()))
+            .Where(promise => !IsExcludedProjectionStatus(promise.Status) && PromiseCreatedBefore(promise, cutoff))
             .ToArray();
         var sameDayPromises = historicalPromises.Where(promise => DayName(promise.PromiseDate).Equals(targetDay, StringComparison.OrdinalIgnoreCase)).ToArray();
         var historicalPromised = completed.Select(week => sameDayPromises
             .Where(promise => PromiseWeek(promise) == week)
             .Sum(promise => PromiseAmount(promise, metric.Key))).ToArray();
-        var targetAmount = scope.Promises
-            .Where(promise => promise.PromiseDate == targetDate
-                && !IsExcludedProjectionStatus(promise.Status)
-                && PromiseCreatedBefore(promise, cutoff))
+        var targetAmount = index.PromisesByDate.GetValueOrDefault(targetDate, Array.Empty<PromiseRecord>())
+            .Where(promise => !IsExcludedProjectionStatus(promise.Status) && PromiseCreatedBefore(promise, cutoff))
             .Sum(promise => PromiseAmount(promise, metric.Key));
         var resolved = sameDayPromises.Where(promise => IsResolvedProjectionStatus(promise.Status)).ToArray();
         var paid = resolved.Count(promise => IsPaidProjectionStatus(promise.Status));
@@ -914,37 +932,37 @@ public sealed class DashboardQueries(ExcelSnapshotStore snapshots, DashboardSess
         ScopedOperations scope,
         string? metricKey,
         int referenceWindow,
-        DateOnly beforeDate)
+        DateOnly beforeDate,
+        ProjectionIndex index)
     {
         if (!DailyProjectionValidationWindows.Contains(referenceWindow)) referenceWindow = DailyProjectionDefaultValidationWindow;
-        var datedPayments = scope.Payments.Where(payment => payment.ReceivedOn.HasValue).ToArray();
-        if (datedPayments.Length == 0) return EmptyDailyProjectionValidation(referenceWindow);
         var today = OperationalClock.Date(DateTimeOffset.UtcNow);
-        var historyEnd = datedPayments.Max(payment => payment.ReceivedOn!.Value);
+        if (index.DailyPaymentTotals.Count == 0) return EmptyDailyProjectionValidation(referenceWindow);
+        var historyEnd = index.HistoryEnd;
         if (today.AddDays(-1) < historyEnd) historyEnd = today.AddDays(-1);
         if (beforeDate.AddDays(-1) < historyEnd) historyEnd = beforeDate.AddDays(-1);
-        var historyStart = datedPayments.Min(payment => payment.ReceivedOn!.Value);
+        var historyStart = index.HistoryStart;
         if (historyEnd < historyStart) return EmptyDailyProjectionValidation(referenceWindow);
         var rows = new List<DailyProjectionValidationPoint>();
         for (var date = historyStart; date <= historyEnd; date = date.AddDays(1))
         {
-            var references = CompletedProjectionWeeks(scope.Payments, PaymentWeeks(scope).ToArray(), date).TakeLast(referenceWindow).ToArray();
+            var references = CompletedProjectionWeeks(index, index.PaymentsByWeek.Keys, date).TakeLast(referenceWindow).ToArray();
             if (references.Length < referenceWindow) continue;
-            var context = BuildDailyProjectionContext(scope, references, date, metricKey, null);
+            var context = BuildDailyProjectionContext(scope, references, date, metricKey, null, index);
             if (context.SelectedWeeks.Count < referenceWindow) continue;
-            var actual = datedPayments.Where(payment => payment.ReceivedOn == date).Sum(payment => payment.Recovery);
+            var actual = index.DailyPaymentTotals.GetValueOrDefault(date);
             rows.Add(new DailyProjectionValidationPoint(date, actual, context.BaseProjection, 0m, context.BaseProjection, context.BaseProjection, context.BaseProjection - actual, Math.Abs(context.BaseProjection - actual)));
         }
         if (rows.Count == 0) return EmptyDailyProjectionValidation(referenceWindow);
 
         var residuals = rows.Select(row => row.Actual - row.BaseProjection).ToArray();
         var calibratedRows = new List<DailyProjectionValidationPoint>(rows.Count);
-        for (var index = 0; index < rows.Count; index++)
+        for (var rowIndex = 0; rowIndex < rows.Count; rowIndex++)
         {
-            var prior = residuals.Take(index).TakeLast(14).ToArray();
+            var prior = residuals.Take(rowIndex).TakeLast(14).ToArray();
             var correction = prior.Length >= 8 ? Median(prior) : 0m;
-            var calibrated = Math.Max(0m, rows[index].BaseProjection + correction);
-            calibratedRows.Add(rows[index] with { BiasCorrection = correction, CalibratedProjection = calibrated });
+            var calibrated = Math.Max(0m, rows[rowIndex].BaseProjection + correction);
+            calibratedRows.Add(rows[rowIndex] with { BiasCorrection = correction, CalibratedProjection = calibrated });
         }
         var baseWape = Wape(calibratedRows.Select(row => row.BaseProjection), calibratedRows.Select(row => row.Actual));
         var calibratedWape = Wape(calibratedRows.Select(row => row.CalibratedProjection), calibratedRows.Select(row => row.Actual));
@@ -972,22 +990,61 @@ public sealed class DashboardQueries(ExcelSnapshotStore snapshots, DashboardSess
     private static DailyProjectionValidation EmptyDailyProjectionValidation(int window) =>
         new([], window, 0, 0m, 0d, 0m, 0m, 0m, 0d, 0d, 0, 0m, false, "Modelo base");
 
-    private static IEnumerable<int> PaymentWeeks(ScopedOperations scope) => scope.Payments
-        .Select(payment => payment.Week).Where(week => week.HasValue).Select(week => week!.Value).Distinct().Order();
+    private static ProjectionIndex BuildProjectionIndex(ScopedOperations scope)
+    {
+        var datedPayments = scope.Payments.Where(payment => payment.ReceivedOn.HasValue).ToArray();
+        var paymentsByWeek = scope.Payments
+            .Where(payment => payment.Week.HasValue)
+            .GroupBy(payment => payment.Week!.Value)
+            .ToDictionary(group => group.Key, group => (IReadOnlyList<PaymentRecord>)group.ToArray());
+        var totalsByWeekDay = paymentsByWeek.ToDictionary(
+            pair => pair.Key,
+            pair => (IReadOnlyDictionary<string, decimal>)pair.Value
+                .GroupBy(ProjectionPaymentDay, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(group => group.Key, group => group.Sum(payment => payment.Recovery), StringComparer.OrdinalIgnoreCase));
+        var dailyTotals = datedPayments
+            .GroupBy(payment => payment.ReceivedOn!.Value)
+            .ToDictionary(group => group.Key, group => group.Sum(payment => payment.Recovery));
+        var promisesByWeek = scope.Promises
+            .Select(promise => (Promise: promise, Week: PromiseWeek(promise)))
+            .Where(item => item.Week.HasValue)
+            .GroupBy(item => item.Week!.Value)
+            .ToDictionary(group => group.Key, group => (IReadOnlyList<PromiseRecord>)group.Select(item => item.Promise).ToArray());
+        var promisesByDate = scope.Promises
+            .Where(promise => promise.PromiseDate.HasValue)
+            .GroupBy(promise => promise.PromiseDate!.Value)
+            .ToDictionary(group => group.Key, group => (IReadOnlyList<PromiseRecord>)group.ToArray());
+        var weekEnds = paymentsByWeek.ToDictionary(pair => pair.Key, pair =>
+        {
+            var firstDate = pair.Value.Where(payment => payment.ReceivedOn.HasValue).Select(payment => payment.ReceivedOn!.Value).Order().FirstOrDefault();
+            if (firstDate == default) return DateOnly.MinValue;
+            var mondayIndex = ((int)firstDate.DayOfWeek + 6) % 7;
+            return firstDate.AddDays(6 - mondayIndex);
+        });
+        var dataAsOf = datedPayments.Select(payment => payment.ReceivedOn!.Value).DefaultIfEmpty(DateOnly.MinValue).Max();
+        return new ProjectionIndex
+        {
+            PaymentsByWeek = paymentsByWeek,
+            PaymentTotalsByWeekDay = totalsByWeekDay,
+            DailyPaymentTotals = dailyTotals,
+            PromisesByWeek = promisesByWeek,
+            PromisesByDate = promisesByDate,
+            WeekEnds = weekEnds,
+            DataAsOf = dataAsOf,
+            HistoryStart = datedPayments.Select(payment => payment.ReceivedOn!.Value).DefaultIfEmpty(DateOnly.MinValue).Min(),
+            HistoryEnd = dataAsOf,
+        };
+    }
 
     private static IEnumerable<int> CompletedProjectionWeeks(
-        IReadOnlyList<PaymentRecord> payments,
+        ProjectionIndex index,
         IEnumerable<int> requestedWeeks,
         DateOnly target)
     {
-        var dataAsOf = payments.Where(payment => payment.ReceivedOn.HasValue).Select(payment => payment.ReceivedOn!.Value).DefaultIfEmpty(DateOnly.MinValue).Max();
         foreach (var week in requestedWeeks.Distinct().Order())
         {
-            var firstDate = payments.Where(payment => payment.Week == week && payment.ReceivedOn.HasValue).Select(payment => payment.ReceivedOn!.Value).Order().FirstOrDefault();
-            if (firstDate == default) continue;
-            var mondayIndex = ((int)firstDate.DayOfWeek + 6) % 7;
-            var weekEnd = firstDate.AddDays(6 - mondayIndex);
-            if (weekEnd < target && weekEnd <= dataAsOf) yield return week;
+            if (index.WeekEnds.TryGetValue(week, out var weekEnd) && weekEnd != DateOnly.MinValue && weekEnd < target && weekEnd <= index.DataAsOf)
+                yield return week;
         }
     }
 

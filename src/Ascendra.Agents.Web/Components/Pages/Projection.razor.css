@@ -1,4 +1,6 @@
 .projection-page { --analysis-control-bg: color-mix(in srgb,var(--glass-control) 88%,transparent); }
+.projection-page .glass-card { background:linear-gradient(130deg,color-mix(in srgb,var(--glass-control) 82%,var(--glass-top) 18%),color-mix(in srgb,var(--glass-control) 72%,var(--glass-bottom) 28%)); -webkit-backdrop-filter:blur(24px) saturate(145%); backdrop-filter:blur(24px) saturate(145%); }
+.projection-page .analysis-projection__charts .chart-card { background:color-mix(in srgb,var(--glass-control) 64%,var(--glass-top)); }
 .projection-page .analysis-hero { display:flex; justify-content:space-between; align-items:flex-end; gap:1.25rem; padding:1rem 1.15rem; margin-bottom:.65rem; }
 .projection-page .analysis-hero h1 { margin:.2rem 0 .35rem; }
 .projection-page .analysis-hero p:not(.eyebrow) { margin:0; color:var(--ink-muted); }

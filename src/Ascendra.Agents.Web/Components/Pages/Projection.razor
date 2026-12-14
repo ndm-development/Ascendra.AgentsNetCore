@@ -9,7 +9,7 @@
 @{
     var scope = Queries.TeamScope();
     SyncSelection(scope);
-    var dailyProjection = Queries.DailyProjection(scope, _projectionDate, _projectionWeeks.Order().ToArray(), _projectionMetric, _projectionValidationWindow);
+    var dailyProjection = GetProjection(scope);
     var projectionContext = dailyProjection.Context;
     var projectionValidation = dailyProjection.Validation;
 }
@@ -57,6 +57,8 @@
     private string? _openFilterId;
     private ElementReference _projectionRoot;
     private DotNetObjectReference<Projection>? _outsideClickReference;
+    private string? _projectionCacheKey;
+    private (DailyProjectionContext Context, DailyProjectionValidation Validation)? _projectionCache;
 
     private string[] ProjectionWeekValues => _projectionWeeks.Order().Select(week => $"S{week}").ToArray();
 
@@ -75,19 +77,46 @@
         if (key == _knownWeeks) return;
         _knownWeeks = key;
         _projectionWeeks = Queries.DefaultDailyProjectionWeeks(scope, _projectionDate).ToHashSet();
+        _projectionCacheKey = null;
+    }
+
+    private (DailyProjectionContext Context, DailyProjectionValidation Validation) GetProjection(ScopedOperations scope)
+    {
+        var key = string.Join('|',
+            Queries.Snapshot.Version,
+            scope.Payments.Count,
+            scope.Promises.Count,
+            string.Join(',', scope.Weeks),
+            _projectionDate.ToString("yyyy-MM-dd"),
+            string.Join(',', _projectionWeeks.Order()),
+            _projectionMetric,
+            _projectionValidationWindow);
+        if (_projectionCache is { } cached && string.Equals(_projectionCacheKey, key, StringComparison.Ordinal)) return cached;
+        var result = Queries.DailyProjection(scope, _projectionDate, _projectionWeeks.Order().ToArray(), _projectionMetric, _projectionValidationWindow);
+        _projectionCacheKey = key;
+        _projectionCache = result;
+        return result;
     }
 
     private static string[] WeekOptions(ScopedOperations scope) => scope.Weeks.Select(week => $"S{week}").ToArray();
 
-    private void UpdateProjectionWeeks(string[] values) => _projectionWeeks = values
-        .Select(value => int.TryParse(value.TrimStart('S'), out var week) ? (int?)week : null)
-        .Where(week => week.HasValue)
-        .Select(week => week!.Value)
-        .ToHashSet();
+    private void UpdateProjectionWeeks(string[] values)
+    {
+        _projectionWeeks = values
+            .Select(value => int.TryParse(value.TrimStart('S'), out var week) ? (int?)week : null)
+            .Where(week => week.HasValue)
+            .Select(week => week!.Value)
+            .ToHashSet();
+        _projectionCacheKey = null;
+    }
 
     private void UpdateProjectionDate(ChangeEventArgs args)
     {
-        if (DateOnly.TryParse(args.Value?.ToString(), out var date)) _projectionDate = date;
+        if (DateOnly.TryParse(args.Value?.ToString(), out var date))
+        {
+            _projectionDate = date;
+            _projectionCacheKey = null;
+        }
     }
 
     private void ResetProjection()
@@ -96,6 +125,7 @@
         _projectionMetric = "initial";
         _projectionValidationWindow = DashboardQueries.DailyProjectionDefaultValidationWindow;
         _projectionWeeks = Queries.DefaultDailyProjectionWeeks(Queries.TeamScope(), _projectionDate).ToHashSet();
+        _projectionCacheKey = null;
     }
 
     private void SetOpenFilter(string? id) => _openFilterId = id;
@@ -109,7 +139,12 @@
         return InvokeAsync(StateHasChanged);
     }
 
-    private void HandleSnapshotChanged() => _ = InvokeAsync(StateHasChanged);
+    private void HandleSnapshotChanged()
+    {
+        _projectionCacheKey = null;
+        _projectionCache = null;
+        _ = InvokeAsync(StateHasChanged);
+    }
 
     public async ValueTask DisposeAsync()
     {
