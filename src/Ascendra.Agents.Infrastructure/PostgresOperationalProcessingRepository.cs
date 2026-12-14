@@ -47,6 +47,10 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
             "cliente_unico", "telefono_1", "telefono1", "telefono", "referencia", "nombre_referencia", "parentesco"))
             .Select(row => new OperationalContactSeed(Text(row.Data, "cliente_unico"), Text(row.Data, "telefono_1", "telefono1", "telefono"),
                 Text(row.Data, "referencia", "nombre_referencia"), Text(row.Data, "parentesco"), "Referencia"))
+            .Concat((await RawRowsIfExistsAsync(connection, "crm_referencias_manuales", cancellationToken,
+                "cliente_unico", "telefono", "referencia", "parentesco"))
+                .Select(row => new OperationalContactSeed(Text(row.Data, "cliente_unico"), Text(row.Data, "telefono"),
+                    Text(row.Data, "referencia"), Text(row.Data, "parentesco"), "Referencia")))
             .Concat((await RawRowsIfExistsAsync(connection, "crm_contactos_vigentes", cancellationToken,
                 "cliente_unico", "telefono", "telefono_1", "telefono1", "nombre_referencia", "referencia", "parentesco", "origen", "source"))
                 .Select(row => new OperationalContactSeed(Text(row.Data, "cliente_unico"), Text(row.Data, "telefono", "telefono_1", "telefono1"),
@@ -385,7 +389,9 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
                 coalesce((SELECT md5(coalesce(string_agg(md5(to_jsonb(directorio)::text), '' ORDER BY id), ''))
                           FROM crm_agent_directory directorio), ''),
                 coalesce((SELECT md5(coalesce(string_agg(md5((to_jsonb(p) - 'estatus')::text), '' ORDER BY id_promesa), ''))
-                          FROM promesas p), '')));
+                          FROM promesas p), ''),
+                coalesce((SELECT md5(coalesce(string_agg(md5(to_jsonb(referencia)::text), '' ORDER BY _id), ''))
+                          FROM crm_referencias_manuales referencia), '')));
             """.Replace("%PAYMENT_FILTER%", paymentFilter, StringComparison.Ordinal), connection, transaction);
         return (string)(await command.ExecuteScalarAsync(cancellationToken))!;
     }

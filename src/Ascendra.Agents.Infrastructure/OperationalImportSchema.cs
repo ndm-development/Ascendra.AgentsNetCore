@@ -21,7 +21,12 @@ public static class OperationalImportSchema
         ALTER TABLE crm_import_lotes ADD COLUMN IF NOT EXISTS cargado_por text NULL;
         CREATE UNIQUE INDEX IF NOT EXISTS ux_crm_import_lotes_huella
             ON crm_import_lotes (conjunto, clave_origen, sha256, version_lector);
+        -- Las referencias forman una libreta acumulativa: cada Excel nuevo
+        -- conserva los lotes anteriores. El resto de fuentes mantiene un solo
+        -- lote vigente por conjunto y origen.
+        DROP INDEX IF EXISTS ux_crm_import_lotes_vigente;
         CREATE UNIQUE INDEX IF NOT EXISTS ux_crm_import_lotes_vigente
-            ON crm_import_lotes (conjunto, clave_origen) WHERE vigente IS TRUE;
+            ON crm_import_lotes (conjunto, clave_origen)
+            WHERE vigente IS TRUE AND conjunto <> 'referencias';
         """;
 }

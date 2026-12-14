@@ -128,6 +128,7 @@ builder.Services.AddHostedService<AgentDirectoryBootstrapService>();
 builder.Services.AddHostedService<ExcelRefreshService>();
 builder.Services.AddSingleton<EphemeralChatService>();
 builder.Services.AddSingleton<CallDispositionService>();
+builder.Services.AddSingleton<ReferenceContactService>();
 builder.Services.AddSingleton<PromiseRegistrationService>();
 builder.Services.AddSingleton<FollowUpReminderService>();
 builder.Services.AddSingleton<MonitoringService>();

@@ -852,5 +852,34 @@ public static class DatabaseMigrations
                SET goteo_at = updated_at
              WHERE es_goteo IS TRUE AND goteo_at IS NULL;
             """),
+        new("2026-12-14-01-manual-reference-contacts", """
+            -- Permite varias cargas vigentes de referencias. Las demás fuentes
+            -- conservan un único lote vigente por conjunto y origen.
+            DROP INDEX IF EXISTS ux_crm_import_lotes_vigente;
+            CREATE UNIQUE INDEX IF NOT EXISTS ux_crm_import_lotes_vigente
+                ON crm_import_lotes (conjunto, clave_origen)
+                WHERE vigente IS TRUE AND conjunto <> 'referencias';
+
+            -- Números agregados desde la búsqueda de clientes. Se mantienen
+            -- separados de los lotes Excel para que una carga posterior nunca
+            -- pueda reemplazar el enriquecimiento capturado por los agentes.
+            CREATE TABLE IF NOT EXISTS crm_referencias_manuales (
+                _id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                cliente_unico text NOT NULL,
+                telefono text NOT NULL,
+                parentesco text NOT NULL,
+                referencia text NULL,
+                agregado_por text NULL,
+                agregado_en timestamptz NOT NULL DEFAULT now(),
+                CONSTRAINT ck_crm_referencias_manuales_phone
+                    CHECK (telefono ~ '^[0-9]{10}$'),
+                CONSTRAINT ck_crm_referencias_manuales_relationship
+                    CHECK (parentesco IN ('Titular', 'Padre', 'Madre', 'Hermano', 'Vecino', 'Pareja', 'Tio', 'Compañero de trabajo', 'Jefe'))
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS ux_crm_referencias_manuales_cliente_telefono
+                ON crm_referencias_manuales (upper(btrim(cliente_unico)), telefono);
+            CREATE INDEX IF NOT EXISTS ix_crm_referencias_manuales_cliente
+                ON crm_referencias_manuales (upper(btrim(cliente_unico)), _id);
+            """),
     ];
 }

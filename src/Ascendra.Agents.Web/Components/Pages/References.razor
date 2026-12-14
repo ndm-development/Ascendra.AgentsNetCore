@@ -4,6 +4,7 @@
 @using System.Security.Claims
 @inject DashboardQueries Queries
 @inject CallDispositionService Dispositions
+@inject ReferenceContactService ReferenceContacts
 @inject AssignmentService AssignmentService
 @inject AuthenticationStateProvider AuthenticationStateProvider
 @inject NavigationManager Navigation
@@ -149,6 +150,36 @@ else if (Results.Count > 0)
                 { <tr><td class="phone-cell"><a class="phone-cell__link" href="@PhoneLookupUrl(row.Contact.Phone)" title="Tipificar este teléfono">@row.Contact.Phone</a></td><td>@(string.IsNullOrWhiteSpace(row.Contact.ReferenceName) ? "—" : row.Contact.ReferenceName)</td><td>@(string.IsNullOrWhiteSpace(row.Contact.Relationship) ? "—" : row.Contact.Relationship)</td><td>@row.Contact.Source</td></tr> }
             </tbody></table></div>
 
+            <section class="reference-additional" aria-label="Anexar número adicional">
+                <div class="reference-additional__heading">
+                    <div><p class="eyebrow">REFERENCIAS</p><h3>Anexar número adicional</h3></div>
+                </div>
+                <div class="reference-additional__controls">
+                    <div class="field">
+                        <label for="@AdditionalPhoneId(group.Key)">Número telefónico</label>
+                        <input id="@AdditionalPhoneId(group.Key)" @bind="AdditionalPhone" @bind:event="oninput" inputmode="numeric" maxlength="10" placeholder="10 dígitos" />
+                    </div>
+                    <div class="field">
+                        <label for="@AdditionalRelationshipId(group.Key)">Parentesco</label>
+                        <select id="@AdditionalRelationshipId(group.Key)" @bind="AdditionalRelationship">
+                            <option value="">Selecciona un parentesco</option>
+                            @foreach (var relationship in ReferenceContactService.Relationships)
+                            {
+                                <option value="@relationship">@relationship</option>
+                            }
+                        </select>
+                    </div>
+                    <button type="button" class="primary-button" @onclick="() => AddReferenceAsync(group.Key)" disabled="@(IsAddingReference)">
+                        @(IsAddingReference ? "Guardando…" : "Anexar número")
+                    </button>
+                </div>
+                @if (string.Equals(AdditionalMessageClientId, group.Key, StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrWhiteSpace(AdditionalMessage))
+                {
+                    <p class="reference-additional__message @(AdditionalSucceeded ? "reference-additional__message--success" : "reference-additional__message--error")" role="status">@AdditionalMessage</p>
+                }
+            </section>
+
             <section class="disposition-history" aria-label="Historial de tipificaciones de @group.Key">
                 <div class="disposition-history__heading">
                     <div><p class="eyebrow">HISTORIAL DE TIPIFICACIONES</p><h3>Gestiones del cliente</h3></div>
@@ -191,6 +222,12 @@ else if (Results.Count > 0)
     private bool DispositionSucceeded { get; set; }
     private bool IsSavingDisposition { get; set; }
     private string? LastNavigationSearch { get; set; }
+    private string AdditionalPhone { get; set; } = string.Empty;
+    private string AdditionalRelationship { get; set; } = string.Empty;
+    private string? AdditionalMessage { get; set; }
+    private string? AdditionalMessageClientId { get; set; }
+    private bool AdditionalSucceeded { get; set; }
+    private bool IsAddingReference { get; set; }
 
     protected override async Task OnInitializedAsync()
     {
@@ -234,6 +271,9 @@ else if (Results.Count > 0)
         DispositionComment = string.Empty;
         DispositionMessage = null;
         DispositionSucceeded = false;
+        AdditionalMessage = null;
+        AdditionalMessageClientId = null;
+        AdditionalSucceeded = false;
 
         var ownersTask = !ByPhone && Results.Count > 0
             ? AssignmentService.GetOwnersForClientsAsync(Results.Select(result => result.Contact.ClientId))
@@ -317,6 +357,11 @@ else if (Results.Count > 0)
         DispositionComment = string.Empty;
         DispositionMessage = null;
         DispositionSucceeded = false;
+        AdditionalPhone = string.Empty;
+        AdditionalRelationship = string.Empty;
+        AdditionalMessage = null;
+        AdditionalMessageClientId = null;
+        AdditionalSucceeded = false;
     }
 
     private async Task OnDispositionClientChangedAsync()
@@ -377,6 +422,47 @@ else if (Results.Count > 0)
         !string.IsNullOrWhiteSpace(clientId) && Histories.TryGetValue(clientId, out var history)
             ? history
             : ClientDispositionHistory.Empty;
+
+    private static string AdditionalPhoneId(string clientId) => $"additional-phone-{clientId}";
+    private static string AdditionalRelationshipId(string clientId) => $"additional-relationship-{clientId}";
+
+    private async Task AddReferenceAsync(string clientId)
+    {
+        if (IsAddingReference) return;
+
+        AdditionalMessageClientId = clientId;
+        AdditionalMessage = null;
+        AdditionalSucceeded = false;
+        IsAddingReference = true;
+        try
+        {
+            var principal = (await AuthenticationStateProvider.GetAuthenticationStateAsync()).User;
+            var agentId = principal.FindFirst(AgentClaimTypes.AgentId)?.Value
+                ?? principal.FindFirst(ClaimTypes.NameIdentifier)?.Value
+                ?? string.Empty;
+            await ReferenceContacts.AddAsync(clientId, AdditionalPhone, AdditionalRelationship, agentId);
+            AdditionalPhone = string.Empty;
+            AdditionalRelationship = string.Empty;
+            await SearchAsync();
+            AdditionalMessageClientId = clientId;
+            AdditionalMessage = "Número adicional anexado correctamente.";
+            AdditionalSucceeded = true;
+        }
+        catch (InvalidOperationException exception)
+        {
+            AdditionalMessage = exception.Message;
+            AdditionalSucceeded = false;
+        }
+        catch (Exception exception) when (exception is Npgsql.NpgsqlException or TimeoutException)
+        {
+            AdditionalMessage = "No se pudo guardar el número adicional por un problema de base de datos. Intenta nuevamente.";
+            AdditionalSucceeded = false;
+        }
+        finally
+        {
+            IsAddingReference = false;
+        }
+    }
 
     private async Task SaveDispositionAsync()
     {

@@ -82,6 +82,7 @@ public sealed class PostgresOperationalImportRepository : IOperationalImportRepo
             return new(batch.Dataset, batch.SourceKey, batch.Rows.Count, Imported: false, Current: current,
                 AffectedClientIds: existingAffectedClientIds);
         }
+        var appendOnly = batch.Dataset == "referencias";
         var replacesCurrent = false;
         await using (var currentSource = new NpgsqlCommand("""
             SELECT EXISTS (
@@ -92,13 +93,13 @@ public sealed class PostgresOperationalImportRepository : IOperationalImportRepo
         {
             currentSource.Parameters.AddWithValue("dataset", batch.Dataset);
             currentSource.Parameters.AddWithValue("source", batch.SourceKey);
-            replacesCurrent = await currentSource.ExecuteScalarAsync(cancellationToken) is true;
+            replacesCurrent = !appendOnly && await currentSource.ExecuteScalarAsync(cancellationToken) is true;
         }
         var id = Guid.NewGuid();
         await using (var insert = new NpgsqlCommand("""
             INSERT INTO crm_import_lotes
                 (id_lote, conjunto, clave_origen, archivo_origen, hoja_origen, sha256, version_lector, filas, columnas, vigente, cargado_en, cargado_por)
-            VALUES (@id, @dataset, @source, @file, @sheet, @hash, 1, @rows, @columns, false, now(), @uploadedBy);
+            VALUES (@id, @dataset, @source, @file, @sheet, @hash, 1, @rows, @columns, @vigente, now(), @uploadedBy);
             """, connection, transaction))
         {
             insert.Parameters.AddWithValue("id", id);
@@ -109,6 +110,7 @@ public sealed class PostgresOperationalImportRepository : IOperationalImportRepo
             insert.Parameters.AddWithValue("hash", batch.Fingerprint);
             insert.Parameters.AddWithValue("rows", batch.Rows.Count);
             insert.Parameters.AddWithValue("columns", NpgsqlDbType.Jsonb, JsonSerializer.Serialize(batch.Columns));
+            insert.Parameters.AddWithValue("vigente", appendOnly);
             insert.Parameters.AddWithValue("uploadedBy", NpgsqlDbType.Text,
                 batch.UploadedBy is null ? DBNull.Value : batch.UploadedBy);
             await insert.ExecuteNonQueryAsync(cancellationToken);
@@ -142,7 +144,9 @@ public sealed class PostgresOperationalImportRepository : IOperationalImportRepo
         var affectedClientIds = batch.Dataset == "pagos"
             ? await PaymentClientIdsForSourceAsync(connection, transaction, table, batch, cancellationToken)
             : null;
-        await using (var publish = new NpgsqlCommand("""
+        await using (var publish = new NpgsqlCommand(appendOnly ? """
+            UPDATE crm_import_lotes SET vigente=true WHERE id_lote=@id;
+            """ : """
             UPDATE crm_import_lotes SET vigente=false WHERE conjunto=@dataset AND clave_origen=@source AND vigente IS TRUE;
             UPDATE crm_import_lotes SET vigente=true WHERE id_lote=@id;
             """, connection, transaction))

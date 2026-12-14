@@ -106,7 +106,7 @@
                     </article>
                 }
             </div>
-            <p class="uploads-warning">Al publicar, esta versión sustituye únicamente el lote indicado; la versión anterior permanece como historial.</p>
+            <p class="uploads-warning">@PublicationWarning</p>
             <button type="button" class="primary-button" @onclick="PublishAsync" disabled="@Busy">
                 @(Busy ? "Publicando y recalculando…" : "Publicar carga")
             </button>
@@ -147,6 +147,10 @@
         OperationalUploadKind.References => "Referencias publicadas y libreta actualizada.",
         _ => "Carga publicada.",
     };
+
+    private string PublicationWarning => Kind == OperationalUploadKind.References
+        ? "Al publicar, las referencias se agregan a la libreta existente; ningún registro anterior se reemplaza."
+        : "Al publicar, esta versión sustituye únicamente el lote indicado; la versión anterior permanece como historial.";
 
     protected override async Task OnInitializedAsync()
     {
