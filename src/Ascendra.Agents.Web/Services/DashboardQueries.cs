@@ -617,6 +617,86 @@ public sealed class DashboardQueries(ExcelSnapshotStore snapshots, DashboardSess
         .ThenBy(x => x.ClientId, StringComparer.OrdinalIgnoreCase)
         .ToArray();
 
+    public IReadOnlyList<CollectionMatrixRow> CollectionMatrix(ScopedOperations scope, int week, string? status)
+    {
+        var directory = Snapshot.AgentDirectory
+            .Where(agent => agent.Role.Equals("Agente", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        var byAlias = directory.SelectMany(agent => agent.Aliases.Select(alias => (Alias: TextNormalization.Normalize(alias), Agent: agent)))
+            .Where(item => item.Alias.Length > 0)
+            .GroupBy(item => item.Alias, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.First().Agent, StringComparer.OrdinalIgnoreCase);
+        var agents = new Dictionary<string, (string Name, string Id, bool IsActive)>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var agent in directory)
+            agents[TextNormalization.AgentId(agent.Id)] = (agent.DisplayName, agent.Id, agent.IsActive);
+
+        var weeklyPayments = scope.Payments.Where(payment => payment.Week == week && payment.Recovery > 0m).ToArray();
+        foreach (var payment in weeklyPayments)
+        {
+            var id = TextNormalization.AgentId(payment.AgentId);
+            if (id.Length == 0 && byAlias.TryGetValue(TextNormalization.Normalize(payment.Agent), out var aliasAgent))
+                id = TextNormalization.AgentId(aliasAgent.Id);
+            if (id.Length == 0) id = TextNormalization.Normalize(payment.Agent);
+            if (id.Length == 0) id = "sin-agente";
+            if (agents.ContainsKey(id)) continue;
+            agents[id] = (string.IsNullOrWhiteSpace(payment.Agent) ? "Sin agente" : payment.Agent.Trim(), payment.AgentId, true);
+        }
+
+        var totalsByAgent = weeklyPayments
+            .GroupBy(payment => CollectionAgentKey(payment, byAlias), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => Days.Select(day => group
+                .Where(payment => CollectionPaymentDay(payment).Equals(day, StringComparison.OrdinalIgnoreCase))
+                .Sum(payment => payment.Recovery)).ToArray(), StringComparer.OrdinalIgnoreCase);
+
+        var rows = agents
+            .Select(pair =>
+            {
+                var values = totalsByAgent.TryGetValue(pair.Key, out var totals) ? totals : new decimal[Days.Length];
+                return new CollectionMatrixRow(pair.Key, pair.Value.Name, pair.Value.Id, pair.Value.IsActive, values);
+            })
+            .Where(row => status switch
+            {
+                "active" => row.IsActive,
+                "inactive" => !row.IsActive,
+                _ => true,
+            })
+            .OrderByDescending(row => row.Total)
+            .ThenBy(row => row.Agent, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        return rows;
+    }
+
+    public IReadOnlyList<PaymentRecord> CollectionPaymentDetail(ScopedOperations scope, int week, string agentKey, string day)
+    {
+        var directory = Snapshot.AgentDirectory
+            .Where(agent => agent.Role.Equals("Agente", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        var byAlias = directory.SelectMany(agent => agent.Aliases.Select(alias => (Alias: TextNormalization.Normalize(alias), Agent: agent)))
+            .Where(item => item.Alias.Length > 0)
+            .GroupBy(item => item.Alias, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.First().Agent, StringComparer.OrdinalIgnoreCase);
+        return scope.Payments
+            .Where(payment => payment.Week == week && payment.Recovery > 0m
+                && CollectionAgentKey(payment, byAlias).Equals(agentKey, StringComparison.OrdinalIgnoreCase)
+                && CollectionPaymentDay(payment).Equals(day, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(payment => payment.ReceivedOn)
+            .ThenBy(payment => payment.ClientId, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    private static string CollectionAgentKey(PaymentRecord payment, IReadOnlyDictionary<string, AgentDirectoryRecord> byAlias)
+    {
+        var id = TextNormalization.AgentId(payment.AgentId);
+        if (id.Length > 0) return id;
+        if (byAlias.TryGetValue(TextNormalization.Normalize(payment.Agent), out var agent))
+            return TextNormalization.AgentId(agent.Id);
+        return TextNormalization.Normalize(payment.Agent) switch { { Length: > 0 } value => value, _ => "sin-agente" };
+    }
+
+    private static string CollectionPaymentDay(PaymentRecord payment) =>
+        !string.IsNullOrWhiteSpace(payment.Day) ? payment.Day : DayName(payment.ReceivedOn);
+
     /// <summary>
     /// Pagos históricos de un cliente para la vista personal. El alcance sigue
     /// siendo el del agente autenticado; sólo se omite el filtro de semana.

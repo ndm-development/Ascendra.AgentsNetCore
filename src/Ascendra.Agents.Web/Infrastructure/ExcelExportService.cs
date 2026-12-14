@@ -25,6 +25,19 @@ public sealed class ExcelExportService
         return Create("Pagos", headers, rows, moneyColumns: new HashSet<int> { 7 });
     }
 
+    public byte[] CollectionMatrix(IReadOnlyList<CollectionMatrixRow> rows)
+    {
+        var headers = new[] { "Agente", "ID de agente", "Estatus", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo", "Total" };
+        var values = rows.Select(row => new object?[]
+        {
+            row.Agent, row.AgentId, row.IsActive ? "Activo" : "Inactivo",
+            row.Values.ElementAtOrDefault(0), row.Values.ElementAtOrDefault(1), row.Values.ElementAtOrDefault(2),
+            row.Values.ElementAtOrDefault(3), row.Values.ElementAtOrDefault(4), row.Values.ElementAtOrDefault(5),
+            row.Values.ElementAtOrDefault(6), row.Total,
+        });
+        return Create("Cobranza", headers, values, moneyColumns: new HashSet<int> { 4, 5, 6, 7, 8, 9, 10, 11 });
+    }
+
     public byte[] Promises(IReadOnlyList<PromiseRecord> promises)
     {
         var headers = new[]

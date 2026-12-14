@@ -402,6 +402,23 @@ app.MapGet("/exports/team/payments", (
     return Results.File(content, ExcelExportService.ExcelContentType, "pagos_equipo.xlsx");
 }).RequireAuthorization();
 
+app.MapGet("/exports/team/collection", (
+    HttpContext context,
+    DashboardSession session,
+    DashboardQueries queries,
+    ExcelExportService exports,
+    int? week,
+    string? status) =>
+{
+    session.Apply(context.User);
+    if (!session.IsManager) return Results.Forbid();
+    var scope = queries.TeamScope();
+    var selectedWeek = week is > 0 ? week.Value : queries.CurrentWeek(scope);
+    var rows = queries.CollectionMatrix(scope, selectedWeek, status);
+    var content = exports.CollectionMatrix(rows);
+    return Results.File(content, ExcelExportService.ExcelContentType, $"cobranza_semana_{selectedWeek}.xlsx");
+}).RequireAuthorization();
+
 app.MapGet("/exports/team/promises", async (
     HttpContext context,
     DashboardSession session,

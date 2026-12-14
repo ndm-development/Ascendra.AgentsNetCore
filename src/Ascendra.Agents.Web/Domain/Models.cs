@@ -424,6 +424,16 @@ public sealed record MetricCard(string Label, string Value, string Supporting, s
 
 public sealed record ChartModel(object[] Data, object Layout, object? Config = null);
 
+public sealed record CollectionMatrixRow(
+    string AgentKey,
+    string Agent,
+    string AgentId,
+    bool IsActive,
+    IReadOnlyList<decimal> Values)
+{
+    public decimal Total => Values.Sum();
+}
+
 /// <summary>
 /// Marca elegida en una gráfica Plotly. Sólo conserva el cruce operativo que
 /// permite consultar el detalle en el servidor.

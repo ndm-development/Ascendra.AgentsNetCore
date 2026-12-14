@@ -1,0 +1,106 @@
+@page "/cobranza"
+@attribute [Authorize(Roles = "Gerente")]
+@implements IDisposable
+@using System.Globalization
+@inject DashboardQueries Queries
+@inject ExcelSnapshotStore Snapshots
+@inject NavigationManager Navigation
+
+@{
+    var scope = Queries.TeamScope();
+    SyncWeek(scope);
+    var rows = Queries.CollectionMatrix(scope, _week, _status);
+    var selectedPayments = _selectedAgentKey is null || _selectedDay is null
+        ? Array.Empty<PaymentRecord>()
+        : Queries.CollectionPaymentDetail(scope, _week, _selectedAgentKey, _selectedDay);
+    var selectedRow = rows.FirstOrDefault(row => row.AgentKey.Equals(_selectedAgentKey, StringComparison.OrdinalIgnoreCase));
+    var maxValue = rows.SelectMany(row => row.Values).DefaultIfEmpty(0m).Max();
+}
+
+<div class="collection-page">
+    <section class="collection-toolbar glass-card" aria-label="Filtros de cobranza">
+        <div class="collection-filter"><label for="collection-view">Vista</label><select id="collection-view" @bind="_view"><option value="agent-day">Agente × Día</option></select></div>
+        <div class="collection-filter"><label for="collection-week">Semana</label><select id="collection-week" @bind="_week">@foreach (var week in scope.Weeks.OrderDescending()) { <option value="@week">Semana @week</option> }</select></div>
+        <div class="collection-filter"><label for="collection-status">Estatus del agente</label><select id="collection-status" @bind="_status"><option value="all">Activos e inactivos</option><option value="active">Activos</option><option value="inactive">Inactivos</option></select></div>
+        <a class="collection-download" href="@ExportUrl" download>↓ Descargar Excel</a>
+    </section>
+
+    <section class="collection-card glass-card">
+        <div class="collection-heading"><div><p class="eyebrow">COBRANZA</p><h1>Recuperación diaria por agente</h1></div><button type="button" class="secondary-button" @onclick="ClearSelection">Limpiar selección</button></div>
+        <div class="collection-grid-wrap">
+            <table class="collection-grid">
+                <thead><tr><th>Agente</th>@foreach (var day in DashboardQueries.Days) { <th>@day</th> }<th>Total</th></tr></thead>
+                <tbody>
+                    @foreach (var row in rows)
+                    {
+                        <tr class="@(row.AgentKey.Equals(_selectedAgentKey, StringComparison.OrdinalIgnoreCase) ? "is-selected" : null)">
+                            <th scope="row"><span>@row.Agent</span></th>
+                            @for (var index = 0; index < DashboardQueries.Days.Length; index++)
+                            {
+                                var dayIndex = index;
+                                var value = row.Values[dayIndex];
+                                <td class="collection-cell" style="@CellStyle(value, maxValue)"><button type="button" class="collection-cell__button" @onclick="() => SelectCell(row.AgentKey, DashboardQueries.Days[dayIndex])" aria-label="@($"{row.Agent}, {DashboardQueries.Days[dayIndex]}, {DashboardQueries.Currency(value)}")">@(value == 0m ? "—" : DashboardQueries.Currency(value))</button></td>
+                            }
+                            <td class="collection-total">@DashboardQueries.Currency(row.Total)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    @if (selectedRow is not null && _selectedDay is not null)
+    {
+        <section class="collection-detail glass-card" aria-live="polite">
+            <div class="collection-heading"><div><p class="eyebrow">@selectedRow.Agent · @_selectedDay · Semana @_week</p><h2>Pagos asociados</h2></div><strong>@selectedPayments.Count pagos · @DashboardQueries.Currency(selectedPayments.Sum(payment => payment.Recovery))</strong></div>
+            <div class="collection-detail-wrap"><table class="collection-detail-table"><thead><tr><th>Fecha de pago</th><th>Cliente único</th><th>Producto</th><th>Pago recibido</th><th>Semana</th></tr></thead><tbody>
+                @foreach (var payment in selectedPayments)
+                {
+                    <tr><td>@(payment.ReceivedOn?.ToString("dd/MM/yyyy") ?? "—")</td><td>@payment.ClientId</td><td>@payment.Product</td><td>@DashboardQueries.Currency(payment.Recovery)</td><td>@payment.Week</td></tr>
+                }
+            </tbody></table></div>
+        </section>
+    }
+</div>
+
+@code {
+    private int _week;
+    private string _status = "all";
+    private string _view = "agent-day";
+    private string? _selectedAgentKey;
+    private string? _selectedDay;
+    private string _knownWeeks = string.Empty;
+
+    private string ExportUrl => $"{Navigation.BaseUri.TrimEnd('/')}/exports/team/collection?week={_week}&status={Uri.EscapeDataString(_status)}";
+
+    protected override void OnInitialized() => Snapshots.Changed += HandleSnapshotChanged;
+
+    private void SyncWeek(ScopedOperations scope)
+    {
+        var key = string.Join(',', scope.Weeks);
+        if (key == _knownWeeks) return;
+        _knownWeeks = key;
+        _week = Queries.CurrentWeek(scope);
+        _selectedAgentKey = null;
+        _selectedDay = null;
+    }
+
+    private void SelectCell(string agentKey, string day)
+    {
+        _selectedAgentKey = agentKey;
+        _selectedDay = day;
+    }
+
+    private void ClearSelection()
+    {
+        _selectedAgentKey = null;
+        _selectedDay = null;
+    }
+
+    private static string CellStyle(decimal value, decimal max) =>
+        $"--collection-intensity:{(max <= 0m ? 0d : (double)(value / max)).ToString("0.###", CultureInfo.InvariantCulture)}";
+
+    private void HandleSnapshotChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Snapshots.Changed -= HandleSnapshotChanged;
+}
