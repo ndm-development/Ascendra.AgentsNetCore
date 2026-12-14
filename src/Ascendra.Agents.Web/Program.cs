@@ -409,7 +409,8 @@ app.MapGet("/exports/team/collection", (
     ExcelExportService exports,
     int? week,
     string? status,
-    string? view) =>
+    string? view,
+    string? weeks) =>
 {
     session.Apply(context.User);
     if (!session.IsManager) return Results.Forbid();
@@ -417,7 +418,14 @@ app.MapGet("/exports/team/collection", (
     var selectedWeek = week is > 0 ? week.Value : queries.CurrentWeek(scope);
     if (string.Equals(view, "weekly", StringComparison.OrdinalIgnoreCase))
     {
-        var weeklyRows = queries.CollectionWeeklyMatrix(scope, scope.Weeks, status);
+        var selectedWeeks = (weeks ?? string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(value => int.TryParse(value.TrimStart('S', 's'), out var parsed) ? parsed : 0)
+            .Where(scope.Weeks.Contains)
+            .Distinct()
+            .Order()
+            .ToArray();
+        var weeklyRows = queries.CollectionWeeklyMatrix(scope, selectedWeeks.Length == 0 ? scope.Weeks : selectedWeeks, status);
         return Results.File(exports.CollectionWeeklyMatrix(weeklyRows), ExcelExportService.ExcelContentType, "comparativo_semanal.xlsx");
     }
     var rows = queries.CollectionMatrix(scope, selectedWeek, status);

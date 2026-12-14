@@ -10,8 +10,9 @@
     var scope = Queries.TeamScope();
     SyncWeek(scope);
     var isWeekly = _view == "weekly";
+    var compareWeeks = isWeekly ? SelectedWeeks(scope) : Array.Empty<int>();
     var rows = isWeekly ? Array.Empty<CollectionMatrixRow>() : Queries.CollectionMatrix(scope, _week, _status);
-    var weeklyRows = isWeekly ? Queries.CollectionWeeklyMatrix(scope, scope.Weeks, _status) : Array.Empty<CollectionWeeklyMatrixRow>();
+    var weeklyRows = isWeekly ? Queries.CollectionWeeklyMatrix(scope, compareWeeks, _status) : Array.Empty<CollectionWeeklyMatrixRow>();
     var selectedPayments = _selectedAgentKey is null || _selectedDay is null
         ? Array.Empty<PaymentRecord>()
         : Queries.CollectionPaymentDetail(scope, _week, _selectedAgentKey, _selectedDay);
@@ -29,7 +30,7 @@
         }
         else
         {
-            <div class="collection-filter"><label>Semanas</label><div class="collection-period">@string.Join(" · ", scope.Weeks.Order().Select(week => $"S{week}"))</div></div>
+            <AnalysisMultiSelect Id="collection-weeks" Label="Semanas" Options="@WeekOptions(scope)" Selected="@_selectedWeekValues" SelectedChanged="UpdateWeeks" OpenMenuId="@_openWeeksMenu" OpenMenuIdChanged="SetWeeksMenu" />
         }
         <div class="collection-filter"><label for="collection-status">Estatus del agente</label><select id="collection-status" @bind="_status"><option value="all">Activos e inactivos</option><option value="active">Activos</option><option value="inactive">Inactivos</option></select></div>
         <a class="collection-download" href="@ExportUrl" download>↓ Descargar Excel</a>
@@ -41,7 +42,7 @@
         @if (isWeekly)
         {
             <table class="collection-grid collection-grid--weekly">
-                <thead><tr><th>Agente</th>@foreach (var week in scope.Weeks.Order()) { <th>Semana @week</th> }<th>Total</th></tr></thead>
+                <thead><tr><th>Agente</th>@foreach (var week in compareWeeks) { <th>Semana @week</th> }<th>Total</th></tr></thead>
                 <tbody>
                     @foreach (var row in weeklyRows)
                     {
@@ -94,9 +95,11 @@
     private string _view = "agent-day";
     private string? _selectedAgentKey;
     private string? _selectedDay;
+    private string[] _selectedWeekValues = [];
+    private string? _openWeeksMenu;
     private string _knownWeeks = string.Empty;
 
-    private string ExportUrl => $"{Navigation.BaseUri.TrimEnd('/')}/exports/team/collection?week={_week}&status={Uri.EscapeDataString(_status)}&view={Uri.EscapeDataString(_view)}";
+    private string ExportUrl => $"{Navigation.BaseUri.TrimEnd('/')}/exports/team/collection?week={_week}&status={Uri.EscapeDataString(_status)}&view={Uri.EscapeDataString(_view)}&weeks={Uri.EscapeDataString(string.Join(',', _selectedWeekValues.Select(value => value.TrimStart('S', 's'))))}";
 
     protected override void OnInitialized() => Snapshots.Changed += HandleSnapshotChanged;
 
@@ -106,8 +109,35 @@
         if (key == _knownWeeks) return;
         _knownWeeks = key;
         _week = Queries.CurrentWeek(scope);
+        _selectedWeekValues = scope.Weeks.OrderDescending().Take(4).Order().Select(week => $"S{week}").ToArray();
         _selectedAgentKey = null;
         _selectedDay = null;
+    }
+
+    private static IReadOnlyList<string> WeekOptions(ScopedOperations scope) =>
+        scope.Weeks.OrderDescending().Select(week => $"S{week}").ToArray();
+
+    private int[] SelectedWeeks(ScopedOperations scope)
+    {
+        var selected = _selectedWeekValues
+            .Select(value => int.TryParse(value.TrimStart('S', 's'), out var week) ? week : 0)
+            .Where(week => scope.Weeks.Contains(week))
+            .Distinct()
+            .Order()
+            .ToArray();
+        return selected.Length == 0 ? scope.Weeks.OrderDescending().Take(4).Order().ToArray() : selected;
+    }
+
+    private void UpdateWeeks(string[] values)
+    {
+        _selectedWeekValues = values;
+        ClearSelection();
+    }
+
+    private Task SetWeeksMenu(string? value)
+    {
+        _openWeeksMenu = value;
+        return Task.CompletedTask;
     }
 
     private void SelectCell(string agentKey, string day)
