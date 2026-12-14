@@ -52,12 +52,35 @@ public sealed class ReferenceContactService(
                     throw new InvalidOperationException("El CLIENTE_UNICO no está disponible en el corte actual.");
             }
 
+            string? storedManualRelationship;
+            await using (var manual = new NpgsqlCommand("""
+                SELECT parentesco
+                FROM crm_referencias_manuales
+                WHERE upper(btrim(cliente_unico)) = upper(btrim(@client)) AND telefono = @phone
+                ORDER BY _id DESC
+                LIMIT 1;
+                """, connection, transaction))
+            {
+                manual.Parameters.AddWithValue("client", normalizedClientId);
+                manual.Parameters.AddWithValue("phone", normalizedPhone);
+                storedManualRelationship = await manual.ExecuteScalarAsync(cancellationToken) as string;
+            }
+
+            // Si una petición anterior alcanzó a confirmar la tabla manual pero
+            // falló antes de actualizar la vista operativa, la siguiente visita
+            // debe reparar y mostrar el contacto, no reportarlo como duplicado.
+            if (!string.IsNullOrWhiteSpace(storedManualRelationship))
+            {
+                await UpsertOperationalContactAsync(connection, transaction,
+                    normalizedClientId, normalizedPhone, storedManualRelationship, cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                snapshots.AppendReference(normalizedClientId, normalizedPhone, storedManualRelationship);
+                return;
+            }
+
             await using (var duplicate = new NpgsqlCommand("""
                 SELECT EXISTS (
                     SELECT 1 FROM crm_contactos_operativos
-                    WHERE upper(btrim(cliente_unico)) = upper(btrim(@client)) AND telefono = @phone
-                    UNION ALL
-                    SELECT 1 FROM crm_referencias_manuales
                     WHERE upper(btrim(cliente_unico)) = upper(btrim(@client)) AND telefono = @phone
                 );
                 """, connection, transaction))
@@ -83,26 +106,8 @@ public sealed class ReferenceContactService(
             // Mantiene disponible el contacto en el corte actual sin lanzar
             // un recálculo de pagos y promesas. El proceso nocturno volverá a
             // reconstruir esta fila desde crm_referencias_manuales.
-            await using (var operationalContact = new NpgsqlCommand("""
-                INSERT INTO crm_contactos_operativos (
-                    clave_contacto, cliente_unico, telefono, nombre_referencia,
-                    parentesco, origen, primera_ejecucion, ultima_ejecucion,
-                    primera_visto_en, ultimo_visto_en)
-                SELECT concat_ws(E'\\x1f', @client, @phone, '', @relationship, 'Referencia'),
-                       @client, @phone, '', @relationship, 'Referencia',
-                       actual.id_ejecucion, actual.id_ejecucion, now(), now()
-                FROM crm_proceso_actual actual
-                WHERE actual.id=true
-                ON CONFLICT (clave_contacto) DO UPDATE SET
-                    ultima_ejecucion=excluded.ultima_ejecucion,
-                    ultimo_visto_en=excluded.ultimo_visto_en;
-                """, connection, transaction))
-            {
-                operationalContact.Parameters.AddWithValue("client", normalizedClientId);
-                operationalContact.Parameters.AddWithValue("phone", normalizedPhone);
-                operationalContact.Parameters.AddWithValue("relationship", normalizedRelationship);
-                await operationalContact.ExecuteNonQueryAsync(cancellationToken);
-            }
+            await UpsertOperationalContactAsync(connection, transaction,
+                normalizedClientId, normalizedPhone, normalizedRelationship, cancellationToken);
 
             await transaction.CommitAsync(cancellationToken);
         }
@@ -111,5 +116,29 @@ public sealed class ReferenceContactService(
             throw new InvalidOperationException("Ese número ya está relacionado con este CLIENTE_UNICO.", exception);
         }
         snapshots.AppendReference(normalizedClientId, normalizedPhone, normalizedRelationship);
+    }
+
+    private static async Task UpsertOperationalContactAsync(NpgsqlConnection connection,
+        NpgsqlTransaction transaction, string clientId, string phone, string relationship,
+        CancellationToken cancellationToken)
+    {
+        await using var operationalContact = new NpgsqlCommand("""
+            INSERT INTO crm_contactos_operativos (
+                clave_contacto, cliente_unico, telefono, nombre_referencia,
+                parentesco, origen, primera_ejecucion, ultima_ejecucion,
+                primera_visto_en, ultimo_visto_en)
+            SELECT concat_ws(E'\\x1f', @client, @phone, '', @relationship, 'Referencia'),
+                   @client, @phone, '', @relationship, 'Referencia',
+                   actual.id_ejecucion, actual.id_ejecucion, now(), now()
+            FROM crm_proceso_actual actual
+            WHERE actual.id=true
+            ON CONFLICT (clave_contacto) DO UPDATE SET
+                ultima_ejecucion=excluded.ultima_ejecucion,
+                ultimo_visto_en=excluded.ultimo_visto_en;
+            """, connection, transaction);
+        operationalContact.Parameters.AddWithValue("client", clientId);
+        operationalContact.Parameters.AddWithValue("phone", phone);
+        operationalContact.Parameters.AddWithValue("relationship", relationship);
+        await operationalContact.ExecuteNonQueryAsync(cancellationToken);
     }
 }
