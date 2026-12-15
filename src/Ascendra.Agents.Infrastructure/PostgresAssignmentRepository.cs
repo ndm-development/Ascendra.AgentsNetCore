@@ -100,6 +100,42 @@ public sealed class PostgresAssignmentRepository(PostgresDatabase database) : IA
         return result;
     }
 
+    public async Task<AssignmentOperationResult> MixAsync(IReadOnlyCollection<string> activeAgentIds,
+        string actorId, DateOnly today, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await database.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await LockAsync(connection, transaction, cancellationToken);
+        var existing = await ActiveAccountsAsync(connection, transaction, cancellationToken);
+        if (existing.Count == 0)
+        {
+            await transaction.CommitAsync(cancellationToken);
+            return new AssignmentOperationResult(0, 0, 0, 0);
+        }
+
+        var loadId = await CreateLoadAsync(connection, transaction, "Mezcla de asignación", null, null,
+            actorId, existing.Count, cancellationToken);
+        var anchors = await CurrentAnchorsAsync(connection, transaction, today, activeAgentIds, cancellationToken);
+        var rows = existing.Values.Select(item => item.Row).ToArray();
+        var decisions = AssignmentRules.Mix(rows.Select(row =>
+        {
+            anchors.TryGetValue(row.ClientId, out var anchor);
+            return new AssignmentDistributionInput(row, Anchor: anchor);
+        }).ToArray(), activeAgentIds).ToDictionary(item => item.ClientId, StringComparer.OrdinalIgnoreCase);
+
+        await CopyPlanAsync(connection, transaction, rows.Select(row =>
+        {
+            var decision = decisions[row.ClientId];
+            var stored = existing[row.ClientId];
+            return new Planned(row, decision.AgentId, decision.IsPromiseAnchored, decision.AnchorPromiseId,
+                stored.IsDrip, stored.DripUploadedAt);
+        }).ToArray(), cancellationToken);
+        await SavePlanAsync(connection, transaction, loadId, actorId, "Asignación mezclada", cancellationToken);
+        var result = await SummaryAsync(connection, transaction, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return result;
+    }
+
     public async Task<AssignmentOperationResult> AnchorPromiseAsync(string clientId, string agentId, int promiseId,
         DateOnly today, CancellationToken cancellationToken = default)
     {

@@ -22,6 +22,8 @@ public interface IAssignmentRepository
         CancellationToken cancellationToken = default);
     Task<AssignmentOperationResult> RecalculateAsync(IReadOnlyCollection<string> activeAgentIds,
         string actorId, DateOnly today, CancellationToken cancellationToken = default);
+    Task<AssignmentOperationResult> MixAsync(IReadOnlyCollection<string> activeAgentIds,
+        string actorId, DateOnly today, CancellationToken cancellationToken = default);
     Task<AssignmentOperationResult> AnchorPromiseAsync(string clientId, string agentId, int promiseId,
         DateOnly today, CancellationToken cancellationToken = default);
     Task<int> ReconcileWithActivePortfolioAsync(string actorId, CancellationToken cancellationToken = default);
@@ -53,6 +55,14 @@ public sealed class AssignmentService(
     {
         var agents = await ActiveAgentsForManagementAsync(editorId, cancellationToken);
         return await repository.RecalculateAsync(agents, IdentityNormalization.AgentId(editorId),
+            TodayInMexico(), cancellationToken);
+    }
+
+    public async Task<AssignmentOperationResult> MixAsync(string editorId,
+        CancellationToken cancellationToken = default)
+    {
+        var agents = await ActiveAgentsForManagementAsync(editorId, cancellationToken);
+        return await repository.MixAsync(agents, IdentityNormalization.AgentId(editorId),
             TodayInMexico(), cancellationToken);
     }
 

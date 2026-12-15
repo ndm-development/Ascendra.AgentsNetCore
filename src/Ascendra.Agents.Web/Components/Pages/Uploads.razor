@@ -85,7 +85,16 @@
             <div class="uploads-summary"><article><span>@(AssignmentPreview.Kind == AssignmentLoadKind.Drip ? "Goteo listo" : "Cartera lista")</span><strong>@AssignmentPreview.Workbook.Rows.Count.ToString("N0") cuentas</strong><small>@AssignmentPreview.Workbook.FileName · hoja @AssignmentPreview.Workbook.SheetName</small></article></div>
             <div class="uploads-actions"><button type="button" class="secondary-button" @onclick="ResetAssignmentSelection" disabled="@AssignmentBusy">Cancelar</button><button type="button" class="primary-button" @onclick="PublishAssignmentAsync" disabled="@AssignmentBusy">@(AssignmentBusy ? "Distribuyendo…" : "Publicar y distribuir")</button></div>
         }
-        <div class="uploads-recalculate-assignment"><div><strong>Recalcular distribución</strong><span>Conserva agentes activos; mueve bajas y equilibra agentes nuevos.</span></div><button type="button" class="secondary-button" @onclick="RecalculateAssignmentAsync" disabled="@(Busy || AssignmentBusy || AssignmentPreview is not null)">@(IsAssignmentRecalculating ? "Recalculando…" : "Recalcular")</button></div>
+        <div class="uploads-assignment-actions">
+            <div class="uploads-recalculate-assignment">
+                <div><strong>Recalcular distribución</strong><span>Conserva agentes activos; mueve bajas y equilibra agentes nuevos.</span></div>
+                <button type="button" class="secondary-button" @onclick="RecalculateAssignmentAsync" disabled="@(Busy || AssignmentBusy || AssignmentPreview is not null)">@(IsAssignmentRecalculating ? "Recalculando…" : "Recalcular")</button>
+            </div>
+            <div class="uploads-mix-assignment">
+                <div><strong>Mezclar distribución</strong><span>Redistribuye toda la cartera entre agentes activos; las promesas vigentes conservan su agente.</span></div>
+                <button type="button" class="primary-button" @onclick="MixAssignmentAsync" disabled="@(Busy || AssignmentBusy || AssignmentPreview is not null)">@(IsAssignmentMixing ? "Mezclando…" : "Mezclar")</button>
+            </div>
+        </div>
     </section>
 
     @if (Preview is not null)
@@ -130,6 +139,7 @@
     private string? AssignmentNotice;
     private bool AssignmentBusy;
     private bool IsAssignmentRecalculating;
+    private bool IsAssignmentMixing;
     private int AssignmentFileInputKey;
 
     private string Instructions => Kind switch
@@ -283,6 +293,27 @@
                 : exception.Message;
         }
         finally { IsAssignmentRecalculating = false; AssignmentBusy = false; }
+    }
+
+    private async Task MixAssignmentAsync()
+    {
+        if (AssignmentBusy || IsAssignmentMixing) return;
+        AssignmentBusy = true;
+        IsAssignmentMixing = true;
+        AssignmentError = null;
+        AssignmentNotice = null;
+        try
+        {
+            var result = await AssignmentUploads.MixAsync(ActorId);
+            AssignmentNotice = $"Asignación mezclada: {result.AssignedAccounts:N0} cuentas redistribuidas entre los agentes activos; {result.PromiseAnchoredAccounts:N0} permanecen ancladas por promesa vigente.";
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or Npgsql.NpgsqlException or TimeoutException)
+        {
+            AssignmentError = exception is Npgsql.NpgsqlException or TimeoutException
+                ? "No se pudo mezclar la asignación por un problema de base de datos. La distribución anterior sigue vigente; intenta nuevamente."
+                : exception.Message;
+        }
+        finally { IsAssignmentMixing = false; AssignmentBusy = false; }
     }
 
     private void ResetSelection()

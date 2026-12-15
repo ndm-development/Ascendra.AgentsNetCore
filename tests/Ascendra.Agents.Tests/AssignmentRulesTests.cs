@@ -119,6 +119,27 @@ public sealed class AssignmentRulesTests
         Assert.All(result.Where(item => item.ClientId is "B" or "C"), item => Assert.Equal("102", item.AgentId));
     }
 
+    [Fact]
+    public void MixRedistributesAllUnanchoredAccountsFromTheirCurrentAgents()
+    {
+        var rows = new[]
+        {
+            new AssignmentDistributionInput(new AssignmentPortfolioRow("A", "CONSUMO", 1m, "10"), "101"),
+            new AssignmentDistributionInput(new AssignmentPortfolioRow("B", "CONSUMO", 1m, "10"), "101"),
+            new AssignmentDistributionInput(new AssignmentPortfolioRow("C", "CONSUMO", 1m, "10"), "102"),
+            new AssignmentDistributionInput(new AssignmentPortfolioRow("D", "CONSUMO", 1m, "10"),
+                Anchor: new AssignmentPromiseAnchor("D", "102", 77))
+        };
+
+        var result = AssignmentRules.Mix(rows, ["101", "102"]);
+
+        Assert.Equal(4, result.Count);
+        Assert.Equal("102", Assert.Single(result, item => item.ClientId == "D").AgentId);
+        Assert.True(Assert.Single(result, item => item.ClientId == "D").IsPromiseAnchored);
+        Assert.Equal(2, result.Count(item => item.AgentId == "101"));
+        Assert.Equal(2, result.Count(item => item.AgentId == "102"));
+    }
+
     [Theory]
     [InlineData("OTROS", "OTROS")]
     [InlineData("producto nuevo", "SIN CATEGORÍA")]

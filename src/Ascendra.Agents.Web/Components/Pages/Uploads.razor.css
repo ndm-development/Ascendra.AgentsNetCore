@@ -40,9 +40,12 @@
 .assignment-upload-panel__intro .uploads-help { grid-column:1 / -1; }
 .assignment-upload-panel__controls { display:grid; grid-template-columns:minmax(230px,.55fr) minmax(0,1.45fr); gap:12px; align-items:end; }
 .uploads-actions { display:flex; justify-content:flex-end; gap:9px; }
-.uploads-recalculate-assignment { display:flex; align-items:center; justify-content:space-between; gap:16px; padding-top:12px; border-top:1px solid color-mix(in srgb,var(--line) 70%,transparent); }
+.uploads-assignment-actions { display:grid; gap:10px; padding-top:12px; border-top:1px solid color-mix(in srgb,var(--line) 70%,transparent); }
+.uploads-recalculate-assignment,.uploads-mix-assignment { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:11px 12px; border:1px solid color-mix(in srgb,var(--line) 76%,transparent); border-radius:12px; background:color-mix(in srgb,var(--glass-control) 34%,transparent); }
+.uploads-mix-assignment { border-color:color-mix(in srgb,var(--accent) 34%,var(--line)); background:color-mix(in srgb,var(--accent-soft) 18%,transparent); }
 .uploads-recalculate-assignment>div { display:grid; gap:3px; }
-.uploads-recalculate-assignment span { color:var(--ink-muted); font-size:12px; }
+.uploads-recalculate-assignment span,.uploads-mix-assignment span { color:var(--ink-muted); font-size:12px; }
+.uploads-mix-assignment>div { display:grid; gap:3px; }
 @media (min-width:821px) {
     .uploads-page { gap: 11px; }
     .uploads-heading,.uploads-panel,.uploads-preview { padding: 15px 16px; }
@@ -54,9 +57,9 @@
     .uploads-grid,.assignment-upload-panel__controls { grid-template-columns:1fr; }
 }
 @media (max-width:640px) {
-    .uploads-heading,.uploads-preview__heading,.uploads-file-picker,.uploads-recalculate-assignment { align-items:stretch; flex-direction:column; }
+    .uploads-heading,.uploads-preview__heading,.uploads-file-picker,.uploads-recalculate-assignment,.uploads-mix-assignment { align-items:stretch; flex-direction:column; }
     .uploads-heading__badge { align-self:flex-start; }
     .uploads-file-picker input { max-width:100%; }
     .uploads-actions { justify-content:stretch; }
-    .uploads-actions button,.uploads-recalculate-assignment button { width:100%; }
+    .uploads-actions button,.uploads-recalculate-assignment button,.uploads-mix-assignment button { width:100%; }
 }

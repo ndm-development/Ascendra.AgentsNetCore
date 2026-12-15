@@ -263,6 +263,19 @@ public static class AssignmentRules
         return decisions.Values.OrderBy(item => item.ClientId, StringComparer.Ordinal).ToArray();
     }
 
+    /// <summary>
+    /// Mezcla toda la cartera vigente: las cuentas no ancladas se vuelven a
+    /// distribuir desde cero entre los agentes activos. Las cuentas con una
+    /// promesa vigente conservan al agente que la obtuvo.
+    /// </summary>
+    public static IReadOnlyList<AssignmentDecision> Mix(
+        IReadOnlyList<AssignmentDistributionInput> inputs,
+        IReadOnlyCollection<string> activeAgentIds)
+    {
+        var reset = inputs.Select(input => input with { ExistingAgentId = null }).ToArray();
+        return Distribute(reset, activeAgentIds);
+    }
+
     private static void Add(string agent, AssignmentPortfolioRow row, IDictionary<string, int> totals,
         IDictionary<string, Dictionary<string, int>> strata)
     {

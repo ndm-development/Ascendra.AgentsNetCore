@@ -31,6 +31,9 @@ public sealed class AssignmentUploadService(
 
     public Task<AssignmentOperationResult> RecalculateAsync(string actorId, CancellationToken cancellationToken = default) =>
         assignments.RecalculateAsync(actorId, cancellationToken);
+
+    public Task<AssignmentOperationResult> MixAsync(string actorId, CancellationToken cancellationToken = default) =>
+        assignments.MixAsync(actorId, cancellationToken);
 }
 
 public sealed record AssignmentUploadPreview(AssignmentLoadKind Kind, AssignmentWorkbook Workbook);
