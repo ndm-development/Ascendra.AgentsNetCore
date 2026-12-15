@@ -1998,12 +1998,12 @@ th, td { padding: 10px 12px; }
    tarjetas operativas y a sus filtros. */
 @media (min-width: 961px) {
   .app-shell { grid-template-columns: minmax(188px, 198px) minmax(0, 1fr); }
-  .page-content { padding-left: 8px; padding-right: 24px; }
+  .page-content { padding-left: 10px; padding-right: 14px; }
   .side-navigation { margin-left: clamp(6px, .86vw, 13px); padding: 8px; gap: 10px; }
   .side-navigation__brand { gap: 7px; }
   .side-navigation__brand .brand-logo-frame { width: 36px; height: 36px; border-radius: 12px; }
   .side-navigation__brand .brand-logo-frame img { width: 25px; height: 25px; }
-  .side-navigation__brand-copy strong { font-size: 25px; }
+  .side-navigation__brand-copy strong { font-size: 27px; }
   .side-navigation .main-tabs { gap: 2px; }
   .side-navigation .nav-tab { min-height: 35px; padding: 0 8px; font-size: 12px; }
   .side-navigation__footer { gap: 5px; padding-top: 8px; }
@@ -2016,6 +2016,40 @@ th, td { padding: 10px 12px; }
     margin-left: clamp(6px, .86vw, 13px);
     padding: 8px;
     gap: 10px;
+  }
+}
+
+/* Jerarquía tipográfica: los títulos de las vistas ceden protagonismo al
+   nombre de Ascendra, sin tocar el tamaño de la navegación lateral. */
+@media (min-width: 681px) {
+  body .page-content .page-heading h1,
+  body .page-content .lookup-heading h1,
+  body .page-content .whatsapp-heading h1,
+  body .page-content .promise-registration__heading h1,
+  body .page-content .follow-up-planner__heading h1 {
+    font-size: clamp(22px, 1.95vw, 30px);
+  }
+
+  body .page-content .team-console__hero h1,
+  body .page-content .monitoring-hero h1,
+  body .page-content .coding-console__hero h1,
+  body .page-content .resources-heading h1,
+  body .page-content .assignment-heading h1,
+  body .page-content .analysis-hero h1 {
+    font-size: clamp(24px, 2.35vw, 35px);
+  }
+
+  body .page-content .compliance-summary__intro h1,
+  body .page-content .collection-heading h1,
+  body .page-content .chart-heading h1 {
+    font-size: clamp(22px, 1.95vw, 29px);
+  }
+
+  body .page-content .result-heading h2,
+  body .page-content .collection-heading h2,
+  body .page-content .compliance-summary__intro h2,
+  body .page-content .registered-promises__heading h2 {
+    font-size: clamp(18px, 1.55vw, 21px);
   }
 }
 
