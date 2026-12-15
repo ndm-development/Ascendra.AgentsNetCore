@@ -99,6 +99,36 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
             await NonPaymentSourceFingerprintAsync(connection, cancellationToken));
     }
 
+    public async Task<IReadOnlyList<string>> ReadPaymentClientIdsAsync(DateOnly? start, DateOnly? end,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = await database.OpenConnectionAsync(cancellationToken);
+        await using var command = new NpgsqlCommand("""
+            SELECT DISTINCT upper(btrim(cliente_unico::text))
+            FROM crm_pagos_vigentes
+            WHERE nullif(btrim(cliente_unico::text), '') IS NOT NULL
+              AND (@start IS NULL OR fecha_recepcion >= @start)
+              AND (@end IS NULL OR fecha_recepcion <= @end)
+            ORDER BY 1;
+            """, connection);
+        command.Parameters.Add("start", NpgsqlDbType.Date).Value = (object?)start ?? DBNull.Value;
+        command.Parameters.Add("end", NpgsqlDbType.Date).Value = (object?)end ?? DBNull.Value;
+        try
+        {
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            var clients = new List<string>();
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                if (!reader.IsDBNull(0)) clients.Add(reader.GetString(0));
+            }
+            return clients;
+        }
+        catch (PostgresException exception) when (exception.SqlState == "42P01")
+        {
+            throw new InvalidOperationException("Falta la vista crm_pagos_vigentes; carga y publica primero su fuente de pagos.", exception);
+        }
+    }
+
     public async Task<OperationalProcessingCurrent?> ReadCurrentMetadataAsync(CancellationToken cancellationToken = default)
     {
         await using var connection = await database.OpenConnectionAsync(cancellationToken);
@@ -240,6 +270,16 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
     public async Task<OperationalProcessingRun> SavePaymentIncrementalAsync(string sourceFingerprint,
         string nonPaymentFingerprint, IReadOnlyCollection<string> clientIds, OperationalProcessingResult result,
         CancellationToken cancellationToken = default)
+        => await SavePaymentIncrementalCoreAsync(sourceFingerprint, nonPaymentFingerprint, clientIds, result, false, cancellationToken);
+
+    public async Task<OperationalProcessingRun> SavePaymentScopedAsync(string sourceFingerprint,
+        string nonPaymentFingerprint, IReadOnlyCollection<string> clientIds, OperationalProcessingResult result,
+        CancellationToken cancellationToken = default)
+        => await SavePaymentIncrementalCoreAsync(sourceFingerprint, nonPaymentFingerprint, clientIds, result, true, cancellationToken);
+
+    private async Task<OperationalProcessingRun> SavePaymentIncrementalCoreAsync(string sourceFingerprint,
+        string nonPaymentFingerprint, IReadOnlyCollection<string> clientIds, OperationalProcessingResult result,
+        bool allowPartialPaymentScope, CancellationToken cancellationToken)
     {
         var normalizedClients = NormalizedClients(clientIds);
         if (normalizedClients.Length == 0)
@@ -274,7 +314,8 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
         if (!nonPaymentFingerprint.StartsWith($"{currentNonPaymentSource}:{RuleVersion}:", StringComparison.Ordinal))
             throw new OperationalProcessingFullRebuildRequiredException(
                 "Cambió una fuente ajena a pagos durante el recálculo dirigido.");
-        if (!await PaymentScopeIsCompleteAsync(connection, transaction, previousId, normalizedClients, cancellationToken))
+        if (!allowPartialPaymentScope
+            && !await PaymentScopeIsCompleteAsync(connection, transaction, previousId, normalizedClients, cancellationToken))
             throw new OperationalProcessingFullRebuildRequiredException(
                 "Llegaron o cambiaron pagos fuera del alcance de la carga dirigida.");
 

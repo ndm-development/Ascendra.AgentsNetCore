@@ -35,6 +35,17 @@ public sealed record OperationalProcessingCurrent(
 /// </summary>
 public sealed class OperationalProcessingFullRebuildRequiredException(string message) : InvalidOperationException(message);
 
+/// <summary>Alcance temporal para el recálculo manual de cruces.</summary>
+public enum OperationalRecalculationPeriod
+{
+    All,
+    CalendarMonth,
+    LastTwoWeeks,
+    CurrentWeek,
+    Yesterday,
+    Today,
+}
+
 public interface IOperationalProcessingRepository
 {
     /// <summary>Huella ligera de lotes vigentes y promesas, sin leer sus filas.</summary>
@@ -46,6 +57,21 @@ public interface IOperationalProcessingRepository
     /// </summary>
     Task<OperationalProcessingInput> ReadPaymentIncrementalInputAsync(IReadOnlyCollection<string> clientIds,
         CancellationToken cancellationToken = default);
+    /// <summary>Obtiene los clientes con pagos recibidos dentro de una ventana.</summary>
+    async Task<IReadOnlyList<string>> ReadPaymentClientIdsAsync(DateOnly? start, DateOnly? end,
+        CancellationToken cancellationToken = default)
+    {
+        var input = await ReadInputAsync(cancellationToken);
+        return input.Payments
+            .Where(payment => payment.ReceivedOn is not null
+                && (start is null || payment.ReceivedOn.Value >= start.Value)
+                && (end is null || payment.ReceivedOn.Value <= end.Value))
+            .Select(payment => payment.ClientId)
+            .Where(clientId => !string.IsNullOrWhiteSpace(clientId))
+            .Select(clientId => clientId!.Trim().ToUpperInvariant())
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+    }
     /// <summary>Metadatos del corte actual sin reconstruir sus colecciones.</summary>
     Task<OperationalProcessingCurrent?> ReadCurrentMetadataAsync(CancellationToken cancellationToken = default);
     /// <summary>
@@ -66,6 +92,14 @@ public interface IOperationalProcessingRepository
     Task<OperationalProcessingRun> SavePaymentIncrementalAsync(string sourceFingerprint, string nonPaymentFingerprint,
         IReadOnlyCollection<string> clientIds, OperationalProcessingResult result,
         CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Publica un alcance manual aun cuando existan cambios de pagos fuera de
+    /// la ventana seleccionada. Esos clientes conservan el corte anterior.
+    /// </summary>
+    async Task<OperationalProcessingRun> SavePaymentScopedAsync(string sourceFingerprint, string nonPaymentFingerprint,
+        IReadOnlyCollection<string> clientIds, OperationalProcessingResult result,
+        CancellationToken cancellationToken = default) => await SavePaymentIncrementalAsync(
+            sourceFingerprint, nonPaymentFingerprint, clientIds, result, cancellationToken);
 }
 
 /// <summary>
@@ -109,6 +143,35 @@ public sealed class OperationalProcessingService(IOperationalProcessingRepositor
     }
 
     /// <summary>
+    /// Recalcula únicamente los clientes que tienen pagos recibidos dentro del
+    /// periodo solicitado. El proceso dirigido vuelve a leer todo el histórico
+    /// de esos clientes para no romper ventanas de promesa ni pagos tardíos.
+    /// </summary>
+    public async Task<OperationalProcessingRun> ProcessAsync(DateOnly cutoff,
+        OperationalRecalculationPeriod period, CancellationToken cancellationToken = default)
+    {
+        if (period == OperationalRecalculationPeriod.All)
+            return await ProcessAsync(cutoff, cancellationToken);
+
+        await _processingGate.WaitAsync(cancellationToken);
+        try
+        {
+            var (start, end) = RecalculationWindow(cutoff, period);
+            var clients = await repository.ReadPaymentClientIdsAsync(start, end, cancellationToken);
+
+            // Un periodo sin pagos no requiere publicar un corte nuevo. Si aún
+            // no existe uno, se construye el primero para dejar la aplicación
+            // en un estado válido.
+            if (clients.Count == 0)
+                return await repository.ReadCurrentAsync(cancellationToken)
+                    ?? await ProcessFullWithinGateAsync(cutoff, cancellationToken);
+
+            return await ProcessPaymentsIncrementallyWithinGateAsync(cutoff, clients, true, cancellationToken);
+        }
+        finally { _processingGate.Release(); }
+    }
+
+    /// <summary>
     /// Una semana de pagos nueva sólo puede cambiar las atribuciones y los
     /// estatus de los clientes que aparecen en ella. Reprocesamos toda la
     /// historia de esos clientes, no una ventana arbitraria de semanas: así
@@ -126,41 +189,49 @@ public sealed class OperationalProcessingService(IOperationalProcessingRepositor
         await _processingGate.WaitAsync(cancellationToken);
         try
         {
-            var current = await repository.ReadCurrentMetadataAsync(cancellationToken);
-            var fingerprint = $"{await repository.ReadSourceFingerprintAsync(cancellationToken)}:{OperationalProcessingRules.Version}:{cutoff:yyyyMMdd}";
-            if (current is not null && current.SourceFingerprint == fingerprint)
-                return await repository.ReadCurrentAsync(cancellationToken)
-                    ?? throw new InvalidOperationException("El corte actual ya no está disponible.");
-
-            var input = await repository.ReadPaymentIncrementalInputAsync(scope, cancellationToken);
-            fingerprint = $"{input.SourceFingerprint}:{OperationalProcessingRules.Version}:{cutoff:yyyyMMdd}";
-            var nonPaymentFingerprint = NonPaymentFingerprint(input, cutoff);
-            // Las versiones previas ya tienen un corte completo válido, sólo
-            // carecen de la huella separada. Se establece sin reprocesar todos
-            // los pagos únicamente si la base confirma que cartera, promesas
-            // y padrón no cambiaron desde ese corte. De lo contrario la ruta
-            // completa sigue siendo obligatoria.
-            if (current?.NonPaymentFingerprint is null)
-            {
-                if (current is null || !await repository.TryEstablishPaymentIncrementalBaselineAsync(
-                        current, nonPaymentFingerprint, cutoff, cancellationToken))
-                    return await ProcessFullWithinGateAsync(cutoff, cancellationToken);
-            }
-            else if (!string.Equals(current.NonPaymentFingerprint, nonPaymentFingerprint, StringComparison.Ordinal))
-                return await ProcessFullWithinGateAsync(cutoff, cancellationToken);
-
-            var result = OperationalProcessingRules.Process(input.Payments, input.Promises, input.Portfolio,
-                input.References, input.ContactSeeds, input.Geography, input.Agents, cutoff, input.ClientHistory);
-            try
-            {
-                return await repository.SavePaymentIncrementalAsync(fingerprint, nonPaymentFingerprint, scope, result, cancellationToken);
-            }
-            catch (OperationalProcessingFullRebuildRequiredException)
-            {
-                return await ProcessFullWithinGateAsync(cutoff, cancellationToken);
-            }
+            return await ProcessPaymentsIncrementallyWithinGateAsync(cutoff, scope, false, cancellationToken);
         }
         finally { _processingGate.Release(); }
+    }
+
+    private async Task<OperationalProcessingRun> ProcessPaymentsIncrementallyWithinGateAsync(DateOnly cutoff,
+        IReadOnlyCollection<string> scope, bool allowPartialPaymentScope, CancellationToken cancellationToken)
+    {
+        var current = await repository.ReadCurrentMetadataAsync(cancellationToken);
+        var fingerprint = $"{await repository.ReadSourceFingerprintAsync(cancellationToken)}:{OperationalProcessingRules.Version}:{cutoff:yyyyMMdd}";
+        if (current is not null && current.SourceFingerprint == fingerprint)
+            return await repository.ReadCurrentAsync(cancellationToken)
+                ?? throw new InvalidOperationException("El corte actual ya no está disponible.");
+
+        var input = await repository.ReadPaymentIncrementalInputAsync(scope, cancellationToken);
+        fingerprint = $"{input.SourceFingerprint}:{OperationalProcessingRules.Version}:{cutoff:yyyyMMdd}";
+        var nonPaymentFingerprint = NonPaymentFingerprint(input, cutoff);
+        // Las versiones previas ya tienen un corte completo válido, sólo
+        // carecen de la huella separada. Se establece sin reprocesar todos
+        // los pagos únicamente si la base confirma que cartera, promesas
+        // y padrón no cambiaron desde ese corte. De lo contrario la ruta
+        // completa sigue siendo obligatoria.
+        if (current?.NonPaymentFingerprint is null)
+        {
+            if (current is null || !await repository.TryEstablishPaymentIncrementalBaselineAsync(
+                    current, nonPaymentFingerprint, cutoff, cancellationToken))
+                return await ProcessFullWithinGateAsync(cutoff, cancellationToken);
+        }
+        else if (!string.Equals(current.NonPaymentFingerprint, nonPaymentFingerprint, StringComparison.Ordinal))
+            return await ProcessFullWithinGateAsync(cutoff, cancellationToken);
+
+        var result = OperationalProcessingRules.Process(input.Payments, input.Promises, input.Portfolio,
+            input.References, input.ContactSeeds, input.Geography, input.Agents, cutoff, input.ClientHistory);
+        try
+        {
+            return allowPartialPaymentScope
+                ? await repository.SavePaymentScopedAsync(fingerprint, nonPaymentFingerprint, scope, result, cancellationToken)
+                : await repository.SavePaymentIncrementalAsync(fingerprint, nonPaymentFingerprint, scope, result, cancellationToken);
+        }
+        catch (OperationalProcessingFullRebuildRequiredException)
+        {
+            return await ProcessFullWithinGateAsync(cutoff, cancellationToken);
+        }
     }
 
     private async Task<OperationalProcessingRun> ProcessFullWithinGateAsync(DateOnly cutoff,
@@ -175,4 +246,17 @@ public sealed class OperationalProcessingService(IOperationalProcessingRepositor
 
     private static string NonPaymentFingerprint(OperationalProcessingInput input, DateOnly cutoff) =>
         $"{input.NonPaymentFingerprint ?? input.SourceFingerprint}:{OperationalProcessingRules.Version}:{cutoff:yyyyMMdd}";
+
+    private static (DateOnly? Start, DateOnly? End) RecalculationWindow(DateOnly cutoff,
+        OperationalRecalculationPeriod period) => period switch
+    {
+        OperationalRecalculationPeriod.CalendarMonth =>
+            (new DateOnly(cutoff.Year, cutoff.Month, 1), cutoff),
+        OperationalRecalculationPeriod.LastTwoWeeks => (cutoff.AddDays(-13), cutoff),
+        OperationalRecalculationPeriod.CurrentWeek =>
+            (cutoff.AddDays(-((int)cutoff.DayOfWeek + 6) % 7), cutoff),
+        OperationalRecalculationPeriod.Yesterday => (cutoff.AddDays(-1), cutoff.AddDays(-1)),
+        OperationalRecalculationPeriod.Today => (cutoff, cutoff),
+        _ => (null, null),
+    };
 }

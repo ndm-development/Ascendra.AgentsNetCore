@@ -51,8 +51,24 @@
 
         <section class="glass-card uploads-panel uploads-panel--reconcile" aria-label="Conciliación manual">
             <div class="uploads-card-heading"><div><p class="eyebrow">CORTE</p><h2>Recalcular</h2></div><span class="uploads-step">02</span></div>
-            <p class="uploads-help">Actualiza cruces de cartera, pagos y promesas sin cargar un archivo.</p>
-            <button type="button" class="secondary-button" @onclick="RecalculateNowAsync" disabled="@(Busy || IsRecalculating || Preview is not null)">@(IsRecalculating ? "Recalculando…" : "Recalcular corte")</button>
+            <div class="uploads-reconcile__body">
+                <div class="uploads-reconcile__options">
+                    <p class="uploads-help">Actualiza cruces de cartera, pagos y promesas sin cargar un archivo.</p>
+                    <div class="field">
+                        <label for="recalculation-period">Periodo del cruce</label>
+                        <select id="recalculation-period" @bind="RecalculationPeriod" disabled="@(Busy || IsRecalculating || Preview is not null)">
+                            <option value="@OperationalRecalculationPeriod.All">Todo</option>
+                            <option value="@OperationalRecalculationPeriod.CalendarMonth">Mes calendario</option>
+                            <option value="@OperationalRecalculationPeriod.LastTwoWeeks">Últimas dos semanas</option>
+                            <option value="@OperationalRecalculationPeriod.CurrentWeek">Semana actual</option>
+                            <option value="@OperationalRecalculationPeriod.Yesterday">Ayer</option>
+                            <option value="@OperationalRecalculationPeriod.Today">Hoy</option>
+                        </select>
+                        <small class="uploads-field-note">Se toma la fecha de recepción del pago.</small>
+                    </div>
+                </div>
+                <button type="button" class="secondary-button" @onclick="RecalculateNowAsync" disabled="@(Busy || IsRecalculating || Preview is not null)">@(IsRecalculating ? "Recalculando…" : "Recalcular corte")</button>
+            </div>
         </section>
     </div>
 
@@ -131,6 +147,7 @@
     private string ActorId = string.Empty;
     private bool Busy;
     private bool IsRecalculating;
+    private OperationalRecalculationPeriod RecalculationPeriod = OperationalRecalculationPeriod.LastTwoWeeks;
     private int FileInputKey;
     private AssignmentLoadKind AssignmentKind = AssignmentLoadKind.PortfolioReplacement;
     private AssignmentUploadPreview? AssignmentPreview;
@@ -218,9 +235,10 @@
         RecalculationNotice = null;
         try
         {
-            var run = await Processing.ProcessAsync(OperationalClock.Date(DateTimeOffset.UtcNow));
+            var cutoff = OperationalClock.Date(DateTimeOffset.UtcNow);
+            var run = await Processing.ProcessAsync(cutoff, RecalculationPeriod);
             await Snapshots.RefreshAsync();
-            RecalculationNotice = $"Cruces recalculados: {run.Result.Portfolio.Count} clientes, {run.Result.Payments.Count} pagos y {run.Result.Promises.Count} promesas.";
+            RecalculationNotice = $"Cruces recalculados para {RecalculationPeriodLabel(RecalculationPeriod).ToLowerInvariant()}. Corte disponible: {run.Counts.Portfolio:N0} clientes, {run.Counts.Payments:N0} pagos y {run.Counts.Promises:N0} promesas.";
         }
         catch (Exception exception) when (exception is InvalidOperationException or Npgsql.NpgsqlException or TimeoutException)
         {
@@ -335,4 +353,15 @@
     private static string BatchLabel(string sourceKey) => sourceKey.StartsWith("pagos/", StringComparison.Ordinal)
         ? sourceKey.Replace("pagos/", "Pagos · ", StringComparison.Ordinal).Replace("/semana-", " · semana ", StringComparison.Ordinal)
         : sourceKey switch { "cartera" => "Cartera vigente", "referencias" => "Referencias vigentes", _ => sourceKey };
+
+    private static string RecalculationPeriodLabel(OperationalRecalculationPeriod period) => period switch
+    {
+        OperationalRecalculationPeriod.All => "todo el histórico",
+        OperationalRecalculationPeriod.CalendarMonth => "el mes calendario",
+        OperationalRecalculationPeriod.LastTwoWeeks => "las últimas dos semanas",
+        OperationalRecalculationPeriod.CurrentWeek => "la semana actual",
+        OperationalRecalculationPeriod.Yesterday => "ayer",
+        OperationalRecalculationPeriod.Today => "hoy",
+        _ => "el periodo seleccionado",
+    };
 }
