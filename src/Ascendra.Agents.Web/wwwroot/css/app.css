@@ -231,7 +231,16 @@ button { cursor: pointer; }
   position: relative;
 }
 .glass-card::before { content: ""; position: absolute; height: 1px; top: 0; left: 10%; right: 10%; pointer-events: none; background: linear-gradient(90deg, transparent, rgba(255,255,255,.68), transparent); }
-.theme-light .resources-page .glass-card { background: linear-gradient(130deg, rgba(251,254,255,.70), rgba(238,246,254,.43)); }
+.theme-light .resources-page .glass-card,
+.theme-dark .resources-page .glass-card,
+.theme-pink .resources-page .glass-card,
+.theme-sierra .resources-page .glass-card,
+.theme-aurora .resources-page .glass-card,
+.theme-oceano .resources-page .glass-card,
+.theme-ambar .resources-page .glass-card,
+.theme-kintsugi .resources-page .glass-card {
+  background: linear-gradient(rgba(255,255,255,.25), rgba(255,255,255,.25)), linear-gradient(130deg, var(--glass-top), var(--glass-bottom));
+}
 .theme-dark .glass-card { background:radial-gradient(circle at 7% -18%,rgba(117,135,255,.16),transparent 37%),radial-gradient(circle at 100% 2%,rgba(89,192,255,.09),transparent 30%),linear-gradient(130deg,var(--glass-top),var(--glass-bottom)); }
 .theme-dark .glass-card::before { background: linear-gradient(90deg, transparent, rgba(225,233,255,.17), transparent); }
 .theme-pink .glass-card { background: radial-gradient(circle at 100% 0, rgba(151, 139, 237, .045), transparent 27%), linear-gradient(130deg, var(--glass-top), var(--glass-bottom)); }
