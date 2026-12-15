@@ -939,6 +939,7 @@ th, td { padding: 10px 12px; }
     background:transparent;
     box-shadow:none;
   }
+  .side-navigation .main-tabs > .nav-tab[href="/recursos"] { order:99; }
   .side-navigation .nav-tab {
     justify-content:start;
     min-height:43px;
