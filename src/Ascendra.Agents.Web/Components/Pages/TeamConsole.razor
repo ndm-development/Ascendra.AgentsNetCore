@@ -14,8 +14,13 @@
 
 @{
     var scope = Queries.FilterByClient(Queries.TeamScope(), ClientQuery);
-    var teamPayments = FilterPayments(scope).ToArray();
-    var teamPromises = FilterDatabasePromises().ToArray();
+    var paymentPromiseTypes = PaymentPromiseTypesById(scope);
+    var teamPayments = ActiveSection == TeamSection.Payments
+        ? FilterPayments(scope, paymentPromiseTypes).ToArray()
+        : Array.Empty<PaymentRecord>();
+    var teamPromises = ActiveSection == TeamSection.Promises && AreTeamPromisesLoaded
+        ? FilterDatabasePromises().ToArray()
+        : Array.Empty<DatabasePromiseEntry>();
     var paymentPageCount = PageCount(teamPayments.Length);
     var promisePageCount = PageCount(teamPromises.Length);
     var paymentPage = Math.Clamp(PaymentTablePage, 1, paymentPageCount);
@@ -277,7 +282,7 @@
                     </select>
                 </div>
                 }
-                <AnalysisMultiSelect Id="team-payment-promise-types" Label="Tipo de promesa" Options="@PaymentPromiseTypeOptions(scope)" @bind-Selected="SelectedPaymentPromiseTypes" OpenMenuId="@OpenPaymentFilterId" OpenMenuIdChanged="SetOpenPaymentFilter" />
+                <AnalysisMultiSelect Id="team-payment-promise-types" Label="Tipo de promesa" Options="@PaymentPromiseTypeOptions(scope, paymentPromiseTypes)" @bind-Selected="SelectedPaymentPromiseTypes" OpenMenuId="@OpenPaymentFilterId" OpenMenuIdChanged="SetOpenPaymentFilter" />
                 <AnalysisMultiSelect Id="team-payment-concepts" Label="Concepto" Options="@PaymentConceptOptions(scope)" @bind-Selected="SelectedPaymentConcepts" OpenMenuId="@OpenPaymentFilterId" OpenMenuIdChanged="SetOpenPaymentFilter" />
                 <AnalysisMultiSelect Id="team-payment-weeks" Label="Semana" Options="@PaymentWeekOptions(scope)" @bind-Selected="SelectedPaymentWeeks" OpenMenuId="@OpenPaymentFilterId" OpenMenuIdChanged="SetOpenPaymentFilter" />
                 <AnalysisMultiSelect Id="team-payment-days" Label="Día" Options="@DashboardQueries.Days" @bind-Selected="SelectedPaymentDays" OpenMenuId="@OpenPaymentFilterId" OpenMenuIdChanged="SetOpenPaymentFilter" />
@@ -289,7 +294,18 @@
         {
             @if (!AreTeamPromisesLoaded)
             {
-                <section class="empty-state glass-card"><p class="eyebrow">PROMESAS</p><p>Cargando promesas desde PostgreSQL…</p></section>
+                <section class="empty-state glass-card">
+                    <p class="eyebrow">PROMESAS</p>
+                    @if (IsTeamPromisesLoading)
+                    {
+                        <p>Cargando promesas desde PostgreSQL…</p>
+                    }
+                    else
+                    {
+                        <p>@(TeamPromisesLoadError ?? "No se pudieron cargar las promesas.")</p>
+                        <button type="button" class="secondary-button" @onclick="StartTeamPromisesLoad">Reintentar</button>
+                    }
+                </section>
             }
             else
             {
@@ -448,6 +464,8 @@
     private DateOnly? CreatedEndDate { get; set; }
     private IReadOnlyList<DatabasePromiseEntry> TeamPromises { get; set; } = [];
     private bool AreTeamPromisesLoaded { get; set; }
+    private bool IsTeamPromisesLoading { get; set; }
+    private string? TeamPromisesLoadError { get; set; }
     private PromiseEditDraft? EditingPromise { get; set; }
     private string PromiseAgentSearch { get; set; } = string.Empty;
     private bool IsPromiseAgentSuggestionsOpen { get; set; }
@@ -671,8 +689,8 @@
     }
     private void SetOpenPaymentFilter(string? id) => OpenPaymentFilterId = id;
 
-    private IReadOnlyList<string> PaymentPromiseTypeOptions(ScopedOperations scope) =>
-        scope.Payments.Select(payment => PaymentPromiseType(payment, scope))
+    private IReadOnlyList<string> PaymentPromiseTypeOptions(ScopedOperations scope, IReadOnlyDictionary<string, string> paymentPromiseTypes) =>
+        scope.Payments.Select(payment => PaymentPromiseType(payment, paymentPromiseTypes))
             .Concat(TeamPromises.Select(promise => string.IsNullOrWhiteSpace(promise.PromiseType) ? "Sin tipo de promesa" : promise.PromiseType.Trim()))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Order(StringComparer.OrdinalIgnoreCase)
@@ -690,11 +708,11 @@
             .Order(StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-    private IEnumerable<PaymentRecord> FilterPayments(ScopedOperations scope) => scope.Payments.Where(payment =>
+    private IEnumerable<PaymentRecord> FilterPayments(ScopedOperations scope, IReadOnlyDictionary<string, string> paymentPromiseTypes) => scope.Payments.Where(payment =>
         (PaymentStartDate is null || payment.ReceivedOn >= PaymentStartDate)
         && (PaymentEndDate is null || payment.ReceivedOn <= PaymentEndDate)
         && MatchesSelectedAgent(payment.AgentId, payment.Agent)
-        && Matches(SelectedPaymentPromiseTypes, PaymentPromiseType(payment, scope))
+        && Matches(SelectedPaymentPromiseTypes, PaymentPromiseType(payment, paymentPromiseTypes))
         && Matches(SelectedPaymentConcepts, PaymentConceptLabel(payment))
         && Matches(SelectedPaymentWeeks, PaymentWeekLabel(payment))
         && Matches(SelectedPaymentDays, PaymentDayLabel(payment))
@@ -702,21 +720,36 @@
             || SelectedPaymentOrigin == "organico" && IsOrganicPayment(payment)
             || SelectedPaymentOrigin == "equipo" && !IsOrganicPayment(payment)));
 
-    private string PaymentPromiseType(PaymentRecord payment, ScopedOperations scope)
+    private IReadOnlyDictionary<string, string> PaymentPromiseTypesById(ScopedOperations scope)
     {
-        if (!string.IsNullOrWhiteSpace(payment.PromiseId))
+        var typesById = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var promise in TeamPromises)
         {
-            var normalizedId = payment.PromiseId.Trim();
-            var databasePromise = TeamPromises.FirstOrDefault(promise =>
-                promise.IdPromise.ToString(CultureInfo.InvariantCulture).Equals(normalizedId, StringComparison.OrdinalIgnoreCase)
-                || promise.IdPromise.ToString("D2", CultureInfo.InvariantCulture).Equals(normalizedId, StringComparison.OrdinalIgnoreCase));
-            if (databasePromise is not null && !string.IsNullOrWhiteSpace(databasePromise.PromiseType)) return databasePromise.PromiseType.Trim();
+            var type = string.IsNullOrWhiteSpace(promise.PromiseType) ? "Sin tipo de promesa" : promise.PromiseType.Trim();
+            typesById[promise.IdPromise.ToString(CultureInfo.InvariantCulture)] = type;
+            typesById[promise.IdPromise.ToString("D2", CultureInfo.InvariantCulture)] = type;
+        }
 
-            var importedPromise = scope.Promises.FirstOrDefault(promise =>
-                promise.Id.Equals(normalizedId, StringComparison.OrdinalIgnoreCase)
-                || promise.DatabasePromiseId is int databaseId
-                    && databaseId.ToString(CultureInfo.InvariantCulture).Equals(normalizedId, StringComparison.OrdinalIgnoreCase));
-            if (importedPromise is not null && !string.IsNullOrWhiteSpace(importedPromise.Type)) return importedPromise.Type.Trim();
+        foreach (var promise in scope.Promises)
+        {
+            var type = string.IsNullOrWhiteSpace(promise.Type) ? "Sin tipo de promesa" : promise.Type.Trim();
+            if (!string.IsNullOrWhiteSpace(promise.Id)) typesById[promise.Id.Trim()] = type;
+            if (promise.DatabasePromiseId is int databaseId)
+            {
+                typesById[databaseId.ToString(CultureInfo.InvariantCulture)] = type;
+                typesById[databaseId.ToString("D2", CultureInfo.InvariantCulture)] = type;
+            }
+        }
+
+        return typesById;
+    }
+
+    private static string PaymentPromiseType(PaymentRecord payment, IReadOnlyDictionary<string, string> paymentPromiseTypes)
+    {
+        if (!string.IsNullOrWhiteSpace(payment.PromiseId)
+            && paymentPromiseTypes.TryGetValue(payment.PromiseId.Trim(), out var type))
+        {
+            return type;
         }
 
         return "Sin tipo de promesa";
@@ -848,7 +881,7 @@
         TextNormalization.Normalize(user.DisplayName).Contains(normalizedSearch, StringComparison.Ordinal)
         || TextNormalization.Normalize(user.Username).Contains(normalizedSearch, StringComparison.Ordinal);
 
-    private async Task SelectSectionAsync(TeamSection section)
+    private Task SelectSectionAsync(TeamSection section)
     {
         ActiveSection = section;
         IsEmojiPickerOpen = false;
@@ -856,13 +889,51 @@
         if (section == TeamSection.Payments) PaymentTablePage = 1;
         if ((section == TeamSection.Promises || section == TeamSection.Payments) && !AreTeamPromisesLoaded)
         {
-            await ReloadTeamPromisesAsync();
+            StartTeamPromisesLoad();
             PromiseTablePage = 1;
         }
         if (section == TeamSection.Messages)
         {
             ScrollChatMessagesToBottom = true;
             MarkVisibleMessagesRead();
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private void StartTeamPromisesLoad()
+    {
+        if (AreTeamPromisesLoaded || IsTeamPromisesLoading) return;
+
+        IsTeamPromisesLoading = true;
+        TeamPromisesLoadError = null;
+        _ = LoadTeamPromisesInBackgroundAsync();
+    }
+
+    private async Task LoadTeamPromisesInBackgroundAsync()
+    {
+        try
+        {
+            var promises = await PromiseRegistrations.GetAllForTeamAsync();
+            await InvokeAsync(() =>
+            {
+                if (IsDisposed) return;
+                TeamPromises = promises;
+                AreTeamPromisesLoaded = true;
+                IsTeamPromisesLoading = false;
+                PromiseTablePage = 1;
+                StateHasChanged();
+            });
+        }
+        catch (Exception)
+        {
+            await InvokeAsync(() =>
+            {
+                if (IsDisposed) return;
+                IsTeamPromisesLoading = false;
+                TeamPromisesLoadError = "No se pudieron cargar las promesas. Intenta nuevamente.";
+                StateHasChanged();
+            });
         }
     }
 

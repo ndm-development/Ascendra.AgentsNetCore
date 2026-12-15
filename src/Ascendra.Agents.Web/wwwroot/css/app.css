@@ -2035,8 +2035,10 @@ th, td { padding: 10px 12px; }
   body .page-content .coding-console__hero h1,
   body .page-content .resources-heading h1,
   body .page-content .assignment-heading h1,
+  body .page-content .directory-heading h1,
+  body .page-content .uploads-heading h1,
   body .page-content .analysis-hero h1 {
-    font-size: clamp(24px, 2.35vw, 35px);
+    font-size: clamp(22px, 1.8vw, 29px);
   }
 
   body .page-content .compliance-summary__intro h1,
