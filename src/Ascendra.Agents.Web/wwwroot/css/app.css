@@ -1992,3 +1992,59 @@ th, td { padding: 10px 12px; }
 @media (min-width: 961px) {
   .app-shell--sidebar-collapsed .side-navigation__brand .brand-hat { display:none; }
 }
+
+/* Ajuste de escritorio: la navegación conserva su escala tipográfica, pero
+   ocupa sólo el ancho necesario. El espacio recuperado se entrega a las
+   tarjetas operativas y a sus filtros. */
+@media (min-width: 961px) {
+  .app-shell { grid-template-columns: minmax(188px, 198px) minmax(0, 1fr); }
+  .page-content { padding-left: 8px; padding-right: 24px; }
+  .side-navigation { margin-left: clamp(6px, .86vw, 13px); padding: 8px; gap: 10px; }
+  .side-navigation__brand { gap: 7px; }
+  .side-navigation__brand .brand-logo-frame { width: 36px; height: 36px; border-radius: 12px; }
+  .side-navigation__brand .brand-logo-frame img { width: 25px; height: 25px; }
+  .side-navigation__brand-copy strong { font-size: 25px; }
+  .side-navigation .main-tabs { gap: 2px; }
+  .side-navigation .nav-tab { min-height: 35px; padding: 0 8px; font-size: 12px; }
+  .side-navigation__footer { gap: 5px; padding-top: 8px; }
+  .side-navigation__footer .theme-button,
+  .side-navigation__footer .logout-button { min-height: 35px; padding: 0 9px; }
+  .app-shell--sidebar-collapsed { grid-template-columns: 50px minmax(0, 1fr); }
+  .app-shell--sidebar-collapsed .side-navigation:hover,
+  .app-shell--sidebar-collapsed:has(.side-navigation__edge-sensor:hover) .side-navigation {
+    width: min(198px, calc(100vw - 18px));
+    margin-left: clamp(6px, .86vw, 13px);
+    padding: 8px;
+    gap: 10px;
+  }
+}
+
+/* Filtros compactos: el texto auxiliar baja un nivel, mientras la lectura de
+   la barra lateral permanece intacta. */
+@media (min-width: 681px) {
+  .team-console__filters {
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+    gap: 8px;
+    padding: 11px;
+  }
+  .team-console__filters .field > label,
+  .team-console__filters .analysis-multi-select > label { font-size: .66rem; }
+  .team-console__filters .field input,
+  .team-console__filters .field select,
+  .team-console__filters .analysis-multi-select__trigger {
+    min-height: 35px;
+    padding: .25rem .5rem;
+    font-size: .78rem;
+  }
+  .team-console__filters .analysis-multi-select__summary { font-size: .76rem; }
+  .team-console__filters .filter-reset { min-height: 35px; padding: 0 11px; font-size: 12px; }
+  .team-console__table .result-heading { padding: 16px 18px 11px; }
+  .team-console__table .result-heading h2 { font-size: clamp(21px, 1.8vw, 28px); }
+  .team-console__table .result-heading p { font-size: 11px; }
+}
+
+/* El panel de mensajes vive dentro de un control con z-index propio. Elevar
+   ese contexto evita que los filtros de Gerencia lo pinten por encima. */
+.chat-control:has(.chat-panel) { z-index: 240; }
+.chat-control:has(.chat-panel) .chat-panel { z-index: 300; }
+.side-navigation:has(.chat-panel) { z-index: 240; }

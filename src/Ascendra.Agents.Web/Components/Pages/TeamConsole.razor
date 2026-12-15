@@ -277,6 +277,10 @@
                     </select>
                 </div>
                 }
+                <AnalysisMultiSelect Id="team-payment-promise-types" Label="Tipo de promesa" Options="@PaymentPromiseTypeOptions(scope)" @bind-Selected="SelectedPaymentPromiseTypes" OpenMenuId="@OpenPaymentFilterId" OpenMenuIdChanged="SetOpenPaymentFilter" />
+                <AnalysisMultiSelect Id="team-payment-concepts" Label="Concepto" Options="@PaymentConceptOptions(scope)" @bind-Selected="SelectedPaymentConcepts" OpenMenuId="@OpenPaymentFilterId" OpenMenuIdChanged="SetOpenPaymentFilter" />
+                <AnalysisMultiSelect Id="team-payment-weeks" Label="Semana" Options="@PaymentWeekOptions(scope)" @bind-Selected="SelectedPaymentWeeks" OpenMenuId="@OpenPaymentFilterId" OpenMenuIdChanged="SetOpenPaymentFilter" />
+                <AnalysisMultiSelect Id="team-payment-days" Label="Día" Options="@DashboardQueries.Days" @bind-Selected="SelectedPaymentDays" OpenMenuId="@OpenPaymentFilterId" OpenMenuIdChanged="SetOpenPaymentFilter" />
             }
             <button type="button" class="secondary-button filter-reset" @onclick="ClearFilters">Limpiar filtros</button>
         </section>
@@ -431,6 +435,11 @@
     private string SelectedStatus { get; set; } = string.Empty;
     private string SelectedPaymentOrigin { get; set; } = string.Empty;
     private string SelectedPromiseType { get; set; } = string.Empty;
+    private string[] SelectedPaymentPromiseTypes { get; set; } = [];
+    private string[] SelectedPaymentConcepts { get; set; } = [];
+    private string[] SelectedPaymentWeeks { get; set; } = [];
+    private string[] SelectedPaymentDays { get; set; } = [];
+    private string? OpenPaymentFilterId { get; set; }
     private DateOnly? PaymentStartDate { get; set; }
     private DateOnly? PaymentEndDate { get; set; }
     private DateOnly? PromiseStartDate { get; set; }
@@ -660,13 +669,70 @@
         PaymentTablePage = 1;
         PromiseTablePage = 1;
     }
+    private void SetOpenPaymentFilter(string? id) => OpenPaymentFilterId = id;
+
+    private IReadOnlyList<string> PaymentPromiseTypeOptions(ScopedOperations scope) =>
+        scope.Payments.Select(payment => PaymentPromiseType(payment, scope))
+            .Concat(TeamPromises.Select(promise => string.IsNullOrWhiteSpace(promise.PromiseType) ? "Sin tipo de promesa" : promise.PromiseType.Trim()))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+    private static IReadOnlyList<string> PaymentConceptOptions(ScopedOperations scope) =>
+        scope.Payments.Select(PaymentConceptLabel)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+    private static IReadOnlyList<string> PaymentWeekOptions(ScopedOperations scope) =>
+        scope.Payments.Select(PaymentWeekLabel)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
     private IEnumerable<PaymentRecord> FilterPayments(ScopedOperations scope) => scope.Payments.Where(payment =>
         (PaymentStartDate is null || payment.ReceivedOn >= PaymentStartDate)
         && (PaymentEndDate is null || payment.ReceivedOn <= PaymentEndDate)
         && MatchesSelectedAgent(payment.AgentId, payment.Agent)
+        && Matches(SelectedPaymentPromiseTypes, PaymentPromiseType(payment, scope))
+        && Matches(SelectedPaymentConcepts, PaymentConceptLabel(payment))
+        && Matches(SelectedPaymentWeeks, PaymentWeekLabel(payment))
+        && Matches(SelectedPaymentDays, PaymentDayLabel(payment))
         && (string.IsNullOrWhiteSpace(SelectedPaymentOrigin)
             || SelectedPaymentOrigin == "organico" && IsOrganicPayment(payment)
             || SelectedPaymentOrigin == "equipo" && !IsOrganicPayment(payment)));
+
+    private string PaymentPromiseType(PaymentRecord payment, ScopedOperations scope)
+    {
+        if (!string.IsNullOrWhiteSpace(payment.PromiseId))
+        {
+            var normalizedId = payment.PromiseId.Trim();
+            var databasePromise = TeamPromises.FirstOrDefault(promise =>
+                promise.IdPromise.ToString(CultureInfo.InvariantCulture).Equals(normalizedId, StringComparison.OrdinalIgnoreCase)
+                || promise.IdPromise.ToString("D2", CultureInfo.InvariantCulture).Equals(normalizedId, StringComparison.OrdinalIgnoreCase));
+            if (databasePromise is not null && !string.IsNullOrWhiteSpace(databasePromise.PromiseType)) return databasePromise.PromiseType.Trim();
+
+            var importedPromise = scope.Promises.FirstOrDefault(promise =>
+                promise.Id.Equals(normalizedId, StringComparison.OrdinalIgnoreCase)
+                || promise.DatabasePromiseId is int databaseId
+                    && databaseId.ToString(CultureInfo.InvariantCulture).Equals(normalizedId, StringComparison.OrdinalIgnoreCase));
+            if (importedPromise is not null && !string.IsNullOrWhiteSpace(importedPromise.Type)) return importedPromise.Type.Trim();
+        }
+
+        return "Sin tipo de promesa";
+    }
+
+    private static string PaymentConceptLabel(PaymentRecord payment) =>
+        string.IsNullOrWhiteSpace(payment.Concept) ? "Sin concepto" : payment.Concept.Trim();
+    private static string PaymentWeekLabel(PaymentRecord payment) =>
+        payment.Week is int week ? $"Semana {week}" : "Sin semana";
+    private static string PaymentDayLabel(PaymentRecord payment)
+    {
+        var value = string.IsNullOrWhiteSpace(payment.Day) ? DashboardQueries.DayName(payment.ReceivedOn) : payment.Day.Trim();
+        return DashboardQueries.Days.FirstOrDefault(day => day.Equals(value, StringComparison.OrdinalIgnoreCase)) ?? value;
+    }
+    private static bool Matches(IReadOnlyCollection<string> selected, string value) =>
+        selected.Count == 0 || selected.Contains(value, StringComparer.OrdinalIgnoreCase);
     private IEnumerable<DatabasePromiseEntry> FilterDatabasePromises() => TeamPromises.Where(promise =>
         (string.IsNullOrWhiteSpace(ClientQuery) || promise.ClientId.Contains(ClientQuery.Trim(), StringComparison.OrdinalIgnoreCase))
         && MatchesPromiseId(promise, PromiseIdQuery)
@@ -788,7 +854,7 @@
         IsEmojiPickerOpen = false;
         IsAgentSuggestionsOpen = false;
         if (section == TeamSection.Payments) PaymentTablePage = 1;
-        if (section == TeamSection.Promises && !AreTeamPromisesLoaded)
+        if ((section == TeamSection.Promises || section == TeamSection.Payments) && !AreTeamPromisesLoaded)
         {
             await ReloadTeamPromisesAsync();
             PromiseTablePage = 1;
@@ -1125,9 +1191,14 @@
         AgentSearch = string.Empty;
         SelectedAgentId = string.Empty;
         IsAgentSuggestionsOpen = false;
+        OpenPaymentFilterId = null;
         SelectedStatus = string.Empty;
         SelectedPaymentOrigin = string.Empty;
         SelectedPromiseType = string.Empty;
+        SelectedPaymentPromiseTypes = [];
+        SelectedPaymentConcepts = [];
+        SelectedPaymentWeeks = [];
+        SelectedPaymentDays = [];
         PaymentStartDate = null;
         PaymentEndDate = null;
         PromiseStartDate = null;
