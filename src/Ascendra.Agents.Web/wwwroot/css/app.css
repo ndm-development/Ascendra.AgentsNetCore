@@ -231,14 +231,14 @@ button { cursor: pointer; }
   position: relative;
 }
 .glass-card::before { content: ""; position: absolute; height: 1px; top: 0; left: 10%; right: 10%; pointer-events: none; background: linear-gradient(90deg, transparent, rgba(255,255,255,.68), transparent); }
-.theme-light .resources-page .glass-card,
-.theme-dark .resources-page .glass-card,
-.theme-pink .resources-page .glass-card,
-.theme-sierra .resources-page .glass-card,
-.theme-aurora .resources-page .glass-card,
-.theme-oceano .resources-page .glass-card,
-.theme-ambar .resources-page .glass-card,
-.theme-kintsugi .resources-page .glass-card {
+.theme-light .resources-page .resources-speech,
+.theme-dark .resources-page .resources-speech,
+.theme-pink .resources-page .resources-speech,
+.theme-sierra .resources-page .resources-speech,
+.theme-aurora .resources-page .resources-speech,
+.theme-oceano .resources-page .resources-speech,
+.theme-ambar .resources-page .resources-speech,
+.theme-kintsugi .resources-page .resources-speech {
   background: linear-gradient(rgba(255,255,255,.25), rgba(255,255,255,.25)), linear-gradient(130deg, var(--glass-top), var(--glass-bottom));
 }
 .theme-dark .glass-card { background:radial-gradient(circle at 7% -18%,rgba(117,135,255,.16),transparent 37%),radial-gradient(circle at 100% 2%,rgba(89,192,255,.09),transparent 30%),linear-gradient(130deg,var(--glass-top),var(--glass-bottom)); }
