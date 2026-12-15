@@ -958,7 +958,9 @@ th, td { padding: 10px 12px; }
   .side-navigation__footer .logout-button { display:flex; width:100%; align-items:center; justify-content:flex-start; min-height:40px; padding:0 12px; border-radius:12px; }
   .side-navigation__footer .logout-button { color:var(--ink-muted); }
   .side-navigation__footer .appearance-menu { top:auto; right:auto; bottom:calc(100% + 10px); left:0; z-index:45; }
-  .side-navigation__user { overflow:hidden; margin:3px 4px 0; color:var(--ink-muted); font-size:11px; font-weight:680; text-overflow:ellipsis; white-space:nowrap; }
+  .side-navigation__identity { display:grid; gap:5px; min-width:0; margin:3px 4px 0; }
+  .side-navigation__user { overflow:hidden; margin:0; color:var(--ink-muted); font-size:11px; font-weight:680; text-overflow:ellipsis; white-space:nowrap; }
+  .side-navigation__role { justify-self:start; padding:3px 8px; border:1px solid color-mix(in srgb,var(--accent) 34%,var(--line)); border-radius:999px; color:var(--accent-strong); background:color-mix(in srgb,var(--accent-soft) 44%,transparent); font-size:9px; font-weight:800; letter-spacing:.045em; line-height:1.2; text-transform:uppercase; }
   .topbar-card { min-height:68px; }
   .topbar-card .topbar-greeting { position:relative; z-index:1; min-width:0; }
   .topbar-card .brand-greeting { margin:0; font-size:clamp(14px,1.2vw,17px); }
@@ -1004,7 +1006,8 @@ th, td { padding: 10px 12px; }
   .side-navigation__footer .appearance-control { position:relative; }
   .side-navigation__footer .logout-button { min-height:36px; }
   .side-navigation__footer .appearance-menu { right:auto; left:0; }
-  .side-navigation__user { margin-left:auto; overflow:hidden; color:var(--ink-muted); font-size:11px; font-weight:680; text-overflow:ellipsis; white-space:nowrap; }
+  .side-navigation__identity { display:grid; gap:4px; min-width:0; margin-left:auto; }
+  .side-navigation__user { overflow:hidden; color:var(--ink-muted); font-size:11px; font-weight:680; text-overflow:ellipsis; white-space:nowrap; }
   .app-shell--sidebar-collapsed .side-navigation { display:block; min-height:62px; padding:6px; }
   .app-shell--sidebar-collapsed .side-navigation__brand { width:50px; }
   .app-shell--sidebar-collapsed .side-navigation__brand-copy,
@@ -1014,7 +1017,7 @@ th, td { padding: 10px 12px; }
 
 @media (max-width: 640px) {
   .side-navigation { margin:10px 10px 0; }
-  .side-navigation__user { display:none; }
+  .side-navigation__identity { display:none; }
   .topbar-card { margin-top:10px; }
 }
 

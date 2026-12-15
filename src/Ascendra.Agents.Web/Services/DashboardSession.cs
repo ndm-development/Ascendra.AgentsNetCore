@@ -19,6 +19,14 @@ public sealed class DashboardSession
     public bool CanManagePromises => User?.CanManagePromises == true;
     public bool CanManageDirectory => User?.CanManageDirectory == true;
 
+    public string AccountTypeLabel => User?.Role switch
+    {
+        "Agente" => "Gestor",
+        "Floor Support" => "Floor support",
+        var role when !string.IsNullOrWhiteSpace(role) => role,
+        _ => "Cuenta",
+    } ?? "Cuenta";
+
     public string Greeting
     {
         get
