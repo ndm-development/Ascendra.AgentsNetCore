@@ -197,7 +197,6 @@ button { cursor: pointer; }
 /* Superficies de interacción: Claro, Pink y Sierra se tiñen con el propio
    tema. Evitamos blancos planos en controles sin restar contraste al texto. */
 .theme-light .appearance-menu { background:linear-gradient(145deg,rgba(228,239,249,.76),rgba(207,224,239,.47)); }
-.theme-light .appearance-trigger__glow { background:linear-gradient(135deg,#6f9fdf,#a177bd); box-shadow:0 0 0 4px rgba(93,133,200,.14),inset 0 1px rgba(255,255,255,.48); }
 .theme-pink .appearance-menu { background:linear-gradient(145deg,rgba(246,234,250,.72),rgba(228,215,247,.48)); }
 .theme-sierra .appearance-menu { background:linear-gradient(145deg,rgba(239,240,225,.74),rgba(210,226,211,.48)); }
 .theme-aurora .appearance-menu { background:linear-gradient(145deg,rgba(20,48,79,.88),rgba(8,29,55,.76)); }
@@ -279,6 +278,7 @@ button { cursor: pointer; }
 .appearance-trigger__glow { width: 8px; height: 8px; flex: 0 0 auto; border-radius: 999px; background: linear-gradient(135deg, #6fa8ff, #cb56a2); box-shadow: 0 0 0 4px rgba(122,157,245,.11); }
 .theme-pink .appearance-trigger__glow { background: linear-gradient(135deg, #ff85c6, #9b72ff 55%, #f2c45b); box-shadow: 0 0 0 4px rgba(221,94,170,.13); }
 .theme-sierra .appearance-trigger__glow { background: linear-gradient(135deg, #4f957d, #d2a849); box-shadow: 0 0 0 4px rgba(57,120,107,.14); }
+.theme-light .appearance-trigger__glow { width:9px; height:9px; background:linear-gradient(135deg,#5f91d6,#a56eb8); border:1px solid rgba(55,98,169,.38); box-shadow:0 0 0 4px rgba(76,119,190,.18),inset 0 1px rgba(255,255,255,.58); }
 .appearance-trigger__chevron { margin: -3px 0 0 1px; font-size: 16px; line-height: 1; transition: transform .18s ease; }.appearance-trigger[aria-expanded="true"] .appearance-trigger__chevron { transform: rotate(180deg); }
 .appearance-menu { position: absolute; top: calc(100% + 9px); right: 0; display: grid; width: 232px; gap: 3px; padding: 6px; border-radius: 18px; background: linear-gradient(145deg, rgba(255,255,255,.68), rgba(232,239,253,.42)); box-shadow: 0 18px 38px rgba(23, 47, 78, .18), inset 0 1px rgba(255,255,255,.86); -webkit-backdrop-filter: blur(24px) saturate(150%); backdrop-filter: blur(24px) saturate(150%); animation: appearance-menu-in .16s ease-out both; }
 .theme-dark .appearance-menu { background: linear-gradient(145deg, rgba(40,48,65,.87), rgba(14,20,31,.79)); box-shadow: 0 19px 40px rgba(0,0,0,.32), inset 0 1px rgba(255,255,255,.10); }.theme-pink .appearance-menu { background: linear-gradient(145deg, rgba(246,234,250,.72), rgba(228,215,247,.48)); box-shadow: 0 19px 42px rgba(139,59,124,.20), inset 0 1px rgba(255,255,255,.70); }.theme-sierra .appearance-menu { background: linear-gradient(145deg, rgba(239,240,225,.74), rgba(210,226,211,.48)); box-shadow: 0 19px 42px rgba(47,78,67,.19), inset 0 1px rgba(255,255,255,.70); }
