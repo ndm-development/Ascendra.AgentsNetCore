@@ -19,15 +19,15 @@
 .resources-toolbar { display:flex; align-items:center; gap:12px; min-height:38px; color:var(--ink-muted); font-size:12px; font-weight:680; }
 .resources-back { min-height:36px; padding:0 12px; border:1px solid color-mix(in srgb,var(--accent) 30%,var(--line)); border-radius:10px; color:var(--accent-strong); background:color-mix(in srgb,var(--glass-control) 76%,transparent); font:inherit; cursor:pointer; transition:transform .16s ease,border-color .16s ease; }
 .resources-back:hover { border-color:var(--accent); transform:translateX(-2px); }
-.resources-workspace { display:grid; grid-template-columns:minmax(260px,.52fr) minmax(0,1.48fr); align-items:start; gap:14px; }
-.resources-sections { padding:16px; }
-.resources-sections__heading { display:grid; gap:4px; padding:2px 3px 12px; border-bottom:1px solid color-mix(in srgb,var(--line) 78%,transparent); }
+.resources-workspace { display:grid; grid-template-columns:minmax(220px,300px) minmax(0,1fr); align-items:start; gap:14px; }
+.resources-sections { padding:12px; }
+.resources-sections__heading { display:grid; gap:3px; padding:2px 3px 9px; border-bottom:1px solid color-mix(in srgb,var(--line) 78%,transparent); }
 .resources-sections__heading strong { font-size:17px; letter-spacing:-.025em; }
-.resources-section-list { display:grid; gap:7px; padding-top:12px; }
-.resources-section-card { display:grid; grid-template-columns:31px minmax(0,1fr) auto; align-items:center; gap:9px; width:100%; min-height:58px; padding:9px 10px; border:1px solid transparent; border-radius:12px; color:var(--ink-muted); background:color-mix(in srgb,var(--glass-control) 31%,transparent); font:inherit; font-size:12px; font-weight:730; line-height:1.25; text-align:left; cursor:pointer; transition:transform .18s ease,background .18s ease,border-color .18s ease,color .18s ease,box-shadow .18s ease; }
+.resources-section-list { display:grid; gap:5px; padding-top:9px; }
+.resources-section-card { display:grid; grid-template-columns:28px minmax(0,1fr) auto; align-items:center; gap:8px; width:100%; min-height:50px; padding:7px 8px; border:1px solid transparent; border-radius:11px; color:var(--ink-muted); background:color-mix(in srgb,var(--glass-control) 31%,transparent); font:inherit; font-size:11px; font-weight:730; line-height:1.2; text-align:left; cursor:pointer; transition:transform .18s ease,background .18s ease,border-color .18s ease,color .18s ease,box-shadow .18s ease; }
 .resources-section-card:hover { color:var(--ink); border-color:color-mix(in srgb,var(--accent) 34%,var(--line)); background:color-mix(in srgb,var(--accent-soft) 30%,var(--glass-control)); transform:translateX(4px); }
 .resources-section-card--selected { color:var(--ink); border-color:color-mix(in srgb,var(--accent) 54%,var(--line)); background:linear-gradient(135deg,color-mix(in srgb,var(--accent-soft) 64%,var(--glass-control)),color-mix(in srgb,var(--glass-control) 72%,transparent)); box-shadow:inset 0 1px rgba(255,255,255,.43),0 7px 16px color-mix(in srgb,var(--accent) 10%,transparent); }
-.resources-section-card__number { display:grid; width:29px; height:29px; place-items:center; border:1px solid color-mix(in srgb,var(--accent) 34%,var(--line)); border-radius:9px; color:var(--accent-strong); background:color-mix(in srgb,var(--accent-soft) 36%,transparent); font-size:10px; font-weight:850; }
+.resources-section-card__number { display:grid; width:27px; height:27px; place-items:center; border:1px solid color-mix(in srgb,var(--accent) 34%,var(--line)); border-radius:8px; color:var(--accent-strong); background:color-mix(in srgb,var(--accent-soft) 36%,transparent); font-size:9px; font-weight:850; }
 .resources-speech { min-width:0; padding:22px 25px; }
 .resources-speech__heading { display:flex; align-items:flex-start; gap:13px; padding-bottom:16px; border-bottom:1px solid color-mix(in srgb,var(--line) 78%,transparent); }
 .resources-speech__number { display:grid; flex:0 0 auto; width:38px; height:38px; place-items:center; border:1px solid color-mix(in srgb,var(--accent) 44%,var(--line)); border-radius:12px; color:var(--accent-strong); background:color-mix(in srgb,var(--accent-soft) 45%,var(--glass-control)); font-size:12px; font-weight:850; }
