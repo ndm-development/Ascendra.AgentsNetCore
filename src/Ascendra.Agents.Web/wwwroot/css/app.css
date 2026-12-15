@@ -197,6 +197,7 @@ button { cursor: pointer; }
 /* Superficies de interacción: Claro, Pink y Sierra se tiñen con el propio
    tema. Evitamos blancos planos en controles sin restar contraste al texto. */
 .theme-light .appearance-menu { background:linear-gradient(145deg,rgba(228,239,249,.76),rgba(207,224,239,.47)); }
+.theme-light .appearance-trigger__glow { background:linear-gradient(135deg,#6f9fdf,#a177bd); box-shadow:0 0 0 4px rgba(93,133,200,.14),inset 0 1px rgba(255,255,255,.48); }
 .theme-pink .appearance-menu { background:linear-gradient(145deg,rgba(246,234,250,.72),rgba(228,215,247,.48)); }
 .theme-sierra .appearance-menu { background:linear-gradient(145deg,rgba(239,240,225,.74),rgba(210,226,211,.48)); }
 .theme-aurora .appearance-menu { background:linear-gradient(145deg,rgba(20,48,79,.88),rgba(8,29,55,.76)); }
