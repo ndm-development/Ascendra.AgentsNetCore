@@ -410,11 +410,13 @@ app.MapGet("/exports/team/collection", (
     int? week,
     string? status,
     string? view,
-    string? weeks) =>
+    string? weeks,
+    string? concepts) =>
 {
     session.Apply(context.User);
     if (!session.IsManager) return Results.Forbid();
-    var scope = queries.TeamScope();
+    var scope = queries.FilterPaymentConcepts(queries.TeamScope(),
+        (concepts ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
     var selectedWeek = week is > 0 ? week.Value : queries.CurrentWeek(scope);
     if (string.Equals(view, "weekly", StringComparison.OrdinalIgnoreCase))
     {

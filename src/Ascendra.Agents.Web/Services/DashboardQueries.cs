@@ -180,6 +180,31 @@ public sealed class DashboardQueries(ExcelSnapshotStore snapshots, DashboardSess
         .Order(StringComparer.OrdinalIgnoreCase)
         .ToArray();
 
+    public IReadOnlyList<string> PaymentConcepts(ScopedOperations scope) => scope.Payments
+        .Select(PaymentConceptLabel)
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .Order(StringComparer.OrdinalIgnoreCase)
+        .ToArray();
+
+    public ScopedOperations FilterPaymentConcepts(ScopedOperations scope, IEnumerable<string>? concepts)
+    {
+        var selected = concepts?
+            .Where(concept => !string.IsNullOrWhiteSpace(concept))
+            .Select(concept => concept.Trim())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (selected is null || selected.Count == 0) return scope;
+
+        return scope with
+        {
+            Payments = scope.Payments
+                .Where(payment => selected.Contains(PaymentConceptLabel(payment)))
+                .ToArray(),
+        };
+    }
+
+    public static string PaymentConceptLabel(PaymentRecord payment) =>
+        string.IsNullOrWhiteSpace(payment.Concept) ? "Sin concepto" : payment.Concept.Trim();
+
     public IReadOnlyList<string> PromiseTypes(ScopedOperations scope) => scope.Promises.Select(x => x.Type)
         .Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase)
         .Order(StringComparer.OrdinalIgnoreCase).ToArray();

@@ -7,12 +7,13 @@
 @inject NavigationManager Navigation
 
 @{
-    var scope = Queries.TeamScope();
+    var baseScope = Queries.TeamScope();
+    var scope = FilteredScope(baseScope);
     SyncWeek(scope);
     var isWeekly = _view == "weekly";
     var compareWeeks = isWeekly ? SelectedWeeks(scope) : Array.Empty<int>();
-    var rows = isWeekly ? Array.Empty<CollectionMatrixRow>() : Queries.CollectionMatrix(scope, _week, _status);
-    var weeklyRows = isWeekly ? Queries.CollectionWeeklyMatrix(scope, compareWeeks, _status) : Array.Empty<CollectionWeeklyMatrixRow>();
+    var rows = isWeekly ? Array.Empty<CollectionMatrixRow>() : MatrixRows(scope);
+    var weeklyRows = isWeekly ? WeeklyMatrixRows(scope, compareWeeks) : Array.Empty<CollectionWeeklyMatrixRow>();
     var selectedPayments = _selectedAgentKey is null || _selectedDay is null
         ? Array.Empty<PaymentRecord>()
         : Queries.CollectionPaymentDetail(scope, _week, _selectedAgentKey, _selectedDay);
@@ -30,9 +31,10 @@
         }
         else
         {
-            <AnalysisMultiSelect Id="collection-weeks" Label="Semanas" Options="@WeekOptions(scope)" Selected="@_selectedWeekValues" SelectedChanged="UpdateWeeks" OpenMenuId="@_openWeeksMenu" OpenMenuIdChanged="SetWeeksMenu" />
+            <AnalysisMultiSelect Id="collection-weeks" Label="Semanas" Options="@WeekOptions(scope)" Selected="@_selectedWeekValues" SelectedChanged="UpdateWeeks" OpenMenuId="@_openFilterMenu" OpenMenuIdChanged="SetWeeksMenu" />
         }
         <div class="collection-filter"><label for="collection-status">Estatus del agente</label><select id="collection-status" @bind="_status"><option value="all">Activos e inactivos</option><option value="active">Activos</option><option value="inactive">Inactivos</option></select></div>
+        <AnalysisMultiSelect Id="collection-concepts" Label="Concepto" Options="@PaymentConceptOptions(baseScope)" @bind-Selected="_selectedConcepts" OpenMenuId="@_openFilterMenu" OpenMenuIdChanged="SetFilterMenu" Searchable="true" />
         <a class="collection-download" href="@ExportUrl" download>↓ Descargar Excel</a>
     </section>
 
@@ -96,10 +98,19 @@
     private string? _selectedAgentKey;
     private string? _selectedDay;
     private string[] _selectedWeekValues = [];
-    private string? _openWeeksMenu;
+    private string[] _selectedConcepts = [];
+    private string? _openFilterMenu;
     private string _knownWeeks = string.Empty;
+    private string? _matrixCacheKey;
+    private IReadOnlyList<CollectionMatrixRow> _matrixCache = [];
+    private string? _weeklyMatrixCacheKey;
+    private IReadOnlyList<CollectionWeeklyMatrixRow> _weeklyMatrixCache = [];
+    private string? _conceptScopeCacheKey;
+    private ScopedOperations? _conceptScopeCache;
+    private string? _conceptOptionsCacheKey;
+    private IReadOnlyList<string> _conceptOptionsCache = [];
 
-    private string ExportUrl => $"{Navigation.BaseUri.TrimEnd('/')}/exports/team/collection?week={_week}&status={Uri.EscapeDataString(_status)}&view={Uri.EscapeDataString(_view)}&weeks={Uri.EscapeDataString(string.Join(',', _selectedWeekValues.Select(value => value.TrimStart('S', 's'))))}";
+    private string ExportUrl => $"{Navigation.BaseUri.TrimEnd('/')}/exports/team/collection?week={_week}&status={Uri.EscapeDataString(_status)}&view={Uri.EscapeDataString(_view)}&weeks={Uri.EscapeDataString(string.Join(',', _selectedWeekValues.Select(value => value.TrimStart('S', 's'))))}&concepts={Uri.EscapeDataString(string.Join(',', _selectedConcepts))}";
 
     protected override void OnInitialized() => Snapshots.Changed += HandleSnapshotChanged;
 
@@ -136,7 +147,13 @@
 
     private Task SetWeeksMenu(string? value)
     {
-        _openWeeksMenu = value;
+        _openFilterMenu = value;
+        return Task.CompletedTask;
+    }
+
+    private Task SetFilterMenu(string? value)
+    {
+        _openFilterMenu = value;
         return Task.CompletedTask;
     }
 
@@ -152,13 +169,57 @@
         _selectedDay = null;
     }
 
+    private IReadOnlyList<CollectionMatrixRow> MatrixRows(ScopedOperations scope)
+    {
+        var key = $"{Queries.Snapshot.Version}|{_week}|{_status}|{string.Join(',', _selectedConcepts.Order(StringComparer.OrdinalIgnoreCase))}";
+        if (string.Equals(_matrixCacheKey, key, StringComparison.Ordinal)) return _matrixCache;
+        _matrixCacheKey = key;
+        return _matrixCache = Queries.CollectionMatrix(scope, _week, _status);
+    }
+
+    private ScopedOperations FilteredScope(ScopedOperations scope)
+    {
+        var key = $"{Queries.Snapshot.Version}|{string.Join(',', _selectedConcepts.Order(StringComparer.OrdinalIgnoreCase))}";
+        if (string.Equals(_conceptScopeCacheKey, key, StringComparison.Ordinal) && _conceptScopeCache is not null)
+            return _conceptScopeCache;
+
+        _conceptScopeCacheKey = key;
+        return _conceptScopeCache = Queries.FilterPaymentConcepts(scope, _selectedConcepts);
+    }
+
+    private IReadOnlyList<string> PaymentConceptOptions(ScopedOperations scope)
+    {
+        var key = Queries.Snapshot.Version;
+        if (string.Equals(_conceptOptionsCacheKey, key, StringComparison.Ordinal)) return _conceptOptionsCache;
+
+        _conceptOptionsCacheKey = key;
+        return _conceptOptionsCache = Queries.PaymentConcepts(scope);
+    }
+
+    private IReadOnlyList<CollectionWeeklyMatrixRow> WeeklyMatrixRows(ScopedOperations scope, IReadOnlyList<int> weeks)
+    {
+        var key = $"{Queries.Snapshot.Version}|{_status}|{string.Join(',', weeks)}|{string.Join(',', _selectedConcepts.Order(StringComparer.OrdinalIgnoreCase))}";
+        if (string.Equals(_weeklyMatrixCacheKey, key, StringComparison.Ordinal)) return _weeklyMatrixCache;
+        _weeklyMatrixCacheKey = key;
+        return _weeklyMatrixCache = Queries.CollectionWeeklyMatrix(scope, weeks, _status);
+    }
+
     private static string CellStyle(decimal value, decimal max) =>
         $"--collection-intensity:{(max <= 0m ? 0d : (double)(value / max)).ToString("0.###", CultureInfo.InvariantCulture)}";
 
     private static string CellClass(decimal value, decimal max) =>
         max > 0m && value / max >= .58m ? "collection-cell collection-cell--strong" : "collection-cell";
 
-    private void HandleSnapshotChanged() => InvokeAsync(StateHasChanged);
+    private void HandleSnapshotChanged() => InvokeAsync(() =>
+    {
+        _conceptScopeCacheKey = null;
+        _conceptScopeCache = null;
+        _conceptOptionsCacheKey = null;
+        _conceptOptionsCache = [];
+        _matrixCacheKey = null;
+        _weeklyMatrixCacheKey = null;
+        StateHasChanged();
+    });
 
     public void Dispose() => Snapshots.Changed -= HandleSnapshotChanged;
 }
