@@ -32,19 +32,19 @@ button { cursor: pointer; }
 
 .theme-dark {
   --background-image: var(--ascendra-night-background, url("/assets/galaxy-bg.jpg"));
-  --background-wash: radial-gradient(circle at 13% 7%, rgba(136, 169, 210, .16), transparent 25%), radial-gradient(circle at 88% 16%, rgba(91, 127, 171, .13), transparent 27%), linear-gradient(125deg, rgba(17, 25, 37, .57), rgba(34, 46, 62, .34) 55%, rgba(13, 20, 31, .62));
-  --ink: #eef3f8;
-  --ink-muted: #b8c5d3;
-  --accent: #8fb6e7;
-  --accent-strong: #c8ddfa;
-  --accent-soft: rgba(120, 166, 220, .23);
-  --glass-top: rgba(48, 62, 80, .82);
-  --glass-bottom: rgba(22, 31, 44, .72);
-  --glass-control: rgba(36, 50, 67, .82);
-  --glass-border: rgba(215, 230, 247, .34);
-  --line: rgba(188, 207, 229, .24);
-  --shadow: 0 26px 58px rgba(3, 10, 20, .38), 0 3px 10px rgba(4, 11, 20, .18), inset 0 1px 0 rgba(230, 240, 255, .13);
-  --table-row: rgba(30, 46, 64, .30);
+  --background-wash: radial-gradient(circle at 13% 7%, rgba(68, 112, 183, .19), transparent 26%), radial-gradient(circle at 88% 16%, rgba(31, 91, 156, .15), transparent 29%), linear-gradient(125deg, rgba(7, 17, 34, .78), rgba(15, 35, 63, .53) 55%, rgba(5, 14, 29, .84));
+  --ink: #edf4ff;
+  --ink-muted: #a9bdd6;
+  --accent: #76a9e8;
+  --accent-strong: #b8d5ff;
+  --accent-soft: rgba(91, 145, 222, .23);
+  --glass-top: rgba(24, 46, 76, .86);
+  --glass-bottom: rgba(7, 20, 40, .82);
+  --glass-control: rgba(18, 39, 67, .88);
+  --glass-border: rgba(153, 193, 241, .34);
+  --line: rgba(137, 176, 222, .25);
+  --shadow: 0 26px 58px rgba(1, 8, 20, .48), 0 3px 10px rgba(1, 10, 24, .24), inset 0 1px 0 rgba(205, 229, 255, .13);
+  --table-row: rgba(13, 36, 64, .34);
 }
 
 /* Pink conserva la transparencia del sistema, con matices suaves y modernos
@@ -230,7 +230,6 @@ button { cursor: pointer; }
 }
 .glass-card::before { content: ""; position: absolute; height: 1px; top: 0; left: 10%; right: 10%; pointer-events: none; background: linear-gradient(90deg, transparent, rgba(255,255,255,.68), transparent); }
 .theme-light .resources-page .resources-speech,
-.theme-dark .resources-page .resources-speech,
 .theme-pink .resources-page .resources-speech,
 .theme-sierra .resources-page .resources-speech,
 .theme-aurora .resources-page .resources-speech,
@@ -1110,16 +1109,19 @@ th, td { padding: 10px 12px; }
   .app-shell--sidebar-collapsed:has(.side-navigation__edge-sensor:hover) .side-navigation__footer { display:grid; }
 }
 
-/* Oscuro: carbón neutro. El contraste de Ascendra se conserva en los acentos,
-   pero las superficies ya no se perciben como otro tema azul. */
-.theme-dark::before { background:radial-gradient(circle at 84% 8%,rgba(215,220,230,.08),transparent 26%),radial-gradient(circle at 14% 90%,rgba(137,143,151,.06),transparent 24%); }
-.theme-dark .glass-card { background:radial-gradient(circle at 7% -18%,rgba(225,229,237,.07),transparent 37%),radial-gradient(circle at 100% 2%,rgba(177,183,194,.045),transparent 30%),linear-gradient(130deg,var(--glass-top),var(--glass-bottom)); }
-.theme-dark .glass-card::before { background:linear-gradient(90deg,transparent,rgba(242,244,247,.16),transparent); }
-.theme-dark .nav-tab:hover:not(.active) { background:linear-gradient(145deg,rgba(124,130,143,.20),rgba(31,34,42,.34)); }
-.theme-dark .nav-tab.active { background:linear-gradient(145deg,rgba(137,144,159,.34),rgba(27,30,37,.80)); border-color:rgba(225,229,237,.38); }
-.theme-dark .nav-tab.active::after { background:linear-gradient(90deg,#d7dbe2,#ffffff); box-shadow:0 0 9px rgba(226,230,237,.34); }
-.theme-dark .brand-card::after { background:radial-gradient(circle,rgba(210,215,224,.10),rgba(160,167,178,.035) 34%,transparent 67%); }
-.theme-dark .brand-logo-frame { background:linear-gradient(145deg,rgba(65,68,76,.78),rgba(15,17,21,.86)); border-color:rgba(224,228,235,.34); }
+/* Oscuro: azul noche profundo, con contraste frío y superficies de cristal
+   que siguen siendo oscuras sin volverse grisáceas o blanquecinas. */
+.theme-dark::before { background:radial-gradient(circle at 84% 8%,rgba(75,139,220,.12),transparent 27%),radial-gradient(circle at 14% 90%,rgba(53,112,183,.09),transparent 25%); }
+.theme-dark .glass-card { background:radial-gradient(circle at 7% -18%,rgba(91,145,222,.14),transparent 37%),radial-gradient(circle at 100% 2%,rgba(47,143,218,.08),transparent 30%),linear-gradient(130deg,var(--glass-top),var(--glass-bottom)); }
+.theme-dark .glass-card::before { background:linear-gradient(90deg,transparent,rgba(200,226,255,.15),transparent); }
+.theme-dark .nav-tab:hover:not(.active) { background:linear-gradient(145deg,rgba(70,112,177,.27),rgba(12,31,59,.40)); }
+.theme-dark .nav-tab.active { background:linear-gradient(145deg,rgba(65,111,179,.52),rgba(13,32,61,.84)); border-color:rgba(164,205,255,.45); }
+.theme-dark .nav-tab.active::after { background:linear-gradient(90deg,#8ebaff,#d0e4ff); box-shadow:0 0 9px rgba(126,183,255,.48); }
+.theme-dark .brand-card::after { background:radial-gradient(circle,rgba(83,147,229,.20),rgba(47,124,207,.07) 34%,transparent 67%); }
+.theme-dark .brand-logo-frame { background:linear-gradient(145deg,rgba(37,70,111,.82),rgba(8,22,45,.88)); border-color:rgba(165,207,255,.38); }
+.theme-dark .resources-page .resources-speech {
+  background:radial-gradient(circle at 88% 0,rgba(71,138,221,.13),transparent 34%),linear-gradient(130deg,var(--glass-top),var(--glass-bottom));
+}
 
 /* En las vistas de gerencia hay más módulos y etiquetas en la navegación.
    Estos 24px adicionales evitan que los nombres largos y sus cheurones se
@@ -2431,14 +2433,14 @@ th, td { padding: 10px 12px; }
 
 /* El oscuro debe sentirse como una noche azul-gris, no como negro puro. */
 .theme-dark.app-shell {
-  background-color:#223044;
+  background-color:#0b1a31;
 }
 .theme-dark .nav-tab.active {
-  background:linear-gradient(145deg,rgba(93,126,169,.48),rgba(35,50,70,.76));
-  border-color:rgba(196,220,247,.44);
+  background:linear-gradient(145deg,rgba(63,111,181,.49),rgba(11,30,58,.80));
+  border-color:rgba(161,204,255,.44);
 }
 .theme-dark .nav-tab:hover:not(.active) {
-  background:linear-gradient(145deg,rgba(84,116,157,.26),rgba(31,47,66,.42));
+  background:linear-gradient(145deg,rgba(64,108,169,.25),rgba(12,31,58,.42));
 }
 
 /* Registro de promesas: cada etapa ocupa su propia línea para que la lectura
