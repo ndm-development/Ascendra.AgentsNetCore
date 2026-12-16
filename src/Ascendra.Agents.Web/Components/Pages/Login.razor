@@ -9,9 +9,9 @@
     <header class="login-brand">
         <div class="login-mark" aria-hidden="true"><img src="@AssetUrls.Url("xolo-wolf.png")" alt="" /></div>
         <h1 id="ascendra-title">Ascendra</h1>
-        <p class="login-workspace">Xolo · Agentes</p>
+        <p class="login-workspace">Xolo · Operaciones</p>
     </header>
-    <form method="post" action="/account/login" class="login-form" aria-label="Acceso a Agentes">
+    <form method="post" action="/account/login" class="login-form" aria-label="Acceso a Operaciones">
         <AntiforgeryToken />
         <input type="hidden" name="returnUrl" value="@ReturnUrl" />
         @if (HasError) { <div class="form-alert form-alert--error" role="alert">Usuario o contraseña no válidos.</div> }
