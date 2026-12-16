@@ -1,6 +1,7 @@
 @page "/recursos"
 @attribute [Authorize]
 @inject WhatsAppTemplateCatalog Templates
+@inject IJSRuntime JS
 
 <section class="resources-page" aria-label="Recursos">
     <header class="resources-heading glass-card">
@@ -108,29 +109,45 @@
                 </div>
                 <span class="resources-heading__badge">@Templates.All.Count plantilla(s)</span>
             </div>
-            <div class="resources-templates__layout">
-                <div class="resources-template-list" role="tablist" aria-label="Plantillas disponibles">
-                    @foreach (var template in Templates.All)
-                    {
-                        <button type="button" class="resources-template-card @(SelectedTemplateValue == template.Value ? "is-selected" : string.Empty)" role="tab" aria-selected="@(SelectedTemplateValue == template.Value)" @onclick="() => SelectTemplate(template.Value)">
-                            <span class="resources-template-card__mark" aria-hidden="true">✦</span>
-                            <span><strong>@template.Label</strong><small>Ver mensaje</small></span>
-                        </button>
-                    }
+            <div class="resources-templates__toolbar">
+                <div class="field resources-templates__search">
+                    <label for="template-search">Buscar plantilla</label>
+                    <input id="template-search" @bind="TemplateSearch" @bind:event="oninput" @bind:after="SyncTemplateSelection" placeholder="Escribe el nombre o la clave" autocomplete="off" />
                 </div>
-                @if (SelectedTemplate is { } selectedTemplate)
-                {
-                    <article class="resources-template-preview">
-                        <p class="eyebrow">VISTA PREVIA</p>
-                        <h3>@selectedTemplate.Label</h3>
-                        <div class="resources-template-preview__message">@selectedTemplate.Message</div>
-                    </article>
-                }
-                else
-                {
-                    <div class="resources-template-preview resources-template-preview--empty"><p>Selecciona una plantilla para consultar su mensaje.</p></div>
-                }
+                <div class="field resources-templates__select">
+                    <label for="template-select">Plantilla</label>
+                    <select id="template-select" value="@SelectedTemplateValue" @onchange="OnTemplateChanged">
+                        @if (FilteredTemplates.Count == 0)
+                        {
+                            <option value="">Sin coincidencias</option>
+                        }
+                        else
+                        {
+                            @foreach (var template in FilteredTemplates)
+                            {
+                                <option value="@template.Value">@template.Label</option>
+                            }
+                        }
+                    </select>
+                </div>
             </div>
+            @if (SelectedTemplate is { } selectedTemplate)
+            {
+                <article class="resources-template-message">
+                    <div class="resources-template-message__heading">
+                        <div>
+                            <p class="eyebrow">PLANTILLA SELECCIONADA</p>
+                            <h3>@selectedTemplate.Label</h3>
+                        </div>
+                        <button type="button" class="secondary-button" @onclick="CopyTemplate">Copiar mensaje</button>
+                    </div>
+                    <textarea readonly aria-label="Mensaje de la plantilla">@selectedTemplate.Message</textarea>
+                </article>
+            }
+            else
+            {
+                <div class="resources-template-message resources-template-message--empty"><p>Busca una plantilla para consultar su mensaje.</p></div>
+            }
         </section>
     }
 </section>
@@ -140,6 +157,7 @@
     private bool IsTemplatesOpen;
     private int SelectedSectionIndex;
     private string? SelectedTemplateValue;
+    private string TemplateSearch { get; set; } = string.Empty;
 
     private ResourceSection SelectedSection => Sections[SelectedSectionIndex];
 
@@ -165,7 +183,26 @@
 
     private WhatsAppTemplate? SelectedTemplate => Templates.All.FirstOrDefault(template => template.Value == SelectedTemplateValue);
 
-    private void SelectTemplate(string value) => SelectedTemplateValue = value;
+    private IReadOnlyList<WhatsAppTemplate> FilteredTemplates => Templates.All
+        .Where(template => string.IsNullOrWhiteSpace(TemplateSearch)
+            || template.Label.Contains(TemplateSearch, StringComparison.OrdinalIgnoreCase)
+            || template.Value.Contains(TemplateSearch, StringComparison.OrdinalIgnoreCase)
+            || template.Message.Contains(TemplateSearch, StringComparison.OrdinalIgnoreCase))
+        .ToArray();
+
+    private void OnTemplateChanged(ChangeEventArgs args) => SelectedTemplateValue = args.Value?.ToString();
+
+    private void SyncTemplateSelection()
+    {
+        if (FilteredTemplates.Any(template => template.Value == SelectedTemplateValue)) return;
+        SelectedTemplateValue = FilteredTemplates.FirstOrDefault()?.Value;
+    }
+
+    private async Task CopyTemplate()
+    {
+        if (SelectedTemplate is not { } template) return;
+        await JS.InvokeVoidAsync("ascendraClipboard.copy", template.Message);
+    }
 
     private void SelectSection(int index)
     {

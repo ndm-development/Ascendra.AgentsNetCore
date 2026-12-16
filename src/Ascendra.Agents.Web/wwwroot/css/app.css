@@ -2176,3 +2176,20 @@ th, td { padding: 10px 12px; }
   .resources-templates__layout { grid-template-columns:1fr; }
   .promise-registration__recent-heading { align-items:flex-start; flex-direction:column; }
 }
+
+/* Las plantillas se consultan como un buscador y un panel de lectura. Así el
+   mensaje ocupa el espacio útil sin convertir cada nomenclatura en una tarjeta. */
+.resources-templates__toolbar { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(220px,.65fr); gap:12px; margin-top:14px; padding:13px; border:1px solid var(--line); border-radius:14px; background:color-mix(in srgb,var(--glass-control) 28%,transparent); }
+.resources-templates__toolbar .field { display:grid; gap:5px; }
+.resources-templates__toolbar label { color:var(--ink-muted); font-size:11px; font-weight:760; }
+.resources-templates__toolbar input, .resources-templates__toolbar select { min-height:42px; width:100%; padding:0 12px; border:1px solid var(--line); border-radius:11px; color:var(--ink); background:color-mix(in srgb,var(--glass-control) 60%,transparent); font:inherit; font-size:13px; }
+.resources-template-message { margin-top:14px; padding:18px 20px; border:1px solid var(--line); border-radius:15px; background:color-mix(in srgb,var(--glass-control) 32%,transparent); }
+.resources-template-message__heading { display:flex; align-items:end; justify-content:space-between; gap:14px; padding-bottom:12px; border-bottom:1px solid color-mix(in srgb,var(--line) 78%,transparent); }
+.resources-template-message__heading h3 { margin-top:4px; font-size:22px; letter-spacing:-.04em; }
+.resources-template-message textarea { display:block; min-height:300px; width:100%; margin-top:14px; padding:14px; resize:vertical; border:1px solid var(--line); border-radius:12px; color:var(--ink); background:color-mix(in srgb,var(--glass-control) 50%,transparent); font:inherit; font-size:14px; line-height:1.65; }
+.resources-template-message--empty { min-height:190px; display:grid; place-items:center; color:var(--ink-muted); text-align:center; }
+@media (max-width:760px) {
+  .resources-templates__toolbar { grid-template-columns:1fr; }
+  .resources-template-message__heading { align-items:flex-start; flex-direction:column; }
+  .resources-template-message__heading .secondary-button { width:100%; }
+}
