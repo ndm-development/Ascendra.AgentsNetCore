@@ -2478,3 +2478,25 @@ th, td { padding: 10px 12px; }
   padding:9px 8px 0;
   border-top-color:color-mix(in srgb,var(--line) 78%,transparent);
 }
+
+/* El perfil se abre sobre tablas y fotografías; aquí priorizamos contraste
+   y lectura, con una base casi opaca que conserva el desenfoque del vidrio. */
+.side-navigation__profile-popover {
+  background:rgba(238,244,249,.97);
+  -webkit-backdrop-filter:blur(28px) saturate(135%);
+  backdrop-filter:blur(28px) saturate(135%);
+}
+.theme-dark .side-navigation__profile-popover { background:rgba(34,43,55,.97); }
+.theme-pink .side-navigation__profile-popover { background:rgba(246,237,248,.97); }
+.theme-sierra .side-navigation__profile-popover { background:rgba(240,240,228,.97); }
+.theme-aurora .side-navigation__profile-popover { background:rgba(226,239,247,.97); }
+.theme-oceano .side-navigation__profile-popover { background:rgba(27,59,78,.97); }
+.theme-ambar .side-navigation__profile-popover { background:rgba(70,54,44,.97); }
+.theme-kintsugi .side-navigation__profile-popover { background:rgba(65,58,46,.97); }
+
+/* Estos resúmenes usan la misma base de cristal que el resto de tarjetas; los
+   indicadores internos conservan sus colores propios, pero el contenedor ya
+   no parece una capa separada sobre el fondo. */
+.compliance-summary {
+  background:linear-gradient(130deg,var(--glass-top),var(--glass-bottom));
+}

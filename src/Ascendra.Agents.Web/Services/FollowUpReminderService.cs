@@ -6,8 +6,8 @@ using Microsoft.Extensions.Options;
 namespace Ascendra.Agents.Web.Services;
 
 /// <summary>
-/// Conserva los seguimientos programados y entrega cada recordatorio una sola
-/// vez al agente que lo creó. La vista es responsable de presentar el aviso;
+/// Conserva los recordatorios programados y entrega cada aviso una sola
+/// vez al usuario que lo creó. La vista es responsable de presentar el aviso;
 /// el servicio mantiene la fecha y la entrega consistentes en PostgreSQL.
 /// </summary>
 public sealed class FollowUpReminderService(
@@ -25,11 +25,6 @@ public sealed class FollowUpReminderService(
         CancellationToken cancellationToken = default)
     {
         if (directoryOptions.Value.UsePostgres) agent = await directory.RequireActiveAsync(agent.Id, cancellationToken);
-        if (!agent.IsAgent)
-        {
-            throw new InvalidOperationException("Sólo los agentes pueden programar seguimientos.");
-        }
-
         var lookup = await _promiseRegistrations.LookupClientAsync(request.ClientId, cancellationToken);
         if (!lookup.Exists)
         {
@@ -47,13 +42,13 @@ public sealed class FollowUpReminderService(
         var scheduledAt = OperationalClock.FromMexicoCityLocal(request.ScheduledAtLocal).ToUniversalTime();
         if (scheduledAt <= DateTimeOffset.UtcNow)
         {
-            throw new InvalidOperationException("Selecciona una fecha y hora futuras para el seguimiento.");
+            throw new InvalidOperationException("Selecciona una fecha y hora futuras para el recordatorio.");
         }
 
         var note = (request.Note ?? string.Empty).Trim();
         if (string.IsNullOrWhiteSpace(note))
         {
-            throw new InvalidOperationException("Agrega una nota para recordar el seguimiento.");
+            throw new InvalidOperationException("Agrega una nota para recordar esta actividad.");
         }
         if (note.Length > 1000)
         {
@@ -116,11 +111,6 @@ public sealed class FollowUpReminderService(
         CancellationToken cancellationToken = default)
     {
         if (directoryOptions.Value.UsePostgres) agent = await directory.RequireActiveAsync(agent.Id, cancellationToken);
-        if (!agent.IsAgent)
-        {
-            throw new InvalidOperationException("Sólo el agente que creó el seguimiento puede cancelarlo.");
-        }
-
         await using var connection = await _database.OpenConnectionAsync(cancellationToken);
         await using var command = new NpgsqlCommand("""
             UPDATE recordatorios
@@ -135,13 +125,13 @@ public sealed class FollowUpReminderService(
         command.Parameters.AddWithValue("cancelledAt", DateTimeOffset.UtcNow);
         if (await command.ExecuteScalarAsync(cancellationToken) is null)
         {
-            throw new InvalidOperationException("Este seguimiento ya no está disponible para cancelar.");
+            throw new InvalidOperationException("Este recordatorio ya no está disponible para cancelar.");
         }
     }
 
     /// <summary>
     /// Reclama los avisos vencidos en una transacción para que dos pestañas no
-    /// notifiquen el mismo seguimiento más de una vez.
+    /// notifiquen el mismo recordatorio más de una vez.
     /// </summary>
     public async Task<IReadOnlyList<FollowUpReminder>> ClaimDueAsync(
         string? agentId,

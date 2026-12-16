@@ -1,30 +1,31 @@
 @page "/seguimientos"
+@page "/recordatorios"
 @attribute [Authorize]
 @inject DashboardSession Session
 @inject PromiseRegistrationService PromiseRegistrations
 @inject FollowUpReminderService Reminders
 
-@if (Session.User?.IsAgent != true)
+@if (Session.User is null)
 {
     <section class="empty-state glass-card">
-        <p class="eyebrow">SEGUIMIENTOS</p>
-        <h1>Esta agenda es para agentes</h1>
-        <p>Los seguimientos se programan desde la operación individual de cada agente.</p>
+        <p class="eyebrow">RECORDATORIOS</p>
+        <h1>Inicia sesión para ver tus recordatorios</h1>
+        <p>Los recordatorios se programan desde la operación individual de cada usuario.</p>
     </section>
 }
 else
 {
-    <section class="follow-up-planner glass-card" aria-label="Programar seguimiento">
+    <section class="follow-up-planner glass-card" aria-label="Programar recordatorio">
         <div class="follow-up-planner__heading">
             <div>
-                <p class="eyebrow">REGISTRO DE SEGUIMIENTO</p>
-                <h1>Programar seguimiento</h1>
+                <p class="eyebrow">REGISTRO DE RECORDATORIO</p>
+                <h1>Programar recordatorio</h1>
             </div>
             <span class="follow-up-planner__agent">@Session.User.DisplayName</span>
         </div>
 
         <div class="follow-up-planner__layout">
-            <aside class="follow-up-planner__journey" aria-label="Pasos para programar un seguimiento">
+            <aside class="follow-up-planner__journey" aria-label="Pasos para programar un recordatorio">
                 <ol>
                     <li class="follow-up-planner__journey-step follow-up-planner__journey-step--active">
                         <span>01</span>
@@ -36,12 +37,12 @@ else
                     </li>
                     <li class="follow-up-planner__journey-step @(CanSave ? "follow-up-planner__journey-step--active" : string.Empty)">
                         <span>03</span>
-                        <div><strong>Seguimiento</strong></div>
+                        <div><strong>Recordatorio</strong></div>
                     </li>
                 </ol>
             </aside>
 
-            <div class="follow-up-planner__workbench" role="group" aria-label="Datos del seguimiento">
+            <div class="follow-up-planner__workbench" role="group" aria-label="Datos del recordatorio">
                 <section class="follow-up-stage">
                     <div class="follow-up-stage__heading">
                         <span>01</span>
@@ -78,7 +79,7 @@ else
                         </div>
 
                         <div class="field follow-up-stage__phone">
-                            <label for="follow-up-phone">Teléfono para el seguimiento</label>
+                            <label for="follow-up-phone">Teléfono para el recordatorio</label>
                             <select id="follow-up-phone" @ref="PhoneSelect" @bind="Phone" disabled="@(Lookup is not { Exists: true })">
                                 <option value="">@(Lookup is { Exists: true } ? "Selecciona un teléfono" : "Valida primero el cliente")</option>
                                 @if (Lookup is { Exists: true })
@@ -132,7 +133,7 @@ else
         }
         else if (Lookup is { Exists: true } && Lookup.ContactNumbers.Count == 0)
         {
-            <p class="lookup-notice lookup-notice--attention" role="status">Este cliente no tiene teléfonos disponibles para programar un seguimiento.</p>
+            <p class="lookup-notice lookup-notice--attention" role="status">Este cliente no tiene teléfonos disponibles para programar un recordatorio.</p>
         }
         else if (!string.IsNullOrWhiteSpace(Notice))
         {
@@ -142,12 +143,12 @@ else
 
     <section class="follow-up-list glass-card" aria-live="polite">
         <div class="follow-up-list__heading">
-            <div><p class="eyebrow">TU AGENDA</p><h2>Próximos seguimientos</h2></div>
+            <div><p class="eyebrow">TUS RECORDATORIOS</p><h2>Próximos recordatorios</h2></div>
             <span>@Upcoming.Count programado@(Upcoming.Count == 1 ? string.Empty : "s")</span>
         </div>
         @if (Upcoming.Count == 0)
         {
-            <p class="follow-up-list__empty">Aún no tienes seguimientos programados.</p>
+            <p class="follow-up-list__empty">Aún no tienes recordatorios programados.</p>
         }
         else
         {
@@ -190,11 +191,11 @@ else
         && Lookup.ContactNumbers.Any(number => number.Number.Equals(Phone, StringComparison.Ordinal))
         && HasSchedule
         && !string.IsNullOrWhiteSpace(Note);
-    private string SaveButtonLabel => IsSaving ? "Programando…"
+    private string SaveButtonLabel => IsSaving ? "Guardando…"
         : Lookup is not { Exists: true } ? "Valida el cliente"
         : string.IsNullOrWhiteSpace(Phone) ? "Selecciona un teléfono"
         : !HasSchedule || string.IsNullOrWhiteSpace(Note) ? "Completa los datos"
-        : "Programar seguimiento";
+        : "Programar recordatorio";
 
     protected override async Task OnInitializedAsync() => await ReloadUpcomingAsync();
 
@@ -255,7 +256,7 @@ else
                     Note),
                 Session.User,
                 saveTimeout.Token);
-            Notice = $"Seguimiento programado para {entry.ClientName} el {OperationalClock.Format(entry.ScheduledAt, "dd/MM/yyyy · HH:mm")}.";
+            Notice = $"Recordatorio programado para {entry.ClientName} el {OperationalClock.Format(entry.ScheduledAt, "dd/MM/yyyy · HH:mm")}.";
             Saved = true;
             ClearForm();
             await ReloadUpcomingAsync();
@@ -271,7 +272,7 @@ else
         }
         catch
         {
-            Notice = "No pudimos programar el seguimiento. Intenta nuevamente en unos segundos.";
+            Notice = "No pudimos programar el recordatorio. Intenta nuevamente en unos segundos.";
         }
         finally
         {
@@ -296,7 +297,7 @@ else
         {
             await Reminders.CancelAsync(reminder.Id, Session.User);
             await ReloadUpcomingAsync();
-            Notice = $"Seguimiento de {reminder.ClientName} cancelado.";
+            Notice = $"Recordatorio de {reminder.ClientName} cancelado.";
             Saved = true;
         }
         catch (InvalidOperationException exception)
@@ -305,7 +306,7 @@ else
         }
         catch
         {
-            Notice = "No pudimos cancelar el seguimiento. Intenta nuevamente en unos segundos.";
+            Notice = "No pudimos cancelar el recordatorio. Intenta nuevamente en unos segundos.";
         }
         finally
         {

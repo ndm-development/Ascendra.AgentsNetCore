@@ -102,30 +102,16 @@
                                 }
                             </button>
                         </div>
-                        @if (Session.User?.IsAgent == true || Session.IsSupervisorView || Session.IsManager)
+                        @if (Session.User is not null)
                         {
-                            @if (Session.IsSupervisorView)
-                            {
-                                <div class="reminder-control" @onclick:stopPropagation="true">
-                                    <button type="button" class="reminder-button" @onclick="OpenMonitoringQuickAction" title="Abrir monitoreo de productividad" aria-label="Abrir monitoreo de productividad">
-                                        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                                            <circle cx="12" cy="12" r="8.25" />
-                                            <path d="M12 7.75v4.65l3.15 1.95" />
-                                        </svg>
-                                    </button>
-                                </div>
-                            }
-                            else
-                            {
-                                <div class="reminder-control" @onclick:stopPropagation="true">
-                                    <button type="button" class="@ReminderButtonClass" @onclick="OpenReminderPlanner" title="@ReminderButtonLabel" aria-label="@ReminderButtonLabel">
-                                        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                                            <circle cx="12" cy="12" r="8.25" />
-                                            <path d="M12 7.75v4.65l3.15 1.95" />
-                                        </svg>
-                                    </button>
-                                </div>
-                            }
+                            <div class="reminder-control" @onclick:stopPropagation="true">
+                                <button type="button" class="@ReminderButtonClass" @onclick="OpenReminderPlanner" title="@ReminderButtonLabel" aria-label="@ReminderButtonLabel">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                        <circle cx="12" cy="12" r="8.25" />
+                                        <path d="M12 7.75v4.65l3.15 1.95" />
+                                    </svg>
+                                </button>
+                            </div>
                         }
                     </div>
                     <div class="appearance-control" @onclick:stopPropagation="true">
@@ -416,7 +402,7 @@
                                 </aside>
                             }
                         </div>
-                        @if (Session.User?.IsAgent == true)
+                        @if (Session.User is not null)
                         {
                             <div class="reminder-control" @onclick:stopPropagation="true">
                                 <button type="button" class="@ReminderButtonClass" @onclick="OpenReminderPlanner" title="@ReminderButtonLabel" aria-label="@ReminderButtonLabel">
@@ -432,13 +418,13 @@
 
                 @if (ReminderAlerts.Count > 0)
                 {
-                    <aside class="reminder-alert-stack" aria-live="assertive" aria-label="Recordatorios de seguimiento">
+                    <aside class="reminder-alert-stack" aria-live="assertive" aria-label="Recordatorios">
                         @foreach (var reminder in ReminderAlerts)
                         {
                             <section class="reminder-alert glass-card">
                                 <span class="reminder-alert__icon" aria-hidden="true">◷</span>
                                 <div>
-                                    <p>SEGUIMIENTO PROGRAMADO</p>
+                                    <p>RECORDATORIO PROGRAMADO</p>
                                     <strong>@reminder.ClientName</strong>
                                     <span>@reminder.ClientId · @reminder.Phone</span>
                                     <small>@reminder.Note</small>
@@ -521,8 +507,8 @@
         ? "reminder-button reminder-button--alert"
         : "reminder-button";
     private string ReminderButtonLabel => ReminderAlerts.Count > 0
-        ? $"{ReminderAlerts.Count} seguimiento(s) pendiente(s)"
-        : "Programar seguimiento";
+        ? $"{ReminderAlerts.Count} recordatorio(s) pendiente(s)"
+        : "Programar recordatorio";
     private static readonly (string Value, string Label)[] ChatEmojis =
     [
         ("👀", "Revisar"), ("✅", "Confirmado"), ("❤️", "Me gusta"), ("💵", "Pago"), ("🤑", "Cobrado"), ("💯", "Cien por ciento"),
@@ -710,12 +696,7 @@
 
     private void OpenReminderPlanner()
     {
-        Navigation.NavigateTo("/seguimientos");
-    }
-
-    private void OpenMonitoringQuickAction()
-    {
-        Navigation.NavigateTo("/monitoreo");
+        Navigation.NavigateTo("/recordatorios");
     }
 
     private async Task HandleChatComposerKeyDownAsync(KeyboardEventArgs arguments)
@@ -767,7 +748,7 @@
 
     private async Task CheckDueRemindersAsync()
     {
-        if (IsDisposed || Session.User?.IsAgent != true) return;
+        if (IsDisposed || Session.User is null) return;
 
         try
         {
@@ -782,7 +763,7 @@
                 {
                     await JS.InvokeVoidAsync(
                         "ascendraReminders.notify",
-                        "Seguimiento programado",
+                        "Recordatorio programado",
                         $"{reminder.ClientName} · {reminder.Phone}. {reminder.Note}",
                         reminder.Id.ToString("N"));
                 }
@@ -822,7 +803,7 @@
 
     private void StartReminderPolling()
     {
-        if (ReminderPollingCancellation is not null || Session.User?.IsAgent != true) return;
+        if (ReminderPollingCancellation is not null || Session.User is null) return;
         ReminderPollingCancellation = new CancellationTokenSource();
         ReminderPollingTask = PollDueRemindersAsync(ReminderPollingCancellation.Token);
     }
