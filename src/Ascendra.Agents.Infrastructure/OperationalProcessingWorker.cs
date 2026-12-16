@@ -50,12 +50,24 @@ public sealed class OperationalProcessingWorker(
                     catch (OperationCanceledException) when (!stoppingToken.IsCancellationRequested)
                     {
                         logger.LogError("La recuperación posterior al arranque excedió el límite de 15 minutos; se conserva el corte anterior y se reintentará en la próxima ejecución.");
+                        recoveryPending = true;
                     }
                     catch (Exception exception)
                     {
                         logger.LogError(exception, "No se pudo completar la recuperación posterior al arranque; se conserva el corte anterior.");
+                        recoveryPending = true;
                     }
                 }
+            }
+
+            if (recoveryPending)
+            {
+                try
+                {
+                    await Task.Delay(TimeSpan.FromMinutes(5), stoppingToken);
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+                continue;
             }
 
             try
