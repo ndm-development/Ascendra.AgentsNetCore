@@ -44,12 +44,23 @@ public sealed class PromiseRegistrationService(
         var client = FindClient(normalizedClientId);
         if (client is null)
         {
-            return new PromiseClientLookup(normalizedClientId, string.Empty, false, null, []);
+            return new PromiseClientLookup(normalizedClientId, string.Empty, false, null, [], [], []);
         }
 
         var activePromise = FindLegacyActivePromise(normalizedClientId)
             ?? await FindStoredActivePromiseAsync(normalizedClientId, cancellationToken);
-        return new PromiseClientLookup(normalizedClientId, client.Name, true, activePromise, client.ContactNumbers);
+        var snapshot = _snapshots.Current;
+        var recentPromises = snapshot.PromisesByClientId.TryGetValue(normalizedClientId, out var promises)
+            ? promises.OrderByDescending(promise => promise.SourceCreatedAt ?? promise.CreatedOn?.ToDateTime(TimeOnly.MinValue) ?? DateTime.MinValue)
+                .ThenByDescending(promise => promise.DatabasePromiseId ?? 0).Take(4).ToArray()
+            : [];
+        var recentPayments = snapshot.Payments
+            .Where(payment => payment.ClientId.Equals(normalizedClientId, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(payment => payment.ReceivedOn ?? DateOnly.MinValue)
+            .Take(4)
+            .ToArray();
+        return new PromiseClientLookup(normalizedClientId, client.Name, true, activePromise, client.ContactNumbers,
+            recentPromises, recentPayments);
     }
 
     public async Task<PromiseRegistrationEntry> RegisterAsync(

@@ -881,5 +881,14 @@ public static class DatabaseMigrations
             CREATE INDEX IF NOT EXISTS ix_crm_referencias_manuales_cliente
                 ON crm_referencias_manuales (upper(btrim(cliente_unico)), _id);
             """),
+        new("2026-12-15-01-incremental-payment-lookups", """
+            -- Las cargas de pagos consultan sólo los clientes afectados. Estos
+            -- índices evitan recorrer el histórico completo al conservar el
+            -- corte anterior y actualizar promesas dirigidas.
+            CREATE INDEX IF NOT EXISTS ix_crm_proceso_pagos_cliente
+                ON crm_proceso_pagos (id_ejecucion, cliente_unico);
+            CREATE INDEX IF NOT EXISTS ix_crm_proceso_promesas_cliente
+                ON crm_proceso_promesas (id_ejecucion, cliente_unico);
+            """),
     ];
 }

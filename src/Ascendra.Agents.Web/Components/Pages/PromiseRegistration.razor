@@ -186,9 +186,69 @@ else
         }
     </section>
 
-    <section class="promise-registration__whatsapp" aria-label="Mensajes de WhatsApp">
-        <WhatsApp />
-    </section>
+    @if (Lookup is { Exists: true })
+    {
+        <section class="promise-registration__recent glass-card" aria-label="Actividad reciente del cliente">
+            <div class="promise-registration__recent-heading">
+                <div>
+                    <p class="eyebrow">CLIENTE @Lookup.ClientId</p>
+                    <h2>Actividad reciente</h2>
+                </div>
+                <div class="promise-registration__recent-tabs" role="tablist" aria-label="Actividad del cliente">
+                    <button type="button" class="@(RecentTab == RecentActivityTab.Promises ? "is-selected" : string.Empty)" role="tab" aria-selected="@(RecentTab == RecentActivityTab.Promises)" @onclick="() => RecentTab = RecentActivityTab.Promises">Promesas</button>
+                    <button type="button" class="@(RecentTab == RecentActivityTab.Payments ? "is-selected" : string.Empty)" role="tab" aria-selected="@(RecentTab == RecentActivityTab.Payments)" @onclick="() => RecentTab = RecentActivityTab.Payments">Pagos</button>
+                </div>
+            </div>
+
+            @if (RecentTab == RecentActivityTab.Promises)
+            {
+                <div class="promise-registration__recent-table table-wrap">
+                    <table>
+                        <thead><tr><th>Cliente único</th><th>ID</th><th>Nombre</th><th>Teléfono</th><th>Fecha promesa</th><th>Inicial</th><th>Semanal</th><th>Tipo</th><th>Creación</th><th>Estatus</th></tr></thead>
+                        <tbody>
+                            @foreach (var promise in Lookup.RecentPromises ?? [])
+                            {
+                                <tr>
+                                    <td>@promise.ClientId</td>
+                                    <td class="registered-promises__id">@(promise.DatabasePromiseId?.ToString() ?? promise.Id)</td>
+                                    <td>@promise.ClientName</td>
+                                    <td>@promise.ClientNumber</td>
+                                    <td>@(promise.PromiseDate?.ToString("dd/MM/yyyy") ?? "—")</td>
+                                    <td>@DashboardQueries.Currency(promise.InitialAmount)</td>
+                                    <td>@DashboardQueries.Currency(promise.WeeklyAmount)</td>
+                                    <td>@promise.Type</td>
+                                    <td>@(promise.SourceCreatedAt?.ToString("dd/MM/yyyy") ?? promise.CreatedOn?.ToString("dd/MM/yyyy") ?? "—")</td>
+                                    <td><span class="promise-status-badge">@promise.Status</span></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    @if (Lookup.RecentPromises is not { Count: > 0 }) { <p class="promise-registration__recent-empty">No hay promesas recientes para este cliente.</p> }
+                </div>
+            }
+            else
+            {
+                <div class="promise-registration__recent-table table-wrap">
+                    <table>
+                        <thead><tr><th>Fecha de pago</th><th>Cliente único</th><th>Nombre</th><th>Pago recibido</th><th>Plan semanal</th></tr></thead>
+                        <tbody>
+                            @foreach (var payment in Lookup.RecentPayments ?? [])
+                            {
+                                <tr>
+                                    <td>@(payment.ReceivedOn?.ToString("dd/MM/yyyy") ?? "—")</td>
+                                    <td>@payment.ClientId</td>
+                                    <td>@payment.ClientName</td>
+                                    <td>@DashboardQueries.Currency(payment.Recovery)</td>
+                                    <td>@(string.IsNullOrWhiteSpace(payment.PaymentPlan) ? "—" : payment.PaymentPlan)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    @if (Lookup.RecentPayments is not { Count: > 0 }) { <p class="promise-registration__recent-empty">No hay pagos recientes para este cliente.</p> }
+                </div>
+            }
+        </section>
+    }
 }
 
 @code {
@@ -212,8 +272,11 @@ else
     private bool FocusClientId { get; set; }
     private bool FocusClientNumber { get; set; }
     private bool FocusClientNumberSelect { get; set; }
+    private RecentActivityTab RecentTab { get; set; } = RecentActivityTab.Promises;
 
     private const string CustomPhoneOption = "__custom_phone__";
+
+    private enum RecentActivityTab { Promises, Payments }
 
     private string ClientName => Lookup is { Exists: true } ? Lookup.ClientName : string.Empty;
     private bool HasValidPhoneNumber => Lookup is { Exists: true }

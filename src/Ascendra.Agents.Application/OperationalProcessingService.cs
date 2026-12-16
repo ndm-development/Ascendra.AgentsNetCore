@@ -13,7 +13,8 @@ public sealed record OperationalProcessingInput(
     IReadOnlyList<OperationalGeography> Geography,
     IReadOnlyList<OperationalAgent> Agents,
     IReadOnlyList<OperationalClientHistory>? ClientHistory = null,
-    string? NonPaymentFingerprint = null);
+    string? NonPaymentFingerprint = null,
+    string? NonReferenceFingerprint = null);
 
 public sealed record OperationalProcessingCounts(int Portfolio, int Contacts, int Payments, int Promises);
 
@@ -57,6 +58,10 @@ public interface IOperationalProcessingRepository
     /// </summary>
     Task<OperationalProcessingInput> ReadPaymentIncrementalInputAsync(IReadOnlyCollection<string> clientIds,
         CancellationToken cancellationToken = default);
+    /// <summary>Lee sólo cartera, referencias y libreta de los clientes afectados por una carga de referencias.</summary>
+    Task<OperationalProcessingInput> ReadReferenceIncrementalInputAsync(IReadOnlyCollection<string> clientIds,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("El repositorio no implementa el recálculo dirigido de referencias.");
     /// <summary>Obtiene los clientes con pagos recibidos dentro de una ventana.</summary>
     async Task<IReadOnlyList<string>> ReadPaymentClientIdsAsync(DateOnly? start, DateOnly? end,
         CancellationToken cancellationToken = default)
@@ -92,6 +97,11 @@ public interface IOperationalProcessingRepository
     Task<OperationalProcessingRun> SavePaymentIncrementalAsync(string sourceFingerprint, string nonPaymentFingerprint,
         IReadOnlyCollection<string> clientIds, OperationalProcessingResult result,
         CancellationToken cancellationToken = default);
+    /// <summary>Publica sólo los contactos recalculados por una carga acumulativa de referencias.</summary>
+    Task<OperationalProcessingRun> SaveReferencesIncrementalAsync(string sourceFingerprint, string nonPaymentFingerprint,
+        string nonReferenceFingerprint, IReadOnlyCollection<string> clientIds, OperationalProcessingResult result,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("El repositorio no implementa la publicación dirigida de referencias.");
     /// <summary>
     /// Publica un alcance manual aun cuando existan cambios de pagos fuera de
     /// la ventana seleccionada. Esos clientes conservan el corte anterior.
@@ -242,6 +252,48 @@ public sealed class OperationalProcessingService(IOperationalProcessingRepositor
         var result = OperationalProcessingRules.Process(input.Payments, input.Promises, input.Portfolio,
             input.References, input.ContactSeeds, input.Geography, input.Agents, cutoff, input.ClientHistory);
         return await repository.SaveAsync(fingerprint, NonPaymentFingerprint(input, cutoff), result, cancellationToken);
+    }
+
+    /// <summary>
+    /// Las referencias son acumulativas y sólo pueden cambiar la libreta de
+    /// los clientes que aparecen en el archivo. Se evita reconstruir pagos,
+    /// promesas y los contactos de toda la cartera.
+    /// </summary>
+    public async Task<OperationalProcessingRun> ProcessReferencesIncrementallyAsync(DateOnly cutoff,
+        IReadOnlyCollection<string> clientIds, CancellationToken cancellationToken = default)
+    {
+        var scope = clientIds.Where(clientId => !string.IsNullOrWhiteSpace(clientId))
+            .Select(clientId => clientId.Trim().ToUpperInvariant())
+            .Distinct(StringComparer.Ordinal).ToArray();
+        if (scope.Length == 0) return await ProcessAsync(cutoff, cancellationToken);
+
+        await _processingGate.WaitAsync(cancellationToken);
+        try
+        {
+            var current = await repository.ReadCurrentMetadataAsync(cancellationToken);
+            if (current is null) return await ProcessFullWithinGateAsync(cutoff, cancellationToken);
+
+            var input = await repository.ReadReferenceIncrementalInputAsync(scope, cancellationToken);
+            var fingerprint = $"{input.SourceFingerprint}:{OperationalProcessingRules.Version}:{cutoff:yyyyMMdd}";
+            if (current.SourceFingerprint == fingerprint)
+                return await repository.ReadCurrentAsync(cancellationToken)
+                    ?? throw new InvalidOperationException("El corte actual ya no está disponible.");
+
+            var result = OperationalProcessingRules.Process([], [], input.Portfolio, input.References,
+                input.ContactSeeds, input.Geography, input.Agents, cutoff, input.ClientHistory);
+            var nonPaymentFingerprint = NonPaymentFingerprint(input, cutoff);
+            var nonReferenceFingerprint = $"{input.NonReferenceFingerprint ?? input.SourceFingerprint}:{OperationalProcessingRules.Version}:{cutoff:yyyyMMdd}";
+            try
+            {
+                return await repository.SaveReferencesIncrementalAsync(fingerprint, nonPaymentFingerprint,
+                    nonReferenceFingerprint, scope, result, cancellationToken);
+            }
+            catch (OperationalProcessingFullRebuildRequiredException)
+            {
+                return await ProcessFullWithinGateAsync(cutoff, cancellationToken);
+            }
+        }
+        finally { _processingGate.Release(); }
     }
 
     private static string NonPaymentFingerprint(OperationalProcessingInput input, DateOnly cutoff) =>

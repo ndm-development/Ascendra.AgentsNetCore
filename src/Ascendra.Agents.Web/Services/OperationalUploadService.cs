@@ -57,9 +57,22 @@ public sealed class OperationalUploadService(
 
         var processingStopwatch = Stopwatch.StartNew();
         var canProcessPaymentsIncrementally = preview.Kind == OperationalUploadKind.Payments;
+        var canProcessReferencesIncrementally = preview.Kind == OperationalUploadKind.References;
+        var mode = canProcessPaymentsIncrementally ? "recálculo dirigido de pagos"
+            : canProcessReferencesIncrementally ? "recálculo dirigido de referencias"
+            : "recálculo completo";
+        logger.LogInformation("Carga {Kind}: inicia {Mode} después de importar {Rows} filas.",
+            preview.Kind, mode,
+            preview.Batches.Sum(batch => batch.Rows.Count));
         var run = canProcessPaymentsIncrementally
-            ? await ProcessPaymentsWithRetryAsync(PaymentClientIds(preview.Batches, results), cancellationToken)
-            : await processing.ProcessAsync(OperationalClock.Date(DateTimeOffset.UtcNow), cancellationToken);
+            ? await ProcessPaymentsWithRetryAsync(ClientIds(preview.Batches, results), cancellationToken)
+            : canProcessReferencesIncrementally
+                ? await processing.ProcessReferencesIncrementallyAsync(OperationalClock.Date(DateTimeOffset.UtcNow),
+                    ClientIds(preview.Batches, results), cancellationToken)
+                : await processing.ProcessAsync(OperationalClock.Date(DateTimeOffset.UtcNow), cancellationToken);
+        logger.LogInformation("Carga {Kind}: {Mode} terminado en {ProcessingMs} ms.",
+            preview.Kind, mode,
+            processingStopwatch.ElapsedMilliseconds);
         var counts = run.Counts;
         if (preview.Kind == OperationalUploadKind.Portfolio)
         {
@@ -68,7 +81,7 @@ public sealed class OperationalUploadService(
                 logger.LogInformation("La cartera diaria retiró {Accounts} cuenta(s) inactivas de asignación manual.", removedFromAssignment);
         }
         logger.LogInformation("Carga {Kind}: {Mode} {ProcessingMs} ms, total {TotalMs} ms; cartera {Portfolio}, contactos {Contacts}, pagos {Payments}, promesas {Promises}.",
-            preview.Kind, canProcessPaymentsIncrementally ? "recálculo dirigido" : "recalculo completo", processingStopwatch.ElapsedMilliseconds,
+            preview.Kind, mode, processingStopwatch.ElapsedMilliseconds,
             total.ElapsedMilliseconds, counts.Portfolio, counts.Contacts, counts.Payments, counts.Promises);
         return new OperationalUploadResult(preview.Kind, preview.FileName, results, run.Id, counts.Portfolio,
             counts.Contacts, counts.Payments, counts.Promises);
@@ -95,7 +108,7 @@ public sealed class OperationalUploadService(
         return index < 0 ? null : batch.Rows.Sum(row => row.Values[index] as decimal? ?? 0m);
     }
 
-    private static IReadOnlyList<string> PaymentClientIds(IReadOnlyList<DataImportBatch> batches,
+    private static IReadOnlyList<string> ClientIds(IReadOnlyList<DataImportBatch> batches,
         IReadOnlyList<DataImportResult> results)
     {
         var clients = new HashSet<string>(StringComparer.Ordinal);

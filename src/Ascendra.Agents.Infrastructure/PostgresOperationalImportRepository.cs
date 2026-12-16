@@ -75,8 +75,8 @@ public sealed class PostgresOperationalImportRepository : IOperationalImportRepo
         if (existingId is not null)
         {
             await VerifyAsync(connection, transaction, table, existingId.Value, batch, cancellationToken);
-            var existingAffectedClientIds = batch.Dataset == "pagos"
-                ? await PaymentClientIdsForSourceAsync(connection, transaction, table, batch, cancellationToken)
+            var existingAffectedClientIds = batch.Dataset is "pagos" or "referencias"
+                ? await ClientIdsForSourceAsync(connection, transaction, table, batch, cancellationToken)
                 : null;
             await transaction.CommitAsync(cancellationToken);
             return new(batch.Dataset, batch.SourceKey, batch.Rows.Count, Imported: false, Current: current,
@@ -141,8 +141,8 @@ public sealed class PostgresOperationalImportRepository : IOperationalImportRepo
         // clientes que estaban en la versión anterior y ya no vienen en el
         // Excel. Conservamos el alcance de todas las versiones de esta fuente
         // para que un reintento tras un fallo de publicación siga siendo seguro.
-        var affectedClientIds = batch.Dataset == "pagos"
-            ? await PaymentClientIdsForSourceAsync(connection, transaction, table, batch, cancellationToken)
+        var affectedClientIds = batch.Dataset is "pagos" or "referencias"
+            ? await ClientIdsForSourceAsync(connection, transaction, table, batch, cancellationToken)
             : null;
         await using (var publish = new NpgsqlCommand(appendOnly ? """
             UPDATE crm_import_lotes SET vigente=true WHERE id_lote=@id;
@@ -161,15 +161,15 @@ public sealed class PostgresOperationalImportRepository : IOperationalImportRepo
             replacesCurrent, affectedClientIds);
     }
 
-    private static async Task<IReadOnlyList<string>> PaymentClientIdsForSourceAsync(NpgsqlConnection connection,
+    private static async Task<IReadOnlyList<string>> ClientIdsForSourceAsync(NpgsqlConnection connection,
         NpgsqlTransaction transaction, string table, DataImportBatch batch, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand($"""
-            SELECT DISTINCT upper(btrim(coalesce(pago.cliente_unico::text, '')))
-            FROM public.{Quote(table)} pago
-            JOIN crm_import_lotes lote ON lote.id_lote=pago._lote_id
+            SELECT DISTINCT upper(btrim(coalesce(fila.cliente_unico::text, '')))
+            FROM public.{Quote(table)} fila
+            JOIN crm_import_lotes lote ON lote.id_lote=fila._lote_id
             WHERE lote.conjunto=@dataset AND lote.clave_origen=@source
-              AND btrim(coalesce(pago.cliente_unico::text, '')) <> ''
+              AND btrim(coalesce(fila.cliente_unico::text, '')) <> ''
             ORDER BY 1;
             """, connection, transaction);
         command.Parameters.AddWithValue("dataset", batch.Dataset);

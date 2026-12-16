@@ -186,7 +186,9 @@ public sealed record PromiseClientLookup(
     string ClientName,
     bool Exists,
     PromiseActiveLock? ActivePromise,
-    IReadOnlyList<PromiseContactNumber> ContactNumbers)
+    IReadOnlyList<PromiseContactNumber> ContactNumbers,
+    IReadOnlyList<PromiseRecord>? RecentPromises = null,
+    IReadOnlyList<PaymentRecord>? RecentPayments = null)
 { }
 
 public sealed record PromiseContactNumber(

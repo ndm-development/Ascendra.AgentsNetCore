@@ -8,8 +8,8 @@ namespace Ascendra.Agents.Infrastructure;
 
 /// <summary>
 /// Adaptador PostgreSQL del proceso operativo. Lee exclusivamente las vistas
-/// vigentes de importación y publica un corte completo en tablas separadas;
-/// nunca modifica los lotes crudos.
+/// vigentes de importación y publica cortes completos o dirigidos en tablas
+/// separadas; nunca modifica los lotes crudos.
 /// </summary>
 public sealed class PostgresOperationalProcessingRepository(PostgresDatabase database) : IOperationalProcessingRepository
 {
@@ -97,6 +97,55 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
         return new(await SourceFingerprintAsync(connection, cancellationToken), payments, promises, portfolio, [], [], geography,
             await AgentsAsync(connection, cancellationToken), history,
             await NonPaymentSourceFingerprintAsync(connection, cancellationToken));
+    }
+
+    public async Task<OperationalProcessingInput> ReadReferenceIncrementalInputAsync(IReadOnlyCollection<string> clientIds,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedClients = NormalizedClients(clientIds);
+        if (normalizedClients.Length == 0)
+            throw new InvalidOperationException("El recálculo dirigido requiere al menos un cliente.");
+
+        await using var connection = await database.OpenConnectionAsync(cancellationToken);
+        var portfolio = (await RawRowsForClientsAsync(connection, "crm_cartera_vigentes", normalizedClients, cancellationToken,
+            "cliente_unico", "nombre_cte", "nombre_cliente", "nombre", "producto", "saldo_total", "saldo", "estatus",
+            "fidiapago", "dia_de_pago", "zona_geografica", "telefono1", "telefono_1", "telefono2", "telefono_2",
+            "telefono3", "telefono_3", "telefono4", "telefono_4")).Select(row => new OperationalPortfolio(
+            Text(row.Data, "cliente_unico"), Text(row.Data, "nombre_cte", "nombre_cliente", "nombre"),
+            Text(row.Data, "producto"), Decimal(row.Data, "saldo_total", "saldo"), Text(row.Data, "estatus"),
+            Text(row.Data, "fidiapago", "dia_de_pago"), Text(row.Data, "zona_geografica"),
+            [Text(row.Data, "telefono1", "telefono_1"), Text(row.Data, "telefono2", "telefono_2"),
+             Text(row.Data, "telefono3", "telefono_3"), Text(row.Data, "telefono4", "telefono_4")])).ToArray();
+        var references = (await RawRowsForClientsIfExistsAsync(connection, "crm_referencias_vigentes", normalizedClients,
+            cancellationToken, "cliente_unico", "telefono_1", "telefono1", "telefono", "referencia", "nombre_referencia", "parentesco"))
+            .Select(row => new OperationalReference(Text(row.Data, "cliente_unico"),
+                Text(row.Data, "telefono_1", "telefono1", "telefono"),
+                Text(row.Data, "referencia", "nombre_referencia"), Text(row.Data, "parentesco"))).ToArray();
+        var seeds = (await RawRowsForClientsIfExistsAsync(connection, "crm_referencias_acumuladas_vigentes", normalizedClients,
+            cancellationToken, "cliente_unico", "telefono_1", "telefono1", "telefono", "referencia", "nombre_referencia", "parentesco"))
+            .Select(row => new OperationalContactSeed(Text(row.Data, "cliente_unico"),
+                Text(row.Data, "telefono_1", "telefono1", "telefono"),
+                Text(row.Data, "referencia", "nombre_referencia"), Text(row.Data, "parentesco"), "Referencia"))
+            .Concat((await RawRowsForClientsIfExistsAsync(connection, "crm_referencias_manuales", normalizedClients,
+                cancellationToken, "cliente_unico", "telefono", "referencia", "parentesco"))
+                .Select(row => new OperationalContactSeed(Text(row.Data, "cliente_unico"), Text(row.Data, "telefono"),
+                    Text(row.Data, "referencia"), Text(row.Data, "parentesco"), "Referencia")))
+            .Concat((await RawRowsForClientsIfExistsAsync(connection, "crm_contactos_vigentes", normalizedClients,
+                cancellationToken, "cliente_unico", "telefono", "telefono_1", "telefono1", "nombre_referencia", "referencia",
+                    "parentesco", "origen", "source"))
+                .Select(row => new OperationalContactSeed(Text(row.Data, "cliente_unico"),
+                    Text(row.Data, "telefono", "telefono_1", "telefono1"),
+                    Text(row.Data, "nombre_referencia", "referencia"), Text(row.Data, "parentesco"),
+                    Text(row.Data, "origen", "source"))))
+            .ToArray();
+        var geography = (await RawRowsForClientsIfExistsAsync(connection, "crm_geografia_maestro_vigentes", normalizedClients,
+            cancellationToken, "cliente_unico", "zona_geografica", "zona"))
+            .Select(row => new OperationalGeography(Text(row.Data, "cliente_unico"), Text(row.Data, "zona_geografica", "zona"))).ToArray();
+        var history = await ClientHistoryForClientsAsync(connection, normalizedClients, cancellationToken);
+        return new(await SourceFingerprintAsync(connection, cancellationToken), [], [], portfolio, references, seeds, geography,
+            await AgentsAsync(connection, cancellationToken), history,
+            await NonPaymentSourceFingerprintAsync(connection, cancellationToken),
+            await NonReferenceSourceFingerprintAsync(connection, cancellationToken));
     }
 
     public async Task<IReadOnlyList<string>> ReadPaymentClientIdsAsync(DateOnly? start, DateOnly? end,
@@ -253,7 +302,7 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
             await CopyPaymentsAsync(connection, id, result.Payments, cancellationToken);
             await CopyPromisesAsync(connection, id, result.Promises, cancellationToken);
             await PublishClientAndContactHistoryAsync(connection, transaction, id, cancellationToken);
-            await AuditAndApplyStatusesAsync(connection, transaction, id, cancellationToken);
+            await AuditAndApplyStatusesAsync(connection, transaction, id, cancellationToken: cancellationToken);
             await using var publish = new NpgsqlCommand("""
                 INSERT INTO crm_proceso_actual (id, id_ejecucion, actualizado_en)
                 VALUES (true, @id, now())
@@ -276,6 +325,74 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
         string nonPaymentFingerprint, IReadOnlyCollection<string> clientIds, OperationalProcessingResult result,
         CancellationToken cancellationToken = default)
         => await SavePaymentIncrementalCoreAsync(sourceFingerprint, nonPaymentFingerprint, clientIds, result, true, cancellationToken);
+
+    public async Task<OperationalProcessingRun> SaveReferencesIncrementalAsync(string sourceFingerprint,
+        string nonPaymentFingerprint, string nonReferenceFingerprint, IReadOnlyCollection<string> clientIds,
+        OperationalProcessingResult result, CancellationToken cancellationToken = default)
+    {
+        var normalizedClients = NormalizedClients(clientIds);
+        if (normalizedClients.Length == 0)
+            throw new InvalidOperationException("El recálculo dirigido requiere al menos un cliente.");
+
+        await using var connection = await database.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await ExecuteAsync(connection, transaction, "SET LOCAL lock_timeout = '5s'; SELECT pg_advisory_xact_lock(831731, 3);", cancellationToken);
+
+        Guid previousId;
+        DateTimeOffset? previousCompleted = null;
+        await using (var current = new NpgsqlCommand("""
+            SELECT run.id_ejecucion, run.huella_fuentes, run.terminado_en
+            FROM crm_proceso_actual actual
+            JOIN crm_proceso_ejecuciones run ON run.id_ejecucion=actual.id_ejecucion
+            WHERE actual.id=true;
+            """, connection, transaction))
+        {
+            await using var reader = await current.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken))
+                throw new OperationalProcessingFullRebuildRequiredException("No existe un corte previo para conservar durante la carga de referencias.");
+            previousId = reader.GetGuid(0);
+            if (reader.GetString(1) == sourceFingerprint) previousCompleted = Timestamp(reader.GetValue(2));
+        }
+        if (previousCompleted is not null)
+        {
+            var counts = await CountsAsync(connection, transaction, previousId, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return new OperationalProcessingRun(previousId, sourceFingerprint, previousCompleted.Value, result, counts);
+        }
+
+        var currentBase = await NonReferenceSourceFingerprintAsync(connection, transaction, cancellationToken);
+        if (!nonReferenceFingerprint.StartsWith($"{currentBase}:{RuleVersion}:", StringComparison.Ordinal))
+            throw new OperationalProcessingFullRebuildRequiredException(
+                "Cambió una fuente ajena a referencias durante la carga dirigida.");
+
+        var id = Guid.NewGuid();
+        await using (var insert = new NpgsqlCommand("""
+            INSERT INTO crm_proceso_ejecuciones (id_ejecucion, huella_fuentes, huella_fuentes_sin_pagos, version_reglas)
+            VALUES (@id, @fingerprint, @nonPaymentFingerprint, @rules) RETURNING terminado_en;
+            """, connection, transaction))
+        {
+            insert.Parameters.AddWithValue("id", id);
+            insert.Parameters.AddWithValue("fingerprint", sourceFingerprint);
+            insert.Parameters.AddWithValue("nonPaymentFingerprint", nonPaymentFingerprint);
+            insert.Parameters.AddWithValue("rules", RuleVersion);
+            var completed = Timestamp((await insert.ExecuteScalarAsync(cancellationToken))!);
+            await CopyUnchangedSnapshotAsync(connection, transaction, previousId, id, normalizedClients, cancellationToken, true);
+            var positionOffset = await NextContactPositionAsync(connection, transaction, id, cancellationToken);
+            await CopyContactsAsync(connection, id, result.Contacts, cancellationToken, positionOffset);
+            await PublishContactHistoryAsync(connection, transaction, id, normalizedClients, cancellationToken);
+            await using var publish = new NpgsqlCommand("""
+                INSERT INTO crm_proceso_actual (id, id_ejecucion, actualizado_en)
+                VALUES (true, @id, now())
+                ON CONFLICT (id) DO UPDATE SET id_ejecucion=excluded.id_ejecucion, actualizado_en=excluded.actualizado_en;
+                """, connection, transaction);
+            publish.Parameters.AddWithValue("id", id);
+            await publish.ExecuteNonQueryAsync(cancellationToken);
+            var counts = await CountsAsync(connection, transaction, id, cancellationToken);
+            await TrimRetainedSnapshotsAsync(connection, transaction, id, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return new OperationalProcessingRun(id, sourceFingerprint, completed, result, counts);
+        }
+    }
 
     private async Task<OperationalProcessingRun> SavePaymentIncrementalCoreAsync(string sourceFingerprint,
         string nonPaymentFingerprint, IReadOnlyCollection<string> clientIds, OperationalProcessingResult result,
@@ -334,8 +451,10 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
             await CopyUnchangedSnapshotAsync(connection, transaction, previousId, id, normalizedClients, cancellationToken);
             await CopyPaymentsAsync(connection, id, result.Payments, cancellationToken);
             await CopyPromisesAsync(connection, id, result.Promises, cancellationToken);
-            await PublishClientAndContactHistoryAsync(connection, transaction, id, cancellationToken);
-            await AuditAndApplyStatusesAsync(connection, transaction, id, cancellationToken);
+            // Pagos y recálculos dirigidos no cambian cartera ni contactos.
+            // Evitamos recorrer y reescribir el historial global en cada carga;
+            // sólo se actualizan los estados de promesa de los clientes afectados.
+            await AuditAndApplyStatusesAsync(connection, transaction, id, normalizedClients);
             await using var publish = new NpgsqlCommand("""
                 INSERT INTO crm_proceso_actual (id, id_ejecucion, actualizado_en)
                 VALUES (true, @id, now())
@@ -413,27 +532,47 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
         CancellationToken cancellationToken)
         => await SourceFingerprintAsync(connection, includePayments: false, transaction: null, cancellationToken);
 
+    private static async Task<string> NonReferenceSourceFingerprintAsync(NpgsqlConnection connection,
+        CancellationToken cancellationToken)
+        => await SourceFingerprintAsync(connection, includePayments: false, includeReferences: false, transaction: null, cancellationToken);
+
+    private static async Task<string> NonReferenceSourceFingerprintAsync(NpgsqlConnection connection,
+        NpgsqlTransaction transaction, CancellationToken cancellationToken)
+        => await SourceFingerprintAsync(connection, includePayments: false, includeReferences: false, transaction, cancellationToken);
+
     private static async Task<string> NonPaymentSourceFingerprintAsync(NpgsqlConnection connection,
         NpgsqlTransaction transaction, CancellationToken cancellationToken)
         => await SourceFingerprintAsync(connection, includePayments: false, transaction, cancellationToken);
 
     private static async Task<string> SourceFingerprintAsync(NpgsqlConnection connection, bool includePayments,
         NpgsqlTransaction? transaction, CancellationToken cancellationToken)
+        => await SourceFingerprintAsync(connection, includePayments, includeReferences: true, transaction, cancellationToken);
+
+    private static async Task<string> SourceFingerprintAsync(NpgsqlConnection connection, bool includePayments,
+        bool includeReferences, NpgsqlTransaction? transaction, CancellationToken cancellationToken)
     {
-        var paymentFilter = includePayments ? string.Empty : " AND conjunto <> 'pagos'";
+        var sourceFilter = string.Join(" AND ", new[]
+        {
+            includePayments ? string.Empty : "conjunto <> 'pagos'",
+            includeReferences ? string.Empty : "conjunto <> 'referencias'"
+        }.Where(value => value.Length > 0));
+        var lotFilter = sourceFilter.Length == 0 ? string.Empty : $" AND {sourceFilter}";
+        var manualReference = includeReferences
+            ? "coalesce((SELECT md5(coalesce(string_agg(md5(to_jsonb(referencia)::text), '' ORDER BY _id), '')) FROM crm_referencias_manuales referencia), '')"
+            : "''";
         await using var command = new NpgsqlCommand("""
             SELECT md5(concat_ws('|',
                 coalesce((SELECT string_agg(conjunto || ':' || clave_origen || ':' || sha256, '|' ORDER BY conjunto, clave_origen)
                           FROM crm_import_lotes
                           WHERE vigente IS TRUE AND conjunto IN ('pagos', 'cartera', 'referencias', 'referencias_acumuladas',
-                              'contactos', 'catalogo_agentes', 'geografia_maestro')%PAYMENT_FILTER%), ''),
+                              'contactos', 'catalogo_agentes', 'geografia_maestro')%SOURCE_FILTER%), ''),
                 coalesce((SELECT md5(coalesce(string_agg(md5(to_jsonb(directorio)::text), '' ORDER BY id), ''))
                           FROM crm_agent_directory directorio), ''),
                 coalesce((SELECT md5(coalesce(string_agg(md5((to_jsonb(p) - 'estatus')::text), '' ORDER BY id_promesa), ''))
                           FROM promesas p), ''),
-                coalesce((SELECT md5(coalesce(string_agg(md5(to_jsonb(referencia)::text), '' ORDER BY _id), ''))
-                          FROM crm_referencias_manuales referencia), '')));
-            """.Replace("%PAYMENT_FILTER%", paymentFilter, StringComparison.Ordinal), connection, transaction);
+                %MANUAL_REFERENCE));
+            """.Replace("%SOURCE_FILTER%", lotFilter, StringComparison.Ordinal)
+                .Replace("%MANUAL_REFERENCE%", manualReference, StringComparison.Ordinal), connection, transaction);
         return (string)(await command.ExecuteScalarAsync(cancellationToken))!;
     }
 
@@ -667,7 +806,8 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
         return rows;
     }
 
-    private static async Task CopyContactsAsync(NpgsqlConnection connection, Guid id, IReadOnlyList<ProcessedContact> rows, CancellationToken cancellationToken)
+    private static async Task CopyContactsAsync(NpgsqlConnection connection, Guid id, IReadOnlyList<ProcessedContact> rows,
+        CancellationToken cancellationToken, int positionOffset = 0)
     {
         await using var copy = await connection.BeginBinaryImportAsync("""
             COPY crm_proceso_contactos (id_ejecucion, posicion, cliente_unico, telefono, nombre_referencia, parentesco,
@@ -676,7 +816,7 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
         for (var index = 0; index < rows.Count; index++)
         {
             var row = rows[index]; await copy.StartRowAsync(cancellationToken);
-            await copy.WriteAsync(id, NpgsqlDbType.Uuid, cancellationToken); await copy.WriteAsync(index, NpgsqlDbType.Integer, cancellationToken);
+            await copy.WriteAsync(id, NpgsqlDbType.Uuid, cancellationToken); await copy.WriteAsync(positionOffset + index, NpgsqlDbType.Integer, cancellationToken);
             await WriteNullableAsync(copy, row.ClientId, NpgsqlDbType.Text, cancellationToken); await WriteNullableAsync(copy, row.Phone, NpgsqlDbType.Text, cancellationToken);
             await WriteNullableAsync(copy, row.ReferenceName, NpgsqlDbType.Text, cancellationToken); await WriteNullableAsync(copy, row.Relationship, NpgsqlDbType.Text, cancellationToken);
             await WriteNullableAsync(copy, row.ClientName, NpgsqlDbType.Text, cancellationToken); await WriteNullableAsync(copy, row.Product, NpgsqlDbType.Text, cancellationToken);
@@ -787,16 +927,28 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
     /// afectados se sustituyen por el resultado recalculado.
     /// </summary>
     private static async Task CopyUnchangedSnapshotAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
-        Guid previousId, Guid id, string[] clientIds, CancellationToken cancellationToken)
+        Guid previousId, Guid id, string[] clientIds, CancellationToken cancellationToken, bool excludeContacts = false)
     {
         const string clients = "upper(btrim(coalesce(cliente_unico, ''))) = ANY(@clients)";
-        await ExecuteAsync(connection, transaction, """
+        var contactCopy = excludeContacts ? $"""
+            INSERT INTO crm_proceso_contactos (id_ejecucion, posicion, cliente_unico, telefono, nombre_referencia,
+                parentesco, nombre_cliente, producto, saldo_total, estatus, origen)
+            SELECT @id, posicion, cliente_unico, telefono, nombre_referencia, parentesco, nombre_cliente, producto,
+                   saldo_total, estatus, origen
+            FROM crm_proceso_contactos WHERE id_ejecucion=@previousId AND NOT ({clients});
+            """ : """
             INSERT INTO crm_proceso_contactos (id_ejecucion, posicion, cliente_unico, telefono, nombre_referencia,
                 parentesco, nombre_cliente, producto, saldo_total, estatus, origen)
             SELECT @id, posicion, cliente_unico, telefono, nombre_referencia, parentesco, nombre_cliente, producto,
                    saldo_total, estatus, origen
             FROM crm_proceso_contactos WHERE id_ejecucion=@previousId;
-            """, cancellationToken, ("id", id), ("previousId", previousId));
+            """;
+        if (excludeContacts)
+            await ExecuteAsync(connection, transaction, contactCopy, cancellationToken,
+                ("id", id), ("previousId", previousId), ("clients", clientIds));
+        else
+            await ExecuteAsync(connection, transaction, contactCopy, cancellationToken,
+                ("id", id), ("previousId", previousId));
         await ExecuteAsync(connection, transaction, """
             INSERT INTO crm_proceso_cartera (id_ejecucion, posicion, cliente_unico, nombre_cliente, producto,
                 saldo_total, estatus, dia_pago, zona_geografica, telefonos)
@@ -824,6 +976,35 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
             FROM crm_proceso_promesas
             WHERE id_ejecucion=@previousId AND NOT ({clients});
             """, cancellationToken, ("id", id), ("previousId", previousId), ("clients", clientIds));
+    }
+
+    private static async Task<int> NextContactPositionAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        Guid id, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand("""
+            SELECT COALESCE(max(posicion) + 1, 0) FROM crm_proceso_contactos WHERE id_ejecucion=@id;
+            """, connection, transaction);
+        command.Parameters.AddWithValue("id", id);
+        return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
+    }
+
+    private static async Task PublishContactHistoryAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        Guid id, string[] clientIds, CancellationToken cancellationToken)
+    {
+        await ExecuteAsync(connection, transaction, """
+            INSERT INTO crm_contactos_operativos (
+                clave_contacto, cliente_unico, telefono, nombre_referencia, parentesco, origen,
+                primera_ejecucion, ultima_ejecucion, primera_visto_en, ultimo_visto_en)
+            SELECT concat_ws(E'\\x1f', cliente_unico, telefono, nombre_referencia, parentesco, origen),
+                   cliente_unico, telefono, nombre_referencia, parentesco, origen, @id, @id, now(), now()
+            FROM crm_proceso_contactos
+            WHERE id_ejecucion=@id
+              AND upper(btrim(coalesce(cliente_unico, ''))) = ANY(@clients)
+              AND nullif(btrim(cliente_unico), '') IS NOT NULL
+              AND nullif(btrim(telefono), '') IS NOT NULL
+            ON CONFLICT (clave_contacto) DO UPDATE SET ultima_ejecucion=excluded.ultima_ejecucion,
+                ultimo_visto_en=excluded.ultimo_visto_en;
+            """, cancellationToken, ("id", id), ("clients", clientIds));
     }
 
     private static async Task<OperationalProcessingCounts> CountsAsync(NpgsqlConnection connection,
@@ -854,7 +1035,14 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
         await ExecuteAsync(connection, transaction, """
             -- La ausencia en la cartera diaria desactiva, pero nunca borra ni
             -- desplaza el último perfil conocido de ese cliente.
-            UPDATE crm_clientes_operativos SET activo=false, actualizado_en=now();
+            UPDATE crm_clientes_operativos cliente
+            SET activo=false, actualizado_en=now()
+            WHERE cliente.activo IS TRUE
+              AND NOT EXISTS (
+                  SELECT 1 FROM crm_proceso_cartera cartera
+                  WHERE cartera.id_ejecucion=@id
+                    AND upper(btrim(coalesce(cartera.cliente_unico, ''))) = upper(btrim(coalesce(cliente.cliente_unico, '')))
+              );
 
             INSERT INTO crm_clientes_operativos (cliente_unico, activo, id_ejecucion_actual, primera_visto_en, actualizado_en)
             SELECT DISTINCT cliente_unico, false, @id, now(), now()
@@ -891,21 +1079,27 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
     }
 
     private static async Task AuditAndApplyStatusesAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid id,
-        CancellationToken cancellationToken)
+        IReadOnlyCollection<string>? clientIds = null, CancellationToken cancellationToken = default)
     {
-        await ExecuteAsync(connection, transaction, """
+        var resultFilter = clientIds is null ? string.Empty
+            : " AND upper(btrim(coalesce(result.cliente_unico, ''))) = ANY(@clients)";
+        await using var command = new NpgsqlCommand($"""
             INSERT INTO promesas_historial (id_promesa, accion, registrado_en, registrado_por, datos_anteriores, datos_nuevos)
             SELECT promise.id_promesa, 'Conciliación automática', now(), 'Proceso automático', to_jsonb(promise),
-                jsonb_set(to_jsonb(promise), '{estatus}', to_jsonb(result.estatus), true)
+                jsonb_set(to_jsonb(promise), '{{estatus}}', to_jsonb(result.estatus), true)
                     || jsonb_build_object('id_ejecucion_conciliacion', @id::text)
             FROM promesas promise
             JOIN crm_proceso_promesas result ON result.id_promesa_base=promise.id_promesa AND result.id_ejecucion=@id
-            WHERE promise.estatus IS DISTINCT FROM result.estatus;
+            WHERE promise.estatus IS DISTINCT FROM result.estatus{resultFilter};
             UPDATE promesas promise SET estatus=result.estatus
             FROM crm_proceso_promesas result
             WHERE result.id_ejecucion=@id AND result.id_promesa_base=promise.id_promesa
-              AND promise.estatus IS DISTINCT FROM result.estatus;
-            """, cancellationToken, ("id", id));
+              AND promise.estatus IS DISTINCT FROM result.estatus{resultFilter};
+            """, connection, transaction);
+        command.Parameters.AddWithValue("id", id);
+        if (clientIds is not null)
+            command.Parameters.AddWithValue("clients", NpgsqlDbType.Array | NpgsqlDbType.Text, clientIds.ToArray());
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     /// <summary>
