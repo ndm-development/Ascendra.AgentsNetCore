@@ -2223,9 +2223,13 @@ th, td { padding: 10px 12px; }
   .side-navigation__profile-rest { display:grid; gap:3px; margin-top:3px; padding-top:8px; border-top:1px solid var(--line); }
   .side-navigation__profile-rest small { color:var(--ink-muted); font-size:8px; font-weight:800; letter-spacing:.08em; }
   .side-navigation__profile-rest b { color:var(--ink); font-size:11px; }
-  .side-navigation__footer .appearance-menu { position:fixed; top:auto; right:auto; bottom:12px; left:164px; z-index:320; max-height:calc(100dvh - 24px); overflow-y:auto; }
+  /* Los paneles de apariencia y descanso vuelven a abrirse hacia arriba,
+     sobre los controles inferiores de la barra, como en la navegación
+     original. Mantenerlos dentro del contexto del control evita que queden
+     flotando al costado de la pantalla. */
+  .side-navigation__footer .appearance-menu { position:absolute; top:auto; right:auto; bottom:calc(100% + 10px); left:0; z-index:320; max-height:calc(100dvh - 24px); overflow-y:auto; }
   .side-navigation__profile-popover { position:fixed; right:auto; bottom:66px; left:164px; }
-  .rest-day-popover { position:fixed; right:auto; bottom:66px; left:164px; z-index:320; }
+  .rest-day-popover { position:absolute; top:auto; right:auto; bottom:calc(100% + 10px); left:0; z-index:320; }
   .app-shell--sidebar-collapsed { grid-template-columns:48px minmax(0,1fr); }
   .app-shell--sidebar-collapsed .side-navigation { width:48px; padding:7px 4px; }
   .app-shell--sidebar-collapsed .side-navigation:hover,
