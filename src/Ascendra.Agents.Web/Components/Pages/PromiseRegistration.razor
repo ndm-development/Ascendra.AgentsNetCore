@@ -81,10 +81,7 @@ else
                                     <span class="promise-registration__client-name-check" aria-hidden="true">✓</span>
                                     <span class="promise-registration__client-name-copy">
                                         <strong>@ClientName</strong>
-                                        @if (!string.IsNullOrWhiteSpace(Lookup.AccountType))
-                                        {
-                                            <small class="promise-registration__account-type">@Lookup.AccountType</small>
-                                        }
+                                        <small class="promise-registration__account-type">@(string.IsNullOrWhiteSpace(Lookup.AccountType) ? "Cuenta" : Lookup.AccountType)</small>
                                     </span>
                                 }
                                 else

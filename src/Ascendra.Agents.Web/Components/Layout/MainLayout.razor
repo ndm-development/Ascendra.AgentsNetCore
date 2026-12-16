@@ -159,28 +159,28 @@
                         @if (IsAppearanceMenuOpen)
                         {
                             <div class="appearance-menu glass-card" role="menu" aria-label="Selecciona una apariencia">
-                                <button type="button" class="@AppearanceOptionClass(AppearanceMode.Light)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Light)" @onclick="() => SelectAppearance(AppearanceMode.Light)">
+                                <button type="button" class="@AppearanceOptionClass(AppearanceMode.Light)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Light)" @onclick="() => SelectAppearanceAsync(AppearanceMode.Light)">
                                     <span class="appearance-swatch appearance-swatch--light" aria-hidden="true"></span><span><strong>Claro</strong><small>Vidrio luminoso</small></span><span class="appearance-check" aria-hidden="true">✓</span>
                                 </button>
-                                <button type="button" class="@AppearanceOptionClass(AppearanceMode.Dark)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Dark)" @onclick="() => SelectAppearance(AppearanceMode.Dark)">
+                                <button type="button" class="@AppearanceOptionClass(AppearanceMode.Dark)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Dark)" @onclick="() => SelectAppearanceAsync(AppearanceMode.Dark)">
                                     <span class="appearance-swatch appearance-swatch--dark" aria-hidden="true"></span><span><strong>Oscuro</strong><small>Vidrio nocturno</small></span><span class="appearance-check" aria-hidden="true">✓</span>
                                 </button>
-                                <button type="button" class="@AppearanceOptionClass(AppearanceMode.Pink)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Pink)" @onclick="() => SelectAppearance(AppearanceMode.Pink)">
+                                <button type="button" class="@AppearanceOptionClass(AppearanceMode.Pink)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Pink)" @onclick="() => SelectAppearanceAsync(AppearanceMode.Pink)">
                                     <span class="appearance-swatch appearance-swatch--pink" aria-hidden="true"></span><span><strong>Pink</strong><small>Vidrio editorial</small></span><span class="appearance-check" aria-hidden="true">✓</span>
                                 </button>
-                                <button type="button" class="@AppearanceOptionClass(AppearanceMode.Sierra)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Sierra)" @onclick="() => SelectAppearance(AppearanceMode.Sierra)">
+                                <button type="button" class="@AppearanceOptionClass(AppearanceMode.Sierra)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Sierra)" @onclick="() => SelectAppearanceAsync(AppearanceMode.Sierra)">
                                     <span class="appearance-swatch appearance-swatch--sierra" aria-hidden="true"></span><span><strong>Sierra</strong><small>Vidrio mineral</small></span><span class="appearance-check" aria-hidden="true">✓</span>
                                 </button>
-                                <button type="button" class="@AppearanceOptionClass(AppearanceMode.Aurora)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Aurora)" @onclick="() => SelectAppearance(AppearanceMode.Aurora)">
+                                <button type="button" class="@AppearanceOptionClass(AppearanceMode.Aurora)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Aurora)" @onclick="() => SelectAppearanceAsync(AppearanceMode.Aurora)">
                                     <span class="appearance-swatch appearance-swatch--aurora" aria-hidden="true"></span><span><strong>Aurora</strong><small>Vidrio polar</small></span><span class="appearance-check" aria-hidden="true">✓</span>
                                 </button>
-                                <button type="button" class="@AppearanceOptionClass(AppearanceMode.Oceano)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Oceano)" @onclick="() => SelectAppearance(AppearanceMode.Oceano)">
+                                <button type="button" class="@AppearanceOptionClass(AppearanceMode.Oceano)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Oceano)" @onclick="() => SelectAppearanceAsync(AppearanceMode.Oceano)">
                                     <span class="appearance-swatch appearance-swatch--oceano" aria-hidden="true"></span><span><strong>Océano</strong><small>Vidrio abisal</small></span><span class="appearance-check" aria-hidden="true">✓</span>
                                 </button>
-                                <button type="button" class="@AppearanceOptionClass(AppearanceMode.Ambar)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Ambar)" @onclick="() => SelectAppearance(AppearanceMode.Ambar)">
+                                <button type="button" class="@AppearanceOptionClass(AppearanceMode.Ambar)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Ambar)" @onclick="() => SelectAppearanceAsync(AppearanceMode.Ambar)">
                                     <span class="appearance-swatch appearance-swatch--ambar" aria-hidden="true"></span><span><strong>Ámbar</strong><small>Vidrio dorado</small></span><span class="appearance-check" aria-hidden="true">✓</span>
                                 </button>
-                                <button type="button" class="@AppearanceOptionClass(AppearanceMode.Kintsugi)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Kintsugi)" @onclick="() => SelectAppearance(AppearanceMode.Kintsugi)">
+                                <button type="button" class="@AppearanceOptionClass(AppearanceMode.Kintsugi)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Kintsugi)" @onclick="() => SelectAppearanceAsync(AppearanceMode.Kintsugi)">
                                     <span class="appearance-swatch appearance-swatch--kintsugi" aria-hidden="true"></span><span><strong>Kintsugi</strong><small>Oro reparado</small></span><span class="appearance-check" aria-hidden="true">✓</span>
                                 </button>
                             </div>
@@ -601,11 +601,19 @@
         IsProfileOpen = false;
         IsRestDayCardOpen = false;
     }
-    private void SelectAppearance(AppearanceMode appearance)
+    private async Task SelectAppearanceAsync(AppearanceMode appearance)
     {
         var changed = Appearance != appearance;
         Appearance = appearance;
         IsAppearanceMenuOpen = false;
+        try
+        {
+            await JS.InvokeVoidAsync("ascendraAppearance.save", NavigationPreferenceUser, appearance.ToString());
+        }
+        catch (JSDisconnectedException)
+        {
+            // La apariencia actual se conserva aunque el circuito se cierre.
+        }
         if (changed) RefreshChartsAfterRender = true;
     }
     private string AppearanceOptionClass(AppearanceMode appearance) =>
@@ -1196,6 +1204,12 @@
             try
             {
                 IsSideNavigationCollapsed = await JS.InvokeAsync<bool>("ascendraNavigation.loadCollapsed", NavigationPreferenceUser);
+                var storedAppearance = await JS.InvokeAsync<string?>("ascendraAppearance.load", NavigationPreferenceUser);
+                if (Enum.TryParse<AppearanceMode>(storedAppearance, true, out var savedAppearance))
+                {
+                    Appearance = savedAppearance;
+                    RefreshChartsAfterRender = true;
+                }
             }
             catch (JSDisconnectedException)
             {

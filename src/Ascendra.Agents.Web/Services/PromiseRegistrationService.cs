@@ -1004,6 +1004,12 @@ public sealed class PromiseRegistrationService(
             .Select(contact => contact.ClientName)
             .FirstOrDefault(value => !string.IsNullOrWhiteSpace(value))
             ?.Trim() ?? portfolio?.ClientName?.Trim();
+        var accountType = !string.IsNullOrWhiteSpace(portfolio?.Product)
+            ? portfolio.Product.Trim()
+            : contacts
+                .Select(contact => contact.Product)
+                .FirstOrDefault(value => !string.IsNullOrWhiteSpace(value))
+                ?.Trim();
 
         var sourcesByPhone = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         void AddPhone(string? phone, string source)
@@ -1037,7 +1043,7 @@ public sealed class PromiseRegistrationService(
         return new ClientMatch(
             string.IsNullOrWhiteSpace(name) ? "Nombre no disponible en cartera vigente" : name,
             contactNumbers,
-            portfolio?.Product);
+            accountType);
     }
 
     private static string NormalizeClientId(string? value) => (value ?? string.Empty).Trim();

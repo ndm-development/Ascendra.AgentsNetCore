@@ -188,6 +188,22 @@ window.ascendraNavigation = (() => {
     return { loadCollapsed, saveCollapsed, refreshLayout };
 })();
 
+// La apariencia se conserva por usuario y dispositivo para que cada agente
+// vuelva a encontrar su espacio de trabajo como lo dejó.
+window.ascendraAppearance = (() => {
+    const keyFor = (username) => `ascendra.appearance.v1.${String(username ?? "").trim().toLowerCase()}`;
+
+    function load(username) {
+        try { return window.localStorage.getItem(keyFor(username)); } catch { return null; }
+    }
+
+    function save(username, appearance) {
+        try { window.localStorage.setItem(keyFor(username), String(appearance ?? "Light")); } catch { }
+    }
+
+    return { load, save };
+})();
+
 window.ascendraChat = (() => {
     function scrollToBottom(element) {
         if (!element) return;

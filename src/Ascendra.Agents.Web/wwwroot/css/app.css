@@ -32,19 +32,17 @@ button { cursor: pointer; }
 
 .theme-dark {
   --background-image: var(--ascendra-night-background, url("/assets/galaxy-bg.jpg"));
-  /* Reflejos astrales fríos: aportan profundidad al cristal sin convertirlo
-     en neón ni perder el contraste de la fotografía nocturna. */
-  --background-wash: radial-gradient(circle at 13% 7%, rgba(105, 117, 255, .17), transparent 25%), radial-gradient(circle at 88% 16%, rgba(96, 194, 255, .13), transparent 24%), linear-gradient(125deg, rgba(5, 10, 20, .27), rgba(17, 24, 52, .10) 55%, rgba(5, 10, 20, .31));
-  --ink: #eef5ff;
-  --ink-muted: #c5d2e4;
-  --accent: #b7c9ff;
-  --accent-strong: #e6edff;
-  --accent-soft: rgba(147, 171, 255, .25);
-  --glass-top: rgba(28, 37, 68, .95);
-  --glass-bottom: rgba(8, 15, 34, .83);
-  --glass-control: rgba(17, 27, 52, .96);
-  --glass-border: rgba(200, 216, 255, .28);
-  --line: rgba(201, 216, 255, .24);
+  --background-wash: radial-gradient(circle at 13% 7%, rgba(195, 202, 216, .09), transparent 25%), radial-gradient(circle at 88% 16%, rgba(130, 142, 160, .08), transparent 24%), linear-gradient(125deg, rgba(3, 5, 9, .50), rgba(18, 21, 28, .18) 55%, rgba(3, 5, 9, .55));
+  --ink: #f1f2f4;
+  --ink-muted: #c2c5cc;
+  --accent: #c8ced8;
+  --accent-strong: #f0f1f3;
+  --accent-soft: rgba(174, 183, 198, .20);
+  --glass-top: rgba(40, 43, 50, .95);
+  --glass-bottom: rgba(11, 13, 17, .89);
+  --glass-control: rgba(25, 28, 34, .96);
+  --glass-border: rgba(224, 228, 235, .28);
+  --line: rgba(218, 223, 231, .22);
   --shadow: 0 26px 58px rgba(0, 0, 0, .34), 0 3px 10px rgba(0, 0, 0, .16), inset 0 1px 0 rgba(230, 237, 255, .1);
   --table-row: rgba(27, 36, 51, .24);
 }
@@ -1110,6 +1108,28 @@ th, td { padding: 10px 12px; }
   .app-shell--sidebar-collapsed .side-navigation:hover .side-navigation__footer,
   .app-shell--sidebar-collapsed:has(.side-navigation__edge-sensor:hover) .side-navigation__footer { display:grid; }
 }
+
+/* Oscuro: carbón neutro. El contraste de Ascendra se conserva en los acentos,
+   pero las superficies ya no se perciben como otro tema azul. */
+.theme-dark::before { background:radial-gradient(circle at 84% 8%,rgba(215,220,230,.08),transparent 26%),radial-gradient(circle at 14% 90%,rgba(137,143,151,.06),transparent 24%); }
+.theme-dark .glass-card { background:radial-gradient(circle at 7% -18%,rgba(225,229,237,.07),transparent 37%),radial-gradient(circle at 100% 2%,rgba(177,183,194,.045),transparent 30%),linear-gradient(130deg,var(--glass-top),var(--glass-bottom)); }
+.theme-dark .glass-card::before { background:linear-gradient(90deg,transparent,rgba(242,244,247,.16),transparent); }
+.theme-dark .nav-tab:hover:not(.active) { background:linear-gradient(145deg,rgba(124,130,143,.20),rgba(31,34,42,.34)); }
+.theme-dark .nav-tab.active { background:linear-gradient(145deg,rgba(137,144,159,.34),rgba(27,30,37,.80)); border-color:rgba(225,229,237,.38); }
+.theme-dark .nav-tab.active::after { background:linear-gradient(90deg,#d7dbe2,#ffffff); box-shadow:0 0 9px rgba(226,230,237,.34); }
+.theme-dark .brand-card::after { background:radial-gradient(circle,rgba(210,215,224,.10),rgba(160,167,178,.035) 34%,transparent 67%); }
+.theme-dark .brand-logo-frame { background:linear-gradient(145deg,rgba(65,68,76,.78),rgba(15,17,21,.86)); border-color:rgba(224,228,235,.34); }
+
+/* El flujo de promesas conserva la jerarquía, pero evita el exceso de aire. */
+.promise-registration { padding:14px; }
+.promise-registration__flow { gap:12px; padding-top:10px; }
+.promise-registration__workbench { gap:8px; }
+.promise-stage { padding:9px 11px; }
+.promise-stage__heading { gap:8px; margin-bottom:9px; }
+.promise-stage__fields { gap:8px; }
+.promise-registration__submit-panel { gap:10px; margin-top:11px; padding-top:10px; }
+.promise-registration__recent { margin-top:11px; padding:13px; }
+.promise-registration__recent-heading { margin-bottom:9px; }
 
 /* En las vistas de gerencia hay más módulos y etiquetas en la navegación.
    Estos 24px adicionales evitan que los nombres largos y sus cheurones se
