@@ -2240,6 +2240,29 @@ th, td { padding: 10px 12px; }
 .side-navigation__profile-trigger { position:relative; z-index:2; }
 
 @media (min-width: 961px) {
+  /* La barra es un panel de borde a borde. No debe conservar el margen del
+     diseño anterior cuando el rail se expande, ni recortar sus popovers. */
+  .side-navigation,
+  .app-shell--appearance-open .side-navigation,
+  .app-shell--sidebar-collapsed .side-navigation:hover,
+  .app-shell--sidebar-collapsed:has(.side-navigation__edge-sensor:hover) .side-navigation {
+    position: fixed;
+    inset: 0 auto 0 0;
+    margin: 0;
+    min-height: 100dvh;
+    height: 100dvh;
+    transform: none;
+    overflow: visible;
+  }
+
+  .side-navigation,
+  .app-shell--appearance-open .side-navigation,
+  .side-navigation:has(.rest-day-popover),
+  .side-navigation:has(.appearance-menu),
+  .side-navigation:has(.side-navigation__profile-popover) {
+    z-index: 320;
+  }
+
   .side-navigation__profile { justify-content:stretch; }
   .side-navigation__profile-trigger {
     display:flex;
@@ -2309,6 +2332,8 @@ th, td { padding: 10px 12px; }
   .app-shell--sidebar-collapsed:has(.side-navigation__edge-sensor:hover) .side-navigation {
     width:156px;
     padding:12px 8px;
+    margin:0;
+    inset:0 auto 0 0;
     border:1px solid var(--glass-border);
     border-radius:0 24px 24px 0;
     background:linear-gradient(130deg,var(--glass-top),var(--glass-bottom)) !important;
