@@ -50,7 +50,7 @@ public sealed class OperationalUploadService(
         foreach (var batch in preview.Batches)
         {
             var import = Stopwatch.StartNew();
-            results.Add(await imports.ImportAsync(batch with { UploadedBy = actor }, cancellationToken));
+            results.Add(await ImportWithRetryAsync(batch with { UploadedBy = actor }, cancellationToken));
             logger.LogInformation("Carga {Kind} {SourceKey}: {Rows} filas importadas en {ElapsedMs} ms.",
                 preview.Kind, batch.SourceKey, batch.Rows.Count, import.ElapsedMilliseconds);
         }
@@ -85,6 +85,27 @@ public sealed class OperationalUploadService(
             total.ElapsedMilliseconds, counts.Portfolio, counts.Contacts, counts.Payments, counts.Promises);
         return new OperationalUploadResult(preview.Kind, preview.FileName, results, run.Id, counts.Portfolio,
             counts.Contacts, counts.Payments, counts.Promises);
+    }
+
+    private async Task<DataImportResult> ImportWithRetryAsync(DataImportBatch batch,
+        CancellationToken cancellationToken)
+    {
+        const int attempts = 4;
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await imports.ImportAsync(batch, cancellationToken);
+            }
+            catch (PostgresException exception) when (exception.SqlState == "55P03" && attempt < attempts)
+            {
+                var delay = TimeSpan.FromSeconds(attempt * 2);
+                logger.LogWarning(exception,
+                    "Carga {Dataset}/{SourceKey} esperando un bloqueo transitorio; reintento {Attempt}/{Attempts} en {DelaySeconds} s.",
+                    batch.Dataset, batch.SourceKey, attempt, attempts, delay.TotalSeconds);
+                await Task.Delay(delay, cancellationToken);
+            }
+        }
     }
 
     private static void Validate(OperationalUploadKind kind, IReadOnlyList<DataImportBatch> batches)

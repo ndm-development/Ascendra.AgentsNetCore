@@ -23,8 +23,9 @@ public static class OperationalImportSchema
             ON crm_import_lotes (conjunto, clave_origen, sha256, version_lector);
         -- Las referencias forman una libreta acumulativa: cada Excel nuevo
         -- conserva los lotes anteriores. El resto de fuentes mantiene un solo
-        -- lote vigente por conjunto y origen.
-        DROP INDEX IF EXISTS ux_crm_import_lotes_vigente;
+        -- lote vigente por conjunto y origen. La migración de la aplicación
+        -- crea o ajusta este índice una sola vez; no lo eliminamos durante
+        -- cada carga porque eso bloquea el recálculo que corre en paralelo.
         CREATE UNIQUE INDEX IF NOT EXISTS ux_crm_import_lotes_vigente
             ON crm_import_lotes (conjunto, clave_origen)
             WHERE vigente IS TRUE AND conjunto <> 'referencias';
