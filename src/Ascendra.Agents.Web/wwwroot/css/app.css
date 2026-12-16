@@ -1120,17 +1120,6 @@ th, td { padding: 10px 12px; }
 .theme-dark .brand-card::after { background:radial-gradient(circle,rgba(210,215,224,.10),rgba(160,167,178,.035) 34%,transparent 67%); }
 .theme-dark .brand-logo-frame { background:linear-gradient(145deg,rgba(65,68,76,.78),rgba(15,17,21,.86)); border-color:rgba(224,228,235,.34); }
 
-/* El flujo de promesas conserva la jerarquía, pero evita el exceso de aire. */
-.promise-registration { padding:14px; }
-.promise-registration__flow { gap:12px; padding-top:10px; }
-.promise-registration__workbench { gap:8px; }
-.promise-stage { padding:9px 11px; }
-.promise-stage__heading { gap:8px; margin-bottom:9px; }
-.promise-stage__fields { gap:8px; }
-.promise-registration__submit-panel { gap:10px; margin-top:11px; padding-top:10px; }
-.promise-registration__recent { margin-top:11px; padding:13px; }
-.promise-registration__recent-heading { margin-bottom:9px; }
-
 /* En las vistas de gerencia hay más módulos y etiquetas en la navegación.
    Estos 24px adicionales evitan que los nombres largos y sus cheurones se
    recorten, sin sacrificar el rail contraído. */
@@ -2406,3 +2395,14 @@ th, td { padding: 10px 12px; }
   .app-shell--sidebar-collapsed .side-navigation:hover .side-navigation__footer,
   .app-shell--sidebar-collapsed:has(.side-navigation__edge-sensor:hover) .side-navigation__footer { display:grid; }
 }
+
+/* Ajuste final de densidad del registro de promesas en escritorio. */
+.promise-registration { padding:14px; }
+.promise-registration__flow { gap:12px; padding-top:10px; }
+.promise-registration__workbench { gap:8px; }
+.promise-stage { padding:9px 11px; }
+.promise-stage__heading { gap:8px; margin-bottom:9px; }
+.promise-stage__fields { gap:8px; }
+.promise-registration__submit-panel { gap:10px; margin-top:11px; padding-top:10px; }
+.promise-registration__recent { margin-top:11px; padding:13px; }
+.promise-registration__recent-heading { margin-bottom:9px; }
