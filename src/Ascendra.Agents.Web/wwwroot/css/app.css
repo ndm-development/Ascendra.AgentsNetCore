@@ -2460,3 +2460,21 @@ th, td { padding: 10px 12px; }
     grid-column:span 2;
   }
 }
+
+/* La tarjeta de perfil necesita una superficie más densa que el resto del
+   cristal para conservar la lectura sobre fondos fotográficos. */
+.side-navigation__profile-popover {
+  min-width:220px;
+  padding:15px;
+  gap:8px;
+  background:linear-gradient(145deg,
+    color-mix(in srgb,var(--glass-control) 92%,rgba(255,255,255,.20)),
+    color-mix(in srgb,var(--glass-top) 88%,rgba(255,255,255,.12)));
+  -webkit-backdrop-filter:blur(24px) saturate(140%);
+  backdrop-filter:blur(24px) saturate(140%);
+  box-shadow:0 18px 40px rgba(8,24,44,.28),inset 0 1px rgba(255,255,255,.52);
+}
+.side-navigation__profile-rest {
+  padding:9px 8px 0;
+  border-top-color:color-mix(in srgb,var(--line) 78%,transparent);
+}
