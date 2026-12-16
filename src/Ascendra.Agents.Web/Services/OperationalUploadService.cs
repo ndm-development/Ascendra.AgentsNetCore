@@ -64,27 +64,39 @@ public sealed class OperationalUploadService(
         logger.LogInformation("Carga {Kind}: inicia {Mode} después de importar {Rows} filas.",
             preview.Kind, mode,
             preview.Batches.Sum(batch => batch.Rows.Count));
-        var run = canProcessPaymentsIncrementally
-            ? await ProcessPaymentsWithRetryAsync(ClientIds(preview.Batches, results), cancellationToken)
-            : canProcessReferencesIncrementally
-                ? await processing.ProcessReferencesIncrementallyAsync(OperationalClock.Date(DateTimeOffset.UtcNow),
-                    ClientIds(preview.Batches, results), cancellationToken)
-                : await processing.ProcessAsync(OperationalClock.Date(DateTimeOffset.UtcNow), cancellationToken);
-        logger.LogInformation("Carga {Kind}: {Mode} terminado en {ProcessingMs} ms.",
-            preview.Kind, mode,
-            processingStopwatch.ElapsedMilliseconds);
-        var counts = run.Counts;
-        if (preview.Kind == OperationalUploadKind.Portfolio)
+        try
         {
-            var removedFromAssignment = await assignments.ReconcileWithActivePortfolioAsync(actor, cancellationToken);
-            if (removedFromAssignment > 0)
-                logger.LogInformation("La cartera diaria retiró {Accounts} cuenta(s) inactivas de asignación manual.", removedFromAssignment);
+            var run = canProcessPaymentsIncrementally
+                ? await ProcessPaymentsWithRetryAsync(ClientIds(preview.Batches, results), cancellationToken)
+                : canProcessReferencesIncrementally
+                    ? await ProcessWithRetryAsync(
+                        () => processing.ProcessReferencesIncrementallyAsync(OperationalClock.Date(DateTimeOffset.UtcNow),
+                            ClientIds(preview.Batches, results), cancellationToken),
+                        "referencias", cancellationToken)
+                    : await ProcessWithRetryAsync(
+                        () => processing.ProcessAsync(OperationalClock.Date(DateTimeOffset.UtcNow), cancellationToken),
+                        "cartera", cancellationToken);
+            logger.LogInformation("Carga {Kind}: {Mode} terminado en {ProcessingMs} ms.",
+                preview.Kind, mode,
+                processingStopwatch.ElapsedMilliseconds);
+            var counts = run.Counts;
+            if (preview.Kind == OperationalUploadKind.Portfolio)
+            {
+                var removedFromAssignment = await assignments.ReconcileWithActivePortfolioAsync(actor, cancellationToken);
+                if (removedFromAssignment > 0)
+                    logger.LogInformation("La cartera diaria retiró {Accounts} cuenta(s) inactivas de asignación manual.", removedFromAssignment);
+            }
+            logger.LogInformation("Carga {Kind}: {Mode} {ProcessingMs} ms, total {TotalMs} ms; cartera {Portfolio}, contactos {Contacts}, pagos {Payments}, promesas {Promises}.",
+                preview.Kind, mode, processingStopwatch.ElapsedMilliseconds,
+                total.ElapsedMilliseconds, counts.Portfolio, counts.Contacts, counts.Payments, counts.Promises);
+            return new OperationalUploadResult(preview.Kind, preview.FileName, results, run.Id, counts.Portfolio,
+                counts.Contacts, counts.Payments, counts.Promises);
         }
-        logger.LogInformation("Carga {Kind}: {Mode} {ProcessingMs} ms, total {TotalMs} ms; cartera {Portfolio}, contactos {Contacts}, pagos {Payments}, promesas {Promises}.",
-            preview.Kind, mode, processingStopwatch.ElapsedMilliseconds,
-            total.ElapsedMilliseconds, counts.Portfolio, counts.Contacts, counts.Payments, counts.Promises);
-        return new OperationalUploadResult(preview.Kind, preview.FileName, results, run.Id, counts.Portfolio,
-            counts.Contacts, counts.Payments, counts.Promises);
+        catch (Exception exception) when (exception is NpgsqlException or TimeoutException)
+        {
+            logger.LogError(exception, "Carga {Kind}: falló el {Mode} después de importar los lotes.", preview.Kind, mode);
+            throw;
+        }
     }
 
     private async Task<DataImportResult> ImportWithRetryAsync(DataImportBatch batch,
@@ -148,21 +160,27 @@ public sealed class OperationalUploadService(
 
     private async Task<OperationalProcessingRun> ProcessPaymentsWithRetryAsync(IReadOnlyList<string> clientIds,
         CancellationToken cancellationToken)
+        => await ProcessWithRetryAsync(
+            () => processing.ProcessPaymentsIncrementallyAsync(OperationalClock.Date(DateTimeOffset.UtcNow),
+                clientIds, cancellationToken),
+            "pagos", cancellationToken);
+
+    private async Task<OperationalProcessingRun> ProcessWithRetryAsync(
+        Func<Task<OperationalProcessingRun>> operation, string source, CancellationToken cancellationToken)
     {
         const int attempts = 4;
         for (var attempt = 1; ; attempt++)
         {
             try
             {
-                return await processing.ProcessPaymentsIncrementallyAsync(OperationalClock.Date(DateTimeOffset.UtcNow),
-                    clientIds, cancellationToken);
+                return await operation();
             }
             catch (PostgresException exception) when (exception.SqlState == "55P03" && attempt < attempts)
             {
                 var delay = TimeSpan.FromSeconds(attempt * 2);
                 logger.LogWarning(exception,
-                    "Carga de pagos esperando el corte activo; reintento {Attempt}/{Attempts} en {DelaySeconds} s.",
-                    attempt, attempts, delay.TotalSeconds);
+                    "Carga de {Source} esperando el corte activo; reintento {Attempt}/{Attempts} en {DelaySeconds} s.",
+                    source, attempt, attempts, delay.TotalSeconds);
                 await Task.Delay(delay, cancellationToken);
             }
         }
