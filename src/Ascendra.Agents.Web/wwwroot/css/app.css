@@ -32,19 +32,19 @@ button { cursor: pointer; }
 
 .theme-dark {
   --background-image: var(--ascendra-night-background, url("/assets/galaxy-bg.jpg"));
-  --background-wash: radial-gradient(circle at 13% 7%, rgba(195, 202, 216, .09), transparent 25%), radial-gradient(circle at 88% 16%, rgba(130, 142, 160, .08), transparent 24%), linear-gradient(125deg, rgba(3, 5, 9, .50), rgba(18, 21, 28, .18) 55%, rgba(3, 5, 9, .55));
-  --ink: #f1f2f4;
-  --ink-muted: #c2c5cc;
-  --accent: #c8ced8;
-  --accent-strong: #f0f1f3;
-  --accent-soft: rgba(174, 183, 198, .20);
-  --glass-top: rgba(40, 43, 50, .95);
-  --glass-bottom: rgba(11, 13, 17, .89);
-  --glass-control: rgba(25, 28, 34, .96);
-  --glass-border: rgba(224, 228, 235, .28);
-  --line: rgba(218, 223, 231, .22);
-  --shadow: 0 26px 58px rgba(0, 0, 0, .34), 0 3px 10px rgba(0, 0, 0, .16), inset 0 1px 0 rgba(230, 237, 255, .1);
-  --table-row: rgba(27, 36, 51, .24);
+  --background-wash: radial-gradient(circle at 13% 7%, rgba(136, 169, 210, .16), transparent 25%), radial-gradient(circle at 88% 16%, rgba(91, 127, 171, .13), transparent 27%), linear-gradient(125deg, rgba(17, 25, 37, .57), rgba(34, 46, 62, .34) 55%, rgba(13, 20, 31, .62));
+  --ink: #eef3f8;
+  --ink-muted: #b8c5d3;
+  --accent: #8fb6e7;
+  --accent-strong: #c8ddfa;
+  --accent-soft: rgba(120, 166, 220, .23);
+  --glass-top: rgba(48, 62, 80, .82);
+  --glass-bottom: rgba(22, 31, 44, .72);
+  --glass-control: rgba(36, 50, 67, .82);
+  --glass-border: rgba(215, 230, 247, .34);
+  --line: rgba(188, 207, 229, .24);
+  --shadow: 0 26px 58px rgba(3, 10, 20, .38), 0 3px 10px rgba(4, 11, 20, .18), inset 0 1px 0 rgba(230, 240, 255, .13);
+  --table-row: rgba(30, 46, 64, .30);
 }
 
 /* Pink conserva la transparencia del sistema, con matices suaves y modernos
@@ -2428,3 +2428,35 @@ th, td { padding: 10px 12px; }
 .login-mark { font-size:0; }
 .login-mark img { width:44px; height:44px; object-fit:contain; filter:brightness(0) invert(1) drop-shadow(0 2px 7px rgba(95,154,255,.50)); }
 @media (max-width:640px) { .login-mark img { width:40px; height:40px; } }
+
+/* El oscuro debe sentirse como una noche azul-gris, no como negro puro. */
+.theme-dark.app-shell {
+  background-color:#223044;
+}
+.theme-dark .nav-tab.active {
+  background:linear-gradient(145deg,rgba(93,126,169,.48),rgba(35,50,70,.76));
+  border-color:rgba(196,220,247,.44);
+}
+.theme-dark .nav-tab:hover:not(.active) {
+  background:linear-gradient(145deg,rgba(84,116,157,.26),rgba(31,47,66,.42));
+}
+
+/* Registro de promesas: cada etapa ocupa su propia línea para que la lectura
+   siga el orden Cliente → Teléfono → Promesa sin saltos horizontales. */
+@media (min-width:901px) {
+  .promise-registration__workbench {
+    grid-template-columns:1fr;
+  }
+  .promise-registration__workbench > .promise-stage:last-child {
+    grid-column:auto;
+  }
+  .promise-stage__fields--client {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  .promise-stage__fields--details {
+    grid-template-columns:repeat(3,minmax(0,1fr));
+  }
+  .promise-stage__type-field {
+    grid-column:span 2;
+  }
+}
