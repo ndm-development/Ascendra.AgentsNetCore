@@ -1086,7 +1086,7 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
         await using var command = new NpgsqlCommand($"""
             INSERT INTO promesas_historial (id_promesa, accion, registrado_en, registrado_por, datos_anteriores, datos_nuevos)
             SELECT promise.id_promesa, 'Conciliación automática', now(), 'Proceso automático', to_jsonb(promise),
-                jsonb_set(to_jsonb(promise), '{{estatus}}', to_jsonb(result.estatus), true)
+                jsonb_set(to_jsonb(promise), ARRAY['estatus'], to_jsonb(result.estatus), true)
                     || jsonb_build_object('id_ejecucion_conciliacion', @id::text)
             FROM promesas promise
             JOIN crm_proceso_promesas result ON result.id_promesa_base=promise.id_promesa AND result.id_ejecucion=@id
