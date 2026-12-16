@@ -2199,9 +2199,15 @@ th, td { padding: 10px 12px; }
 @media (min-width: 961px) {
   .app-shell { grid-template-columns:156px minmax(0,1fr); }
   .side-navigation { width:156px; padding:12px 8px; }
+  .side-navigation__brand { grid-template-columns:auto minmax(0,1fr); gap:8px; padding:5px 3px; text-align:left; }
+  .side-navigation__brand .brand-logo-frame { width:34px; height:34px; border-radius:11px; }
+  .side-navigation__brand .brand-logo-frame img { width:23px; height:23px; }
+  .side-navigation__brand-copy { display:block; }
+  .side-navigation__brand-copy strong { font-size:21px; }
   .side-navigation .main-tabs { gap:3px; }
-  .side-navigation .nav-tab { min-height:50px; gap:3px; padding:5px 4px; font-size:9px; }
-  .side-navigation .nav-tab__icon, .side-navigation .nav-tab__icon svg { width:21px; height:21px; }
+  .side-navigation .nav-tab { min-height:38px; flex-direction:row; align-items:center; justify-content:flex-start; gap:8px; padding:5px 7px; text-align:left; font-size:10px; }
+  .side-navigation .nav-tab__icon, .side-navigation .nav-tab__icon svg { width:19px; height:19px; }
+  .side-navigation .nav-tab--team-parent .team-navigation__chevron { position:static; margin-left:auto; font-size:13px; }
   .side-navigation .team-navigation__submenu { margin-left:8px; padding-left:5px; }
   .side-navigation .team-navigation__link { padding:5px 3px; font-size:9px; }
   .side-navigation__footer { gap:5px; }
@@ -2217,6 +2223,9 @@ th, td { padding: 10px 12px; }
   .side-navigation__profile-rest { display:grid; gap:3px; margin-top:3px; padding-top:8px; border-top:1px solid var(--line); }
   .side-navigation__profile-rest small { color:var(--ink-muted); font-size:8px; font-weight:800; letter-spacing:.08em; }
   .side-navigation__profile-rest b { color:var(--ink); font-size:11px; }
+  .side-navigation__footer .appearance-menu { position:fixed; top:auto; right:auto; bottom:12px; left:164px; z-index:320; max-height:calc(100dvh - 24px); overflow-y:auto; }
+  .side-navigation__profile-popover { position:fixed; right:auto; bottom:66px; left:164px; }
+  .rest-day-popover { position:fixed; right:auto; bottom:66px; left:164px; z-index:320; }
   .app-shell--sidebar-collapsed { grid-template-columns:48px minmax(0,1fr); }
   .app-shell--sidebar-collapsed .side-navigation { width:48px; padding:7px 4px; }
   .app-shell--sidebar-collapsed .side-navigation:hover,
