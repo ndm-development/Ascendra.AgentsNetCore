@@ -47,17 +47,25 @@ public sealed class PostgresOperationalImportRepository : IOperationalImportRepo
                 UNIQUE (_lote_id, _fila_origen)
             );
             """);
-        await Execute(string.Join('\n', batch.Columns.Select(column =>
-            $"ALTER TABLE public.{Quote(table)} ADD COLUMN IF NOT EXISTS {Quote(column.Name)} {SqlType(column.Type)} NULL;")));
+        var existingColumns = await ExistingColumnsAsync(connection, transaction, table, cancellationToken);
+        var missingColumns = batch.Columns.Where(column => !existingColumns.Contains(column.Name)).ToArray();
+        if (missingColumns.Length > 0)
+        {
+            await Execute(string.Join('\n', missingColumns.Select(column =>
+                $"ALTER TABLE public.{Quote(table)} ADD COLUMN {Quote(column.Name)} {SqlType(column.Type)} NULL;")));
+        }
         await ValidateSchemaAsync(connection, transaction, table, batch.Columns, cancellationToken);
-        await EnsureClientIndexAsync(table, batch.Columns, Execute);
-        await Execute($"""
-            CREATE OR REPLACE VIEW public.{Quote(table + "_vigentes")} AS
-            SELECT lote.archivo_origen AS _archivo_origen, lote.hoja_origen AS _hoja_origen,
-                lote.cargado_en AS _cargado_en, fila.*
-            FROM public.{Quote(table)} fila JOIN crm_import_lotes lote ON fila._lote_id = lote.id_lote
-            WHERE lote.vigente IS TRUE;
-            """);
+        await EnsureClientIndexAsync(connection, transaction, table, batch.Columns, Execute, cancellationToken);
+        if (!await RelationExistsAsync(connection, transaction, table + "_vigentes", cancellationToken))
+        {
+            await Execute($"""
+                CREATE VIEW public.{Quote(table + "_vigentes")} AS
+                SELECT lote.archivo_origen AS _archivo_origen, lote.hoja_origen AS _hoja_origen,
+                    lote.cargado_en AS _cargado_en, fila.*
+                FROM public.{Quote(table)} fila JOIN crm_import_lotes lote ON fila._lote_id = lote.id_lote
+                WHERE lote.vigente IS TRUE;
+                """);
+        }
 
         Guid? existingId = null;
         var current = false;
@@ -288,14 +296,41 @@ public sealed class PostgresOperationalImportRepository : IOperationalImportRepo
         }
     }
 
-    private static Task EnsureClientIndexAsync(string table, IReadOnlyList<ImportColumn> columns, Func<string, Task> execute)
+    private static async Task<HashSet<string>> ExistingColumnsAsync(NpgsqlConnection connection,
+        NpgsqlTransaction transaction, string table, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand("""
+            SELECT column_name FROM information_schema.columns
+            WHERE table_schema='public' AND table_name=@table;
+            """, connection, transaction);
+        command.Parameters.AddWithValue("table", table);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        while (await reader.ReadAsync(cancellationToken)) columns.Add(reader.GetString(0));
+        return columns;
+    }
+
+    private static async Task<bool> RelationExistsAsync(NpgsqlConnection connection,
+        NpgsqlTransaction transaction, string relation, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand("SELECT to_regclass(@relation) IS NOT NULL;", connection, transaction);
+        command.Parameters.AddWithValue("relation", $"public.{relation}");
+        return await command.ExecuteScalarAsync(cancellationToken) is true;
+    }
+
+    private static async Task EnsureClientIndexAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        string table, IReadOnlyList<ImportColumn> columns, Func<string, Task> execute,
+        CancellationToken cancellationToken)
     {
         if (!columns.Any(column => column.Name == "cliente_unico") || table is not "crm_pagos" and not "crm_cartera")
-            return Task.CompletedTask;
+            return;
         var index = table == "crm_pagos"
             ? "ix_crm_pagos_cliente_unico_normalizado"
             : "ix_crm_cartera_cliente_unico_normalizado";
-        return execute($"CREATE INDEX IF NOT EXISTS {index} ON public.{Quote(table)} (upper(btrim(coalesce(cliente_unico, ''))));");
+        await using var exists = new NpgsqlCommand("SELECT to_regclass(@index) IS NOT NULL;", connection, transaction);
+        exists.Parameters.AddWithValue("index", $"public.{index}");
+        if (await exists.ExecuteScalarAsync(cancellationToken) is true) return;
+        await execute($"CREATE INDEX {index} ON public.{Quote(table)} (upper(btrim(coalesce(cliente_unico, ''))));");
     }
 
     private static string Quote(string name) => '"' + name + '"';

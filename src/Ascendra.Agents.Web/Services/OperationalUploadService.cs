@@ -143,6 +143,13 @@ public sealed class OperationalUploadService(
                     batch.Dataset, batch.SourceKey, attempt, attempts, delay.TotalSeconds);
                 await Task.Delay(delay, cancellationToken);
             }
+            catch (PostgresException exception)
+            {
+                logger.LogError(exception,
+                    "No se pudo publicar la carga {Dataset}/{SourceKey}. SQLSTATE {SqlState}; detalle: {Detail}; restricción: {Constraint}.",
+                    batch.Dataset, batch.SourceKey, exception.SqlState, exception.Detail, exception.ConstraintName);
+                throw;
+            }
         }
     }
 
