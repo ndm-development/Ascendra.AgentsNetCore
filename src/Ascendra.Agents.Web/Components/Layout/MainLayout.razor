@@ -104,28 +104,6 @@
                         </div>
                         @if (Session.User?.IsAgent == true || Session.IsSupervisorView || Session.IsManager)
                         {
-                            @if (Session.IsSupervisorView || Session.IsManager || AssignedRestDay is not null)
-                            {
-                                <div class="rest-day-control" @onclick:stopPropagation="true">
-                                    <button type="button" class="rest-day-button" @onclick="ToggleRestDayCard" @onclick:stopPropagation="true" aria-expanded="@IsRestDayCardOpen" aria-controls="ascendra-rest-day-card" title="Ver mi descanso semanal" aria-label="Ver mi descanso semanal">
-                                        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                                            <path d="M4 18V9.5M4 14h16v4M7 14v-2.1A1.9 1.9 0 0 1 8.9 10.9h1.2a1.9 1.9 0 0 1 1.9 1.9V14M12 14v-3.25a1.9 1.9 0 0 1 1.9-1.9h2.2a1.9 1.9 0 0 1 1.9 1.9V14M4 18v2M20 18v2" />
-                                            <path d="M15 4.5h3l-2 2h2.5" />
-                                        </svg>
-                                    </button>
-                                    @if (IsRestDayCardOpen)
-                                    {
-                                        <aside id="ascendra-rest-day-card" class="rest-day-popover" aria-label="Tu descanso semanal">
-                                            <span class="rest-day-popover__glow" aria-hidden="true"></span>
-                                            <span class="rest-day-popover__sleep" aria-hidden="true">z<span>z</span><span>z</span></span>
-                                            <div class="rest-day-popover__copy">
-                                                <p>MI DESCANSO SEMANAL</p>
-                                                <strong>@(AssignedRestDay is null ? "Sin asignar" : AgentRestDayRules.Label(AssignedRestDay.Day))</strong>
-                                            </div>
-                                        </aside>
-                                    }
-                                </div>
-                            }
                             @if (Session.IsSupervisorView)
                             {
                                 <div class="reminder-control" @onclick:stopPropagation="true">
@@ -197,11 +175,15 @@
                         </button>
                         @if (IsProfileOpen)
                         {
-                            <aside id="ascendra-profile-popover" class="side-navigation__profile-popover glass-card" aria-label="Perfil y descanso">
-                                <strong>Descanso semanal</strong>
+                            <aside id="ascendra-profile-popover" class="side-navigation__profile-popover glass-card" aria-label="Sobre mí">
+                                <strong>Sobre mí</strong>
                                 <div class="side-navigation__profile-rest">
                                     <small>DESCANSO SEMANAL</small>
                                     <b>@(AssignedRestDay is null ? "Sin asignar" : AgentRestDayRules.Label(AssignedRestDay.Day))</b>
+                                </div>
+                                <div class="side-navigation__profile-rest">
+                                    <small>TIPO DE CUENTA</small>
+                                    <b>@Session.AccountTypeLabel</b>
                                 </div>
                             </aside>
                         }
@@ -521,7 +503,6 @@
     private Task? ReminderPollingTask { get; set; }
     private List<FollowUpReminder> ReminderAlerts { get; } = [];
     private AgentRestDayAssignment? AssignedRestDay { get; set; }
-    private bool IsRestDayCardOpen { get; set; }
     private string UserInitial => string.IsNullOrWhiteSpace(Session.User?.DisplayName)
         ? "A"
         : Session.User.DisplayName.Trim()[0].ToString().ToUpperInvariant();
@@ -582,7 +563,6 @@
         IsSideNavigationCollapsed = !IsSideNavigationCollapsed;
         IsAppearanceMenuOpen = false;
         IsProfileOpen = false;
-        IsRestDayCardOpen = false;
         RefreshChartsAfterRender = true;
         try
         {
@@ -599,7 +579,6 @@
     {
         IsAppearanceMenuOpen = !IsAppearanceMenuOpen;
         IsProfileOpen = false;
-        IsRestDayCardOpen = false;
     }
     private async Task SelectAppearanceAsync(AppearanceMode appearance)
     {
@@ -709,7 +688,6 @@
         IsOnlineUsersOpen = false;
         IsAppearanceMenuOpen = false;
         IsProfileOpen = false;
-        IsRestDayCardOpen = false;
         IsChatEmojiPickerOpen = false;
         ChatError = null;
         if (IsChatOpen)
@@ -740,16 +718,6 @@
         Navigation.NavigateTo("/monitoreo");
     }
 
-    private void ToggleRestDayCard()
-    {
-        IsRestDayCardOpen = !IsRestDayCardOpen;
-        IsChatOpen = false;
-        IsAppearanceMenuOpen = false;
-        IsProfileOpen = false;
-        IsChatEmojiPickerOpen = false;
-        IsChatRecipientSuggestionsOpen = false;
-    }
-
     private async Task HandleChatComposerKeyDownAsync(KeyboardEventArgs arguments)
     {
         if (arguments.Key.Equals("Enter", StringComparison.Ordinal)
@@ -764,7 +732,6 @@
         IsChatOpen = false;
         IsAppearanceMenuOpen = false;
         IsProfileOpen = false;
-        IsRestDayCardOpen = false;
         IsChatEmojiPickerOpen = false;
         IsChatRecipientSuggestionsOpen = false;
     }
@@ -774,16 +741,13 @@
         IsProfileOpen = !IsProfileOpen;
         IsChatOpen = false;
         IsAppearanceMenuOpen = false;
-        IsRestDayCardOpen = false;
         IsChatEmojiPickerOpen = false;
         IsChatRecipientSuggestionsOpen = false;
     }
 
     private async Task LoadRestDayAsync()
     {
-        var personId = Session.User is { IsAgent: true } user
-            ? user.Id
-            : Session.IsSupervisorView ? Session.User?.Id : null;
+        var personId = Session.User?.Id;
         if (string.IsNullOrWhiteSpace(personId)) return;
 
         try
