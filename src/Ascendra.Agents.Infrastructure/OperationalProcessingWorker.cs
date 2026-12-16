@@ -26,8 +26,34 @@ public sealed class OperationalProcessingWorker(
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        var recoveryPending = true;
         while (!stoppingToken.IsCancellationRequested)
         {
+            if (recoveryPending)
+            {
+                recoveryPending = false;
+                if (options.CurrentValue.UsePostgres)
+                {
+                    try
+                    {
+                        using var recoveryTimeout = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+                        recoveryTimeout.CancelAfter(TimeSpan.FromMinutes(4));
+                        var recovered = await processing.ProcessAsync(
+                            OperationalProcessingSchedule.MexicoDate(DateTimeOffset.UtcNow), recoveryTimeout.Token);
+                        logger.LogInformation("Recuperación posterior al arranque disponible: {Run}; contactos {Contacts}; pagos {Payments}; promesas {Promises}.",
+                            recovered.Id, recovered.Result.Contacts.Count, recovered.Result.Payments.Count, recovered.Result.Promises.Count);
+                    }
+                    catch (OperationCanceledException) when (!stoppingToken.IsCancellationRequested)
+                    {
+                        logger.LogError("La recuperación posterior al arranque excedió el límite de 4 minutos; se conserva el corte anterior y se reintentará en la próxima ejecución.");
+                    }
+                    catch (Exception exception)
+                    {
+                        logger.LogError(exception, "No se pudo completar la recuperación posterior al arranque; se conserva el corte anterior.");
+                    }
+                }
+            }
+
             try
             {
                 var scheduledAt = OperationalProcessingSchedule.NextNightlyRunUtc(
