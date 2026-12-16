@@ -55,15 +55,30 @@ public sealed class OperationalUploadService(
                 preview.Kind, batch.SourceKey, batch.Rows.Count, import.ElapsedMilliseconds);
         }
 
+        // La importación ya quedó confirmada en PostgreSQL. El recálculo puede
+        // tocar cientos de miles de filas y no debe mantener abierta la
+        // petición de Blazor ni bloquear la siguiente carga mientras termina.
+        _ = RecalculateInBackgroundAsync(preview, actor, results);
+        var current = await ReadCurrentForReceiptAsync();
+        var counts = current?.Counts ?? new OperationalProcessingCounts(0, 0, 0, 0);
+        logger.LogInformation("Carga {Kind}: lotes publicados; recálculo enviado a segundo plano.", preview.Kind);
+        return new OperationalUploadResult(preview.Kind, preview.FileName, results, current?.Id ?? Guid.Empty,
+            counts.Portfolio, counts.Contacts, counts.Payments, counts.Promises, true);
+    }
+
+    private async Task RecalculateInBackgroundAsync(OperationalUploadPreview preview, string actor,
+        IReadOnlyList<DataImportResult> results)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+        var cancellationToken = timeout.Token;
         var processingStopwatch = Stopwatch.StartNew();
         var canProcessPaymentsIncrementally = preview.Kind == OperationalUploadKind.Payments;
         var canProcessReferencesIncrementally = preview.Kind == OperationalUploadKind.References;
         var mode = canProcessPaymentsIncrementally ? "recálculo dirigido de pagos"
             : canProcessReferencesIncrementally ? "recálculo dirigido de referencias"
             : "recálculo completo";
-        logger.LogInformation("Carga {Kind}: inicia {Mode} después de importar {Rows} filas.",
-            preview.Kind, mode,
-            preview.Batches.Sum(batch => batch.Rows.Count));
+        logger.LogInformation("Carga {Kind}: inicia {Mode} en segundo plano después de importar {Rows} filas.",
+            preview.Kind, mode, preview.Batches.Sum(batch => batch.Rows.Count));
         try
         {
             var run = canProcessPaymentsIncrementally
@@ -77,25 +92,35 @@ public sealed class OperationalUploadService(
                         () => processing.ProcessAsync(OperationalClock.Date(DateTimeOffset.UtcNow), cancellationToken),
                         "cartera", cancellationToken);
             logger.LogInformation("Carga {Kind}: {Mode} terminado en {ProcessingMs} ms.",
-                preview.Kind, mode,
-                processingStopwatch.ElapsedMilliseconds);
-            var counts = run.Counts;
+                preview.Kind, mode, processingStopwatch.ElapsedMilliseconds);
             if (preview.Kind == OperationalUploadKind.Portfolio)
             {
                 var removedFromAssignment = await assignments.ReconcileWithActivePortfolioAsync(actor, cancellationToken);
                 if (removedFromAssignment > 0)
                     logger.LogInformation("La cartera diaria retiró {Accounts} cuenta(s) inactivas de asignación manual.", removedFromAssignment);
             }
-            logger.LogInformation("Carga {Kind}: {Mode} {ProcessingMs} ms, total {TotalMs} ms; cartera {Portfolio}, contactos {Contacts}, pagos {Payments}, promesas {Promises}.",
+            logger.LogInformation("Carga {Kind}: {Mode} {ProcessingMs} ms; cartera {Portfolio}, contactos {Contacts}, pagos {Payments}, promesas {Promises}.",
                 preview.Kind, mode, processingStopwatch.ElapsedMilliseconds,
-                total.ElapsedMilliseconds, counts.Portfolio, counts.Contacts, counts.Payments, counts.Promises);
-            return new OperationalUploadResult(preview.Kind, preview.FileName, results, run.Id, counts.Portfolio,
-                counts.Contacts, counts.Payments, counts.Promises);
+                run.Counts.Portfolio, run.Counts.Contacts, run.Counts.Payments, run.Counts.Promises);
         }
-        catch (Exception exception) when (exception is NpgsqlException or TimeoutException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            logger.LogError(exception, "Carga {Kind}: falló el {Mode} después de importar los lotes.", preview.Kind, mode);
-            throw;
+            logger.LogError("Carga {Kind}: el {Mode} excedió el límite de 4 minutos; la carga queda publicada y se reintentará en el siguiente recálculo.", preview.Kind, mode);
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Carga {Kind}: falló el {Mode} en segundo plano; la carga queda publicada.", preview.Kind, mode);
+        }
+    }
+
+    private async Task<OperationalProcessingRun?> ReadCurrentForReceiptAsync()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        try { return await processing.GetCurrentAsync(timeout.Token); }
+        catch (Exception exception) when (exception is NpgsqlException or TimeoutException or OperationCanceledException)
+        {
+            logger.LogWarning(exception, "No se pudo leer el corte anterior para mostrar el comprobante de la carga.");
+            return null;
         }
     }
 
@@ -206,4 +231,4 @@ public sealed record OperationalUploadBatchSummary(string SourceKey, int Rows, i
 
 public sealed record OperationalUploadResult(OperationalUploadKind Kind, string FileName,
     IReadOnlyList<DataImportResult> Results, Guid ProcessingRunId, int PortfolioRows, int ContactRows,
-    int PaymentRows, int PromiseRows);
+    int PaymentRows, int PromiseRows, bool ProcessingPending = false);

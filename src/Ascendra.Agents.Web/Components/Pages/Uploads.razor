@@ -23,7 +23,9 @@
     {
         <section class="glass-card uploads-notice uploads-notice--success" role="status">
             <strong>@SuccessTitle</strong>
-            <span>El corte se actualizó con @Receipt.PortfolioRows clientes, @Receipt.ContactRows contactos, @Receipt.PaymentRows pagos y @Receipt.PromiseRows promesas.</span>
+            <span>@(Receipt.ProcessingPending
+                ? "El archivo quedó publicado. El recálculo de clientes y cruces continúa en segundo plano; puedes seguir operando mientras termina."
+                : $"El corte se actualizó con {Receipt.PortfolioRows} clientes, {Receipt.ContactRows} contactos, {Receipt.PaymentRows} pagos y {Receipt.PromiseRows} promesas.")</span>
         </section>
     }
     @if (!string.IsNullOrWhiteSpace(RecalculationNotice))
@@ -168,6 +170,9 @@
 
     private string SuccessTitle => Receipt?.Kind switch
     {
+        OperationalUploadKind.Portfolio when Receipt.ProcessingPending => "Cartera publicada; recálculo en curso.",
+        OperationalUploadKind.Payments when Receipt.ProcessingPending => "Pagos publicados; cruces en curso.",
+        OperationalUploadKind.References when Receipt.ProcessingPending => "Referencias publicadas; libreta en curso.",
         OperationalUploadKind.Portfolio => "Cartera publicada y clientes activos actualizados.",
         OperationalUploadKind.Payments => "Pagos publicados y cruces recalculados.",
         OperationalUploadKind.References => "Referencias publicadas y libreta actualizada.",
