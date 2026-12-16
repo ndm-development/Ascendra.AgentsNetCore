@@ -189,9 +189,21 @@
                         <AntiforgeryToken />
                         <button class="logout-button" type="submit">Cerrar sesión</button>
                     </form>
-                    <div class="side-navigation__identity">
-                        <p class="side-navigation__user">@Session.User?.DisplayName</p>
-                        <span class="side-navigation__role">@Session.AccountTypeLabel</span>
+                    <div class="side-navigation__profile" @onclick:stopPropagation="true">
+                        <button type="button" class="side-navigation__profile-trigger" @onclick="ToggleProfilePopover" aria-expanded="@IsProfileOpen" aria-controls="ascendra-profile-popover" aria-label="Abrir perfil de @Session.User?.DisplayName" title="Abrir perfil">
+                            <span class="side-navigation__profile-avatar" aria-hidden="true">@UserInitial</span>
+                        </button>
+                        @if (IsProfileOpen)
+                        {
+                            <aside id="ascendra-profile-popover" class="side-navigation__profile-popover glass-card" aria-label="Perfil y descanso">
+                                <strong>@Session.User?.DisplayName</strong>
+                                <span class="side-navigation__role">@Session.AccountTypeLabel</span>
+                                <div class="side-navigation__profile-rest">
+                                    <small>DESCANSO SEMANAL</small>
+                                    <b>@(AssignedRestDay is null ? "Sin asignar" : AgentRestDayRules.Label(AssignedRestDay.Day))</b>
+                                </div>
+                            </aside>
+                        }
                     </div>
                     <button type="button" class="side-navigation__collapse" @onclick="ToggleSideNavigationAsync" @onclick:stopPropagation="true" aria-label="Ocultar menú" title="Ocultar menú">
                         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m14.5 5.5-6.5 6.5 6.5 6.5" /></svg>
@@ -483,6 +495,7 @@
         }
     }
     private bool IsAppearanceMenuOpen { get; set; }
+    private bool IsProfileOpen { get; set; }
     private bool RefreshChartsAfterRender { get; set; }
     private readonly string ChatConnectionId = Guid.NewGuid().ToString("N");
     private ChatParticipant? ChatParticipant { get; set; }
@@ -508,6 +521,9 @@
     private List<FollowUpReminder> ReminderAlerts { get; } = [];
     private AgentRestDayAssignment? AssignedRestDay { get; set; }
     private bool IsRestDayCardOpen { get; set; }
+    private string UserInitial => string.IsNullOrWhiteSpace(Session.User?.DisplayName)
+        ? "A"
+        : Session.User.DisplayName.Trim()[0].ToString().ToUpperInvariant();
     private string ReminderButtonClass => ReminderAlerts.Count > 0
         ? "reminder-button reminder-button--alert"
         : "reminder-button";
@@ -553,6 +569,7 @@
     {
         IsSideNavigationCollapsed = !IsSideNavigationCollapsed;
         IsAppearanceMenuOpen = false;
+        IsProfileOpen = false;
         IsRestDayCardOpen = false;
         RefreshChartsAfterRender = true;
         try
@@ -569,6 +586,7 @@
     private void ToggleAppearanceMenu()
     {
         IsAppearanceMenuOpen = !IsAppearanceMenuOpen;
+        IsProfileOpen = false;
         IsRestDayCardOpen = false;
     }
     private void SelectAppearance(AppearanceMode appearance)
@@ -670,6 +688,7 @@
         IsChatOpen = !IsChatOpen;
         IsOnlineUsersOpen = false;
         IsAppearanceMenuOpen = false;
+        IsProfileOpen = false;
         IsRestDayCardOpen = false;
         IsChatEmojiPickerOpen = false;
         ChatError = null;
@@ -706,6 +725,7 @@
         IsRestDayCardOpen = !IsRestDayCardOpen;
         IsChatOpen = false;
         IsAppearanceMenuOpen = false;
+        IsProfileOpen = false;
         IsChatEmojiPickerOpen = false;
         IsChatRecipientSuggestionsOpen = false;
     }
@@ -721,6 +741,17 @@
 
     private void CloseFloatingPanels()
     {
+        IsChatOpen = false;
+        IsAppearanceMenuOpen = false;
+        IsProfileOpen = false;
+        IsRestDayCardOpen = false;
+        IsChatEmojiPickerOpen = false;
+        IsChatRecipientSuggestionsOpen = false;
+    }
+
+    private void ToggleProfilePopover()
+    {
+        IsProfileOpen = !IsProfileOpen;
         IsChatOpen = false;
         IsAppearanceMenuOpen = false;
         IsRestDayCardOpen = false;
