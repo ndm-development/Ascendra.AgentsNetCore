@@ -37,7 +37,11 @@ public sealed class OperationalProcessingWorker(
                     try
                     {
                         using var recoveryTimeout = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
-                        recoveryTimeout.CancelAfter(TimeSpan.FromMinutes(4));
+                        // La cartera ya quedó importada. El primer corte puede
+                        // materializar decenas de miles de contactos y pagos;
+                        // darle tiempo suficiente evita dejar la fuente viva
+                        // sin un corte consultable.
+                        recoveryTimeout.CancelAfter(TimeSpan.FromMinutes(15));
                         var recovered = await processing.ProcessAsync(
                             OperationalProcessingSchedule.MexicoDate(DateTimeOffset.UtcNow), recoveryTimeout.Token);
                         logger.LogInformation("Recuperación posterior al arranque disponible: {Run}; contactos {Contacts}; pagos {Payments}; promesas {Promises}.",
@@ -45,7 +49,7 @@ public sealed class OperationalProcessingWorker(
                     }
                     catch (OperationCanceledException) when (!stoppingToken.IsCancellationRequested)
                     {
-                        logger.LogError("La recuperación posterior al arranque excedió el límite de 4 minutos; se conserva el corte anterior y se reintentará en la próxima ejecución.");
+                        logger.LogError("La recuperación posterior al arranque excedió el límite de 15 minutos; se conserva el corte anterior y se reintentará en la próxima ejecución.");
                     }
                     catch (Exception exception)
                     {

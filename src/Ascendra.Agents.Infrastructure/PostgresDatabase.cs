@@ -126,7 +126,10 @@ public sealed class PostgresDatabase(
         // sirve para pantallas, no para el trabajo transaccional de fondo.
         // Las operaciones siguen cancelables y el worker conserva el corte
         // previo si una ejecución no termina.
-        builder.CommandTimeout = 300;
+        // Un corte completo puede materializar decenas de miles de filas. La
+        // carga ya se publica de forma asíncrona, por lo que este límite sólo
+        // evita abortar un recálculo legítimo antes de que termine.
+        builder.CommandTimeout = 1200;
         // Npgsql 10 intenta GSSAPI por defecto. Render no trae Kerberos y el
         // intento sólo ensucia el log; TLS configurado en la conexión sigue
         // siendo el mecanismo de cifrado.

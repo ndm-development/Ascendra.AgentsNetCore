@@ -69,7 +69,7 @@ public sealed class OperationalUploadService(
     private async Task RecalculateInBackgroundAsync(OperationalUploadPreview preview, string actor,
         IReadOnlyList<DataImportResult> results)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(15));
         var cancellationToken = timeout.Token;
         var processingStopwatch = Stopwatch.StartNew();
         var canProcessPaymentsIncrementally = preview.Kind == OperationalUploadKind.Payments;
@@ -105,7 +105,7 @@ public sealed class OperationalUploadService(
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            logger.LogError("Carga {Kind}: el {Mode} excedió el límite de 4 minutos; la carga queda publicada y se reintentará en el siguiente recálculo.", preview.Kind, mode);
+            logger.LogError("Carga {Kind}: el {Mode} excedió el límite de 15 minutos; la carga queda publicada y se reintentará en el siguiente recálculo.", preview.Kind, mode);
         }
         catch (Exception exception)
         {
