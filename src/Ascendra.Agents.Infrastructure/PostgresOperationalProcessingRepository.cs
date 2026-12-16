@@ -570,7 +570,7 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
                           FROM crm_agent_directory directorio), ''),
                 coalesce((SELECT md5(coalesce(string_agg(md5((to_jsonb(p) - 'estatus')::text), '' ORDER BY id_promesa), ''))
                           FROM promesas p), ''),
-                %MANUAL_REFERENCE));
+                %MANUAL_REFERENCE%));
             """.Replace("%SOURCE_FILTER%", lotFilter, StringComparison.Ordinal)
                 .Replace("%MANUAL_REFERENCE%", manualReference, StringComparison.Ordinal), connection, transaction);
         return (string)(await command.ExecuteScalarAsync(cancellationToken))!;
