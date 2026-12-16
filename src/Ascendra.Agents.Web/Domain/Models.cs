@@ -188,7 +188,8 @@ public sealed record PromiseClientLookup(
     PromiseActiveLock? ActivePromise,
     IReadOnlyList<PromiseContactNumber> ContactNumbers,
     IReadOnlyList<PromiseRecord>? RecentPromises = null,
-    IReadOnlyList<PaymentRecord>? RecentPayments = null)
+    IReadOnlyList<PaymentRecord>? RecentPayments = null,
+    string? AccountType = null)
 { }
 
 public sealed record PromiseContactNumber(

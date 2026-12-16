@@ -79,7 +79,13 @@ else
                                 else if (Lookup is { Exists: true })
                                 {
                                     <span class="promise-registration__client-name-check" aria-hidden="true">✓</span>
-                                    <strong>@ClientName</strong>
+                                    <span class="promise-registration__client-name-copy">
+                                        <strong>@ClientName</strong>
+                                        @if (!string.IsNullOrWhiteSpace(Lookup.AccountType))
+                                        {
+                                            <small class="promise-registration__account-type">@Lookup.AccountType</small>
+                                        }
+                                    </span>
                                 }
                                 else
                                 {
@@ -188,11 +194,11 @@ else
 
     @if (Lookup is { Exists: true })
     {
-        <section class="promise-registration__recent glass-card" aria-label="Actividad reciente del cliente">
+        <section class="promise-registration__recent glass-card" aria-label="@(RecentTab == RecentActivityTab.Payments ? "Pagos recientes del cliente" : "Promesas recientes del cliente")">
             <div class="promise-registration__recent-heading">
                 <div>
                     <p class="eyebrow">CLIENTE @Lookup.ClientId</p>
-                    <h2>Actividad reciente</h2>
+                    <h2>@(RecentTab == RecentActivityTab.Payments ? "Pagos recientes" : "Promesas recientes")</h2>
                 </div>
                 <div class="promise-registration__recent-tabs" role="tablist" aria-label="Actividad del cliente">
                     <button type="button" class="@(RecentTab == RecentActivityTab.Promises ? "is-selected" : string.Empty)" role="tab" aria-selected="@(RecentTab == RecentActivityTab.Promises)" @onclick="() => RecentTab = RecentActivityTab.Promises">Promesas</button>

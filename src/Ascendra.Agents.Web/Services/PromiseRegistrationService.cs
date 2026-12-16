@@ -60,7 +60,7 @@ public sealed class PromiseRegistrationService(
             .Take(4)
             .ToArray();
         return new PromiseClientLookup(normalizedClientId, client.Name, true, activePromise, client.ContactNumbers,
-            recentPromises, recentPayments);
+            recentPromises, recentPayments, client.AccountType);
     }
 
     public async Task<PromiseRegistrationEntry> RegisterAsync(
@@ -1036,7 +1036,8 @@ public sealed class PromiseRegistrationService(
 
         return new ClientMatch(
             string.IsNullOrWhiteSpace(name) ? "Nombre no disponible en cartera vigente" : name,
-            contactNumbers);
+            contactNumbers,
+            portfolio?.Product);
     }
 
     private static string NormalizeClientId(string? value) => (value ?? string.Empty).Trim();
@@ -1096,5 +1097,6 @@ public sealed class PromiseRegistrationService(
 
     private sealed record ClientMatch(
         string Name,
-        IReadOnlyList<PromiseContactNumber> ContactNumbers);
+        IReadOnlyList<PromiseContactNumber> ContactNumbers,
+        string? AccountType);
 }

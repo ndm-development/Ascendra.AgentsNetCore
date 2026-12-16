@@ -21,9 +21,9 @@ button { cursor: pointer; }
   --accent: #1c6ed3;
   --accent-strong: #0f58b4;
   --accent-soft: rgba(114, 174, 246, .24);
-  --glass-top: rgba(251, 254, 255, .55);
-  --glass-bottom: rgba(238, 246, 254, .28);
-  --glass-control: rgba(225, 238, 249, .72);
+  --glass-top: rgba(251, 254, 255, .65);
+  --glass-bottom: rgba(238, 246, 254, .38);
+  --glass-control: rgba(225, 238, 249, .82);
   --glass-border: rgba(255, 255, 255, .72);
   --line: rgba(51, 80, 111, .18);
   --shadow: 0 14px 34px rgba(24, 43, 69, .09), 0 2px 7px rgba(24, 43, 69, .035), inset 0 1px 0 rgba(255,255,255,.90);
@@ -40,9 +40,9 @@ button { cursor: pointer; }
   --accent: #b7c9ff;
   --accent-strong: #e6edff;
   --accent-soft: rgba(147, 171, 255, .25);
-  --glass-top: rgba(28, 37, 68, .85);
-  --glass-bottom: rgba(8, 15, 34, .73);
-  --glass-control: rgba(17, 27, 52, .86);
+  --glass-top: rgba(28, 37, 68, .95);
+  --glass-bottom: rgba(8, 15, 34, .83);
+  --glass-control: rgba(17, 27, 52, .96);
   --glass-border: rgba(200, 216, 255, .28);
   --line: rgba(201, 216, 255, .24);
   --shadow: 0 26px 58px rgba(0, 0, 0, .34), 0 3px 10px rgba(0, 0, 0, .16), inset 0 1px 0 rgba(230, 237, 255, .1);
@@ -59,9 +59,9 @@ button { cursor: pointer; }
   --accent: #cf4f9c;
   --accent-strong: #a53582;
   --accent-soft: rgba(229, 105, 178, .22);
-  --glass-top: rgba(255, 249, 254, .53);
-  --glass-bottom: rgba(235, 226, 255, .28);
-  --glass-control: rgba(245, 233, 249, .64);
+  --glass-top: rgba(255, 249, 254, .63);
+  --glass-bottom: rgba(235, 226, 255, .38);
+  --glass-control: rgba(245, 233, 249, .74);
   --glass-border: rgba(255, 255, 255, .78);
   --line: rgba(126, 68, 122, .20);
   --shadow: 0 18px 42px rgba(76, 58, 109, .10), 0 4px 12px rgba(68, 48, 113, .045), inset 0 1px 0 rgba(255,255,255,.92);
@@ -78,9 +78,9 @@ button { cursor: pointer; }
   --accent: #397d6d;
   --accent-strong: #205e53;
   --accent-soft: rgba(61, 133, 113, .23);
-  --glass-top: rgba(250, 247, 238, .57);
-  --glass-bottom: rgba(215, 229, 216, .30);
-  --glass-control: rgba(236, 239, 222, .67);
+  --glass-top: rgba(250, 247, 238, .67);
+  --glass-bottom: rgba(215, 229, 216, .40);
+  --glass-control: rgba(236, 239, 222, .77);
   --glass-border: rgba(255, 255, 255, .75);
   --line: rgba(47, 78, 67, .23);
   --shadow: 0 18px 42px rgba(37, 57, 48, .12), 0 4px 12px rgba(51, 65, 42, .05), inset 0 1px 0 rgba(255,255,255,.92);
@@ -99,9 +99,9 @@ button { cursor: pointer; }
   --accent: #72e5cf;
   --accent-strong: #b2fff0;
   --accent-soft: rgba(114, 229, 207, .20);
-  --glass-top: rgba(17, 37, 65, .79);
-  --glass-bottom: rgba(7, 20, 40, .64);
-  --glass-control: rgba(17, 42, 70, .72);
+  --glass-top: rgba(17, 37, 65, .89);
+  --glass-bottom: rgba(7, 20, 40, .74);
+  --glass-control: rgba(17, 42, 70, .82);
   --glass-border: rgba(205, 241, 255, .27);
   --line: rgba(184, 227, 245, .23);
   --shadow: 0 24px 52px rgba(0, 11, 31, .35), 0 3px 10px rgba(0, 0, 0, .16), inset 0 1px 0 rgba(220, 248, 255, .12);
@@ -119,9 +119,9 @@ button { cursor: pointer; }
   --accent: #5ccdd7;
   --accent-strong: #b1f3f4;
   --accent-soft: rgba(92, 205, 215, .21);
-  --glass-top: rgba(10, 53, 78, .79);
-  --glass-bottom: rgba(4, 28, 52, .66);
-  --glass-control: rgba(10, 57, 82, .71);
+  --glass-top: rgba(10, 53, 78, .89);
+  --glass-bottom: rgba(4, 28, 52, .76);
+  --glass-control: rgba(10, 57, 82, .81);
   --glass-border: rgba(197, 239, 247, .26);
   --line: rgba(170, 223, 232, .23);
   --shadow: 0 24px 52px rgba(0, 13, 29, .36), 0 3px 10px rgba(0, 0, 0, .16), inset 0 1px 0 rgba(216, 248, 255, .11);
@@ -138,9 +138,9 @@ button { cursor: pointer; }
   --accent: #d59148;
   --accent-strong: #ffd39a;
   --accent-soft: rgba(213, 145, 72, .21);
-  --glass-top: rgba(54, 44, 38, .80);
-  --glass-bottom: rgba(27, 23, 22, .67);
-  --glass-control: rgba(55, 45, 38, .73);
+  --glass-top: rgba(54, 44, 38, .90);
+  --glass-bottom: rgba(27, 23, 22, .77);
+  --glass-control: rgba(55, 45, 38, .83);
   --glass-border: rgba(255, 224, 182, .26);
   --line: rgba(238, 205, 164, .23);
   --shadow: 0 24px 52px rgba(13, 10, 9, .42), 0 3px 10px rgba(0, 0, 0, .18), inset 0 1px 0 rgba(255, 235, 207, .11);
@@ -160,8 +160,8 @@ button { cursor: pointer; }
   --kintsugi-blue: #3d75ac;
   --kintsugi-blue-soft: rgba(61, 117, 172, .15);
   --glass-top: rgba(251, 250, 246, .98);
-  --glass-bottom: rgba(226, 233, 240, .86);
-  --glass-control: rgba(250, 251, 249, .86);
+  --glass-bottom: rgba(226, 233, 240, .96);
+  --glass-control: rgba(250, 251, 249, .96);
   --glass-border: rgba(181, 146, 77, .38);
   --line: rgba(72, 113, 154, .24);
   --shadow: 0 24px 56px rgba(31, 55, 81, .23), 0 3px 12px rgba(67, 88, 113, .12), inset 0 1px 0 rgba(255, 255, 255, .78);
@@ -1110,6 +1110,29 @@ th, td { padding: 10px 12px; }
   .app-shell--sidebar-collapsed .side-navigation:hover .side-navigation__footer,
   .app-shell--sidebar-collapsed:has(.side-navigation__edge-sensor:hover) .side-navigation__footer { display:grid; }
 }
+
+/* En las vistas de gerencia hay más módulos y etiquetas en la navegación.
+   Estos 24px adicionales evitan que los nombres largos y sus cheurones se
+   recorten, sin sacrificar el rail contraído. */
+@media (min-width: 961px) {
+  .app-shell { grid-template-columns:180px minmax(0,1fr); }
+  .side-navigation { width:180px; }
+  .app-shell--sidebar-collapsed .side-navigation:hover,
+  .app-shell--sidebar-collapsed:has(.side-navigation__edge-sensor:hover) .side-navigation { width:180px; }
+  .side-navigation__profile-popover { left:188px; }
+}
+
+/* El registro se lee como un flujo vertical: primero se valida el cliente,
+   después se elige el teléfono y al final se capturan los datos de la promesa.
+   Los importes siguen agrupados entre sí, pero ya no compiten con el teléfono. */
+@media (min-width: 901px) {
+  .promise-registration__workbench { grid-template-columns:1fr; }
+  .promise-registration__workbench > .promise-stage:last-child { grid-column:auto; }
+  .promise-stage__fields--client { grid-template-columns:minmax(0,1fr); }
+}
+
+.promise-registration__client-name-copy { display:grid; min-width:0; gap:3px; }
+.promise-registration__account-type { display:inline-flex; width:max-content; max-width:100%; overflow:hidden; padding:3px 7px; border:1px solid color-mix(in srgb,var(--accent) 34%,var(--line)); border-radius:999px; color:var(--accent-strong); background:color-mix(in srgb,var(--accent-soft) 54%,var(--glass-control)); font-size:9px; font-weight:800; letter-spacing:.045em; line-height:1.1; text-overflow:ellipsis; text-transform:uppercase; white-space:nowrap; }
 
 @media (max-width: 960px) {
   .side-navigation__edge-sensor { display:none; }
