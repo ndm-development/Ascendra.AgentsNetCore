@@ -3,10 +3,11 @@
 @layout LoginLayout
 @inject ExcelSnapshotStore SnapshotStore
 @inject NavigationManager Navigation
+@inject OperationalAssetUrls AssetUrls
 
 <section class="login-stack" aria-labelledby="ascendra-title">
     <header class="login-brand">
-        <div class="login-mark" aria-hidden="true">A</div>
+        <div class="login-mark" aria-hidden="true"><img src="@AssetUrls.Url("xolo-wolf.png")" alt="" /></div>
         <h1 id="ascendra-title">Ascendra</h1>
         <p class="login-workspace">Xolo · Agentes</p>
     </header>

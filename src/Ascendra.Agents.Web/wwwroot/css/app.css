@@ -873,6 +873,7 @@ th, td { padding: 10px 12px; }
 @media (max-width: 640px) { .agent-ranking { grid-template-columns:1fr; align-items:stretch; gap:8px; min-height:76px; padding:10px 12px; }.agent-ranking__heading { grid-template-columns:auto 1fr; column-gap:7px; align-items:center; }.agent-ranking__heading .eyebrow { grid-column:1; }.agent-ranking__heading > span:not(.agent-ranking__layer-title) { grid-column:2; }.agent-ranking__layer-title { grid-column:1 / -1; }.agent-ranking__list { grid-template-columns:repeat(auto-fit,minmax(138px,1fr)); padding-bottom:1px; }.agent-ranking__row { min-height:56px; } }
 @media (prefers-reduced-motion: reduce) { *,*::before,*::after { scroll-behavior:auto !important; transition:none !important; animation:none !important; } }
 @media (max-width: 640px) { .coding-console__hero,.coding-console__table-heading { align-items:flex-start; flex-direction:column; }.coding-console__download,.coding-console__search { width:100%; }.coding-console__download { justify-content:center; }.coding-console__pagination { justify-content:space-between; padding:12px 14px; }.coding-console__pagination span { font-size:11px; } }
+
 @media (max-width: 640px) { .coding-console__filters { grid-template-columns:1fr; padding:14px; }.coding-console__client-filter { grid-column:auto; }.coding-console__clear { width:100%; justify-content:center; }.coding-console__table-heading { padding:16px 14px 12px; }.coding-console__count { align-self:flex-start; }.coding-console__data { min-width:930px; } }
 
 /* Navegación lateral: conserva las superficies y el brillo de cada apariencia.
@@ -2406,3 +2407,24 @@ th, td { padding: 10px 12px; }
 .promise-registration__submit-panel { gap:10px; margin-top:11px; padding-top:10px; }
 .promise-registration__recent { margin-top:11px; padding:13px; }
 .promise-registration__recent-heading { margin-bottom:9px; }
+
+/* La navegación comparte el mismo cristal profundo de las tarjetas de avance:
+   más blur, una capa translúcida y un borde de luz muy sutil. */
+.side-navigation {
+  background:radial-gradient(circle at 86% 0,color-mix(in srgb,var(--accent) 10%,transparent),transparent 32%),linear-gradient(145deg,color-mix(in srgb,var(--glass-top) 94%,transparent),color-mix(in srgb,var(--glass-bottom) 91%,transparent));
+  border-color:color-mix(in srgb,var(--glass-border) 88%,var(--accent) 12%);
+  box-shadow:var(--shadow),0 20px 42px color-mix(in srgb,#10233a 15%,transparent);
+  -webkit-backdrop-filter:blur(28px) saturate(145%);
+  backdrop-filter:blur(28px) saturate(145%);
+}
+.side-navigation::before { background:linear-gradient(90deg,transparent,rgba(255,255,255,.38),transparent); opacity:.72; }
+.app-shell--sidebar-collapsed .side-navigation:hover,
+.app-shell--sidebar-collapsed:has(.side-navigation__edge-sensor:hover) .side-navigation {
+  background:radial-gradient(circle at 86% 0,color-mix(in srgb,var(--accent) 12%,transparent),transparent 32%),linear-gradient(145deg,color-mix(in srgb,var(--glass-top) 96%,transparent),color-mix(in srgb,var(--glass-bottom) 94%,transparent)) !important;
+  border-color:color-mix(in srgb,var(--glass-border) 90%,var(--accent) 10%);
+  -webkit-backdrop-filter:blur(30px) saturate(150%);
+  backdrop-filter:blur(30px) saturate(150%);
+}
+.login-mark { font-size:0; }
+.login-mark img { width:44px; height:44px; object-fit:contain; filter:brightness(0) invert(1) drop-shadow(0 2px 7px rgba(95,154,255,.50)); }
+@media (max-width:640px) { .login-mark img { width:40px; height:40px; } }
