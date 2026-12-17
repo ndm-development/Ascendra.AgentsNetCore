@@ -42,10 +42,15 @@
         <p class="glass-card uploads-notice uploads-notice--success" role="status">@RecalculationNotice</p>
     }
 
-    <div class="uploads-grid">
-        <section class="glass-card uploads-panel uploads-panel--data" aria-label="Cargar datos operativos">
-            <div class="uploads-card-heading"><div><p class="eyebrow">DATOS OPERATIVOS</p><h2>Cargar Excel</h2></div><span class="uploads-step">01</span></div>
-            <div class="field">
+    <section class="glass-card uploads-panel uploads-panel--data" aria-label="Cargar datos operativos">
+        <div class="uploads-section-heading">
+            <div><p class="eyebrow">CARGAS DE ARCHIVOS</p><h2>Cargar Excel</h2></div>
+            <span class="uploads-section-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0L7 9m5-5 5 5M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15" /></svg>
+            </span>
+        </div>
+        <div class="uploads-data-row">
+            <div class="field uploads-data-type">
                 <label for="upload-type">Tipo de archivo</label>
                 <select id="upload-type" @bind="Kind" @bind:after="ResetSelection" disabled="@Busy">
                     <option value="@OperationalUploadKind.Portfolio">Cartera del día</option>
@@ -53,79 +58,20 @@
                     <option value="@OperationalUploadKind.References">Referencias</option>
                 </select>
             </div>
-            <label class="uploads-file-picker @(Busy ? "uploads-file-picker--disabled" : string.Empty)">
-                <span><strong>Seleccionar Excel</strong><small>@Instructions</small></span>
+            <label class="uploads-file-picker uploads-file-picker--compact @(Busy ? "uploads-file-picker--disabled" : string.Empty)">
+                <span class="uploads-file-picker__label">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15" /></svg>
+                    <strong>Seleccionar Excel</strong><small>@Instructions</small>
+                </span>
                 <InputFile @key="FileInputKey" OnChange="SelectFileAsync" accept=".xlsx,.xls" disabled="@Busy" aria-label="Selecciona el archivo Excel" />
             </label>
-            <p class="uploads-limits">Máx. 50 MB · se revisa antes de publicar</p>
-        </section>
-
-        <section class="glass-card uploads-panel uploads-panel--reconcile" aria-label="Conciliación manual">
-            <div class="uploads-card-heading"><div><p class="eyebrow">CORTE</p><h2>Recalcular</h2></div><span class="uploads-step">02</span></div>
-            <div class="uploads-reconcile__body">
-                <div class="uploads-reconcile__options">
-                    <p class="uploads-help">Actualiza cruces de cartera, pagos y promesas sin cargar un archivo.</p>
-                    <div class="field">
-                        <label for="recalculation-period">Periodo del cruce</label>
-                        <select id="recalculation-period" @bind="RecalculationPeriod" disabled="@(Busy || IsRecalculating || Preview is not null)">
-                            <option value="@OperationalRecalculationPeriod.All">Todo</option>
-                            <option value="@OperationalRecalculationPeriod.CalendarMonth">Mes calendario</option>
-                            <option value="@OperationalRecalculationPeriod.LastTwoWeeks">Últimas dos semanas</option>
-                            <option value="@OperationalRecalculationPeriod.CurrentWeek">Semana actual</option>
-                            <option value="@OperationalRecalculationPeriod.Yesterday">Ayer</option>
-                            <option value="@OperationalRecalculationPeriod.Today">Hoy</option>
-                        </select>
-                        <small class="uploads-field-note">Se toma la fecha de recepción del pago.</small>
-                    </div>
-                </div>
-                <button type="button" class="secondary-button" @onclick="RecalculateNowAsync" disabled="@(Busy || IsRecalculating || Preview is not null)">@(IsRecalculating ? "Recalculando…" : "Recalcular corte")</button>
-            </div>
-        </section>
-    </div>
-
-    <section class="glass-card uploads-panel assignment-upload-panel" aria-label="Cartera para asignación manual">
-        <div class="assignment-upload-panel__intro"><div><p class="eyebrow">ASIGNACIÓN</p><h2>Distribuir cartera</h2></div><span class="uploads-step">03</span><p class="uploads-help">Cartera completa o goteo para agentes activos.</p></div>
-        @if (!string.IsNullOrWhiteSpace(AssignmentError))
-        {
-            <p class="uploads-notice uploads-notice--error" role="alert">@AssignmentError</p>
-        }
-        @if (!string.IsNullOrWhiteSpace(AssignmentNotice))
-        {
-            <p class="uploads-notice uploads-notice--success" role="status">@AssignmentNotice</p>
-        }
-        <div class="assignment-upload-panel__controls">
-            <div class="field">
-                <label for="assignment-upload-type">Modo</label>
-                <select id="assignment-upload-type" @bind="AssignmentKind" @bind:after="ResetAssignmentSelection" disabled="@(Busy || AssignmentBusy)">
-                    <option value="@AssignmentLoadKind.PortfolioReplacement">Cartera completa · reemplaza anterior</option>
-                    <option value="@AssignmentLoadKind.Drip">Goteo · agrega nuevas</option>
-                </select>
-            </div>
-            <label class="uploads-file-picker @(AssignmentBusy ? "uploads-file-picker--disabled" : string.Empty)">
-                <span><strong>Seleccionar cartera</strong><small>Columnas: CLIENTE_UNICO · NOMBRE_CTE · DIQUE · PRODUCTO · SALDO_TOTAL</small></span>
-                <InputFile @key="AssignmentFileInputKey" OnChange="SelectAssignmentFileAsync" accept=".xlsx,.xls" disabled="@(Busy || AssignmentBusy)" aria-label="Selecciona la cartera para asignación" />
-            </label>
-        </div>
-        @if (AssignmentPreview is not null)
-        {
-            <div class="uploads-summary"><article><span>@(AssignmentPreview.Kind == AssignmentLoadKind.Drip ? "Goteo listo" : "Cartera lista")</span><strong>@AssignmentPreview.Workbook.Rows.Count.ToString("N0") cuentas</strong><small>@AssignmentPreview.Workbook.FileName · hoja @AssignmentPreview.Workbook.SheetName</small></article></div>
-            <div class="uploads-actions"><button type="button" class="secondary-button" @onclick="ResetAssignmentSelection" disabled="@AssignmentBusy">Cancelar</button><button type="button" class="primary-button" @onclick="PublishAssignmentAsync" disabled="@AssignmentBusy">@(AssignmentBusy ? "Distribuyendo…" : "Publicar y distribuir")</button></div>
-        }
-        <div class="uploads-assignment-actions">
-            <div class="uploads-recalculate-assignment">
-                <div><strong>Recalcular distribución</strong><span>Conserva agentes activos; mueve bajas y equilibra agentes nuevos.</span></div>
-                <button type="button" class="secondary-button" @onclick="RecalculateAssignmentAsync" disabled="@(Busy || AssignmentBusy || AssignmentPreview is not null)">@(IsAssignmentRecalculating ? "Recalculando…" : "Recalcular")</button>
-            </div>
-            <div class="uploads-mix-assignment">
-                <div><strong>Mezclar distribución</strong><span>Redistribuye toda la cartera entre agentes activos; las promesas vigentes conservan su agente.</span></div>
-                <button type="button" class="primary-button" @onclick="MixAssignmentAsync" disabled="@(Busy || AssignmentBusy || AssignmentPreview is not null)">@(IsAssignmentMixing ? "Mezclando…" : "Mezclar")</button>
-            </div>
+            <span class="uploads-data-meta">Máx. 50 MB</span>
         </div>
     </section>
 
     @if (Preview is not null)
     {
-        <section class="glass-card uploads-preview" aria-label="Vista previa de la carga">
+    <section class="glass-card uploads-preview" aria-label="Vista previa de la carga">
             <div class="uploads-preview__heading">
                 <div><p class="eyebrow">LISTO PARA PUBLICAR</p><h2>@Preview.FileName</h2></div>
                 <button type="button" class="secondary-button" @onclick="ResetSelection" disabled="@Busy">Cancelar</button>
@@ -142,11 +88,86 @@
                 }
             </div>
             <p class="uploads-warning">@PublicationWarning</p>
-            <button type="button" class="primary-button" @onclick="PublishAsync" disabled="@Busy">
+            <button type="button" class="primary-button uploads-action-button" @onclick="PublishAsync" disabled="@Busy">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15" /></svg>
                 @(Busy ? "Publicando…" : "Publicar carga")
             </button>
         </section>
     }
+
+    <section class="glass-card uploads-panel uploads-panel--process" aria-label="Procesos posteriores">
+        <div class="uploads-section-heading">
+            <div><p class="eyebrow">PROCESOS POSTERIORES</p><h2>Procesos posteriores</h2></div>
+            <span class="uploads-section-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="m12 3 8 4-8 4-8-4 8-4Zm-8 8 8 4 8-4M4 16l8 4 8-4" /></svg>
+            </span>
+        </div>
+        <div class="uploads-process-grid">
+            <section class="uploads-process-card" aria-label="Recalcular corte">
+                <h3>Recalcular corte</h3>
+                <div class="uploads-process-controls">
+                    <div class="field">
+                        <label for="recalculation-period">Periodo del cruce</label>
+                        <select id="recalculation-period" @bind="RecalculationPeriod" disabled="@(Busy || IsRecalculating || Preview is not null)">
+                            <option value="@OperationalRecalculationPeriod.All">Todo</option>
+                            <option value="@OperationalRecalculationPeriod.CalendarMonth">Mes calendario</option>
+                            <option value="@OperationalRecalculationPeriod.LastTwoWeeks">Últimas dos semanas</option>
+                            <option value="@OperationalRecalculationPeriod.CurrentWeek">Semana actual</option>
+                            <option value="@OperationalRecalculationPeriod.Yesterday">Ayer</option>
+                            <option value="@OperationalRecalculationPeriod.Today">Hoy</option>
+                        </select>
+                    </div>
+                    <button type="button" class="secondary-button uploads-action-button" @onclick="RecalculateNowAsync" disabled="@(Busy || IsRecalculating || Preview is not null)">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-3M4 5v4h4M4 13a8 8 0 0 0 14.9 3M20 19v-4h-4" /></svg>
+                        @(IsRecalculating ? "Recalculando…" : "Recalcular")
+                    </button>
+                </div>
+            </section>
+
+            <section class="uploads-process-card uploads-process-card--assignment" aria-label="Distribuir cartera">
+                <h3>Distribuir cartera</h3>
+                @if (!string.IsNullOrWhiteSpace(AssignmentError))
+                {
+                    <p class="uploads-notice uploads-notice--error" role="alert">@AssignmentError</p>
+                }
+                @if (!string.IsNullOrWhiteSpace(AssignmentNotice))
+                {
+                    <p class="uploads-notice uploads-notice--success" role="status">@AssignmentNotice</p>
+                }
+                <div class="uploads-assignment-controls">
+                    <div class="field">
+                        <label for="assignment-upload-type">Modo</label>
+                        <select id="assignment-upload-type" @bind="AssignmentKind" @bind:after="ResetAssignmentSelection" disabled="@(Busy || AssignmentBusy)">
+                            <option value="@AssignmentLoadKind.PortfolioReplacement">Cartera completa · reemplaza anterior</option>
+                            <option value="@AssignmentLoadKind.Drip">Goteo · agrega nuevas</option>
+                        </select>
+                    </div>
+                    <label class="uploads-file-picker uploads-file-picker--compact @(AssignmentBusy ? "uploads-file-picker--disabled" : string.Empty)">
+                        <span class="uploads-file-picker__label">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15" /></svg>
+                            <strong>Seleccionar Excel</strong><small>@(AssignmentKind == AssignmentLoadKind.Drip ? "Goteo" : "Cartera completa")</small>
+                        </span>
+                        <InputFile @key="AssignmentFileInputKey" OnChange="SelectAssignmentFileAsync" accept=".xlsx,.xls" disabled="@(Busy || AssignmentBusy)" aria-label="Selecciona la cartera para asignación" />
+                    </label>
+                </div>
+                @if (AssignmentPreview is not null)
+                {
+                    <div class="uploads-selection-summary"><strong>@(AssignmentPreview.Kind == AssignmentLoadKind.Drip ? "Goteo listo" : "Cartera lista")</strong><span>@AssignmentPreview.Workbook.Rows.Count.ToString("N0") cuentas · @AssignmentPreview.Workbook.FileName</span></div>
+                    <div class="uploads-actions"><button type="button" class="secondary-button uploads-action-button" @onclick="ResetAssignmentSelection" disabled="@AssignmentBusy">Cancelar</button><button type="button" class="primary-button uploads-action-button" @onclick="PublishAssignmentAsync" disabled="@AssignmentBusy">@(AssignmentBusy ? "Distribuyendo…" : "Publicar")</button></div>
+                }
+                <div class="uploads-assignment-actions">
+                    <button type="button" class="secondary-button uploads-action-button" @onclick="RecalculateAssignmentAsync" disabled="@(Busy || AssignmentBusy || AssignmentPreview is not null)">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-3M4 5v4h4M4 13a8 8 0 0 0 14.9 3M20 19v-4h-4" /></svg>
+                        @(IsAssignmentRecalculating ? "Recalculando…" : "Recalcular distribución")
+                    </button>
+                    <button type="button" class="primary-button uploads-action-button" @onclick="MixAssignmentAsync" disabled="@(Busy || AssignmentBusy || AssignmentPreview is not null)">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3c4 0 6 10 10 10h3M4 17h3c1.5 0 2.8-1.2 4-3M17 5h3v3M20 16v3h-3" /></svg>
+                        @(IsAssignmentMixing ? "Mezclando…" : "Mezclar")
+                    </button>
+                </div>
+            </section>
+        </div>
+    </section>
 </section>
 
 @code {
@@ -172,9 +193,9 @@
 
     private string Instructions => Kind switch
     {
-        OperationalUploadKind.Portfolio => "Selecciona la descarga diaria de cartera. Debe contener la hoja CARTERA.",
-        OperationalUploadKind.Payments => "Selecciona un archivo llamado SemanaNN.xlsx, por ejemplo Semana48.xlsx. Debe contener la hoja Segmento y Año en cada pago.",
-        OperationalUploadKind.References => "Selecciona el archivo de referencias con la hoja Dashboard.",
+        OperationalUploadKind.Portfolio => "Hoja CARTERA",
+        OperationalUploadKind.Payments => "SemanaNN.xlsx · hoja Segmento",
+        OperationalUploadKind.References => "Hoja Dashboard",
         _ => string.Empty,
     };
 
