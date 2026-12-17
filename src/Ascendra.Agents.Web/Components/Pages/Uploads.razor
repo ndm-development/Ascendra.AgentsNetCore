@@ -22,10 +22,19 @@
     @if (Receipt is not null)
     {
         <section class="glass-card uploads-notice uploads-notice--success" role="status">
-            <strong>@SuccessTitle</strong>
-            <span>@(Receipt.ProcessingPending
-                ? "El archivo quedó publicado. El recálculo de clientes y cruces continúa en segundo plano; puedes seguir operando mientras termina."
-                : $"El corte se actualizó con {Receipt.PortfolioRows} clientes, {Receipt.ContactRows} contactos, {Receipt.PaymentRows} pagos y {Receipt.PromiseRows} promesas.")</span>
+            <strong>@Receipt.FileName · @Receipt.Rows.ToString("N0") filas</strong>
+            @if (Outcome is null)
+            {
+                <span>@(Receipt.Imported ? "Archivo guardado. Actualizando el corte…" : "Este archivo ya estaba guardado. Verificando el corte…")</span>
+            }
+            else if (Outcome.Counts is { } counts)
+            {
+                <span>Corte actualizado con @counts.Portfolio.ToString("N0") clientes, @counts.Contacts.ToString("N0") contactos, @counts.Payments.ToString("N0") pagos y @counts.Promises.ToString("N0") promesas.</span>
+            }
+            else
+            {
+                <span>Este archivo ya estaba en el corte actual. No se creó otra copia.</span>
+            }
         </section>
     }
     @if (!string.IsNullOrWhiteSpace(RecalculationNotice))
@@ -134,7 +143,7 @@
             </div>
             <p class="uploads-warning">@PublicationWarning</p>
             <button type="button" class="primary-button" @onclick="PublishAsync" disabled="@Busy">
-                @(Busy ? "Publicando y recalculando…" : "Publicar carga")
+                @(Busy ? "Publicando…" : "Publicar carga")
             </button>
         </section>
     }
@@ -144,6 +153,7 @@
     private OperationalUploadKind Kind = OperationalUploadKind.Portfolio;
     private OperationalUploadPreview? Preview;
     private OperationalUploadResult? Receipt;
+    private OperationalUploadOutcome? Outcome;
     private string? Error;
     private string? RecalculationNotice;
     private string ActorId = string.Empty;
@@ -166,17 +176,6 @@
         OperationalUploadKind.Payments => "Selecciona un archivo llamado SemanaNN.xlsx, por ejemplo Semana48.xlsx. Debe contener la hoja Segmento y Año en cada pago.",
         OperationalUploadKind.References => "Selecciona el archivo de referencias con la hoja Dashboard.",
         _ => string.Empty,
-    };
-
-    private string SuccessTitle => Receipt?.Kind switch
-    {
-        OperationalUploadKind.Portfolio when Receipt.ProcessingPending => "Cartera publicada; recálculo en curso.",
-        OperationalUploadKind.Payments when Receipt.ProcessingPending => "Pagos publicados; cruces en curso.",
-        OperationalUploadKind.References when Receipt.ProcessingPending => "Referencias publicadas; libreta en curso.",
-        OperationalUploadKind.Portfolio => "Cartera publicada y clientes activos actualizados.",
-        OperationalUploadKind.Payments => "Pagos publicados y cruces recalculados.",
-        OperationalUploadKind.References => "Referencias publicadas y libreta actualizada.",
-        _ => "Carga publicada.",
     };
 
     private string PublicationWarning => Kind == OperationalUploadKind.References
@@ -217,18 +216,43 @@
         RecalculationNotice = null;
         try
         {
+            Outcome = null;
             Receipt = await UploadService.PublishAsync(Preview, ActorId);
             Preview = null;
             FileInputKey++;
-            await Snapshots.RefreshAsync();
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or Npgsql.NpgsqlException or TimeoutException)
         {
-            Error = exception is Npgsql.NpgsqlException or TimeoutException
-                ? "No se pudo publicar la carga por un problema de base de datos. El lote anterior sigue vigente; intenta nuevamente."
-                : exception.Message;
+            Error = exception switch
+            {
+                Npgsql.PostgresException { SqlState: "55P03" } => "La base de datos no pudo obtener acceso para guardar el lote. Se canceló la publicación.",
+                Npgsql.PostgresException db => $"La base de datos rechazó la publicación (código {db.SqlState}).",
+                Npgsql.NpgsqlException or TimeoutException or IOException => "No se pudo confirmar la publicación. Puedes volver a enviar el mismo archivo sin duplicarlo.",
+                _ => exception.Message
+            };
+            return;
         }
         finally { Busy = false; }
+
+        StateHasChanged();
+        var receipt = Receipt;
+        var completed = await receipt.Completion;
+        if (!ReferenceEquals(Receipt, receipt)) return;
+        if (completed.Error is not null)
+        {
+            Receipt = null;
+            Error = completed.Error;
+            return;
+        }
+        await Snapshots.RefreshAsync();
+        if (!ReferenceEquals(Receipt, receipt)) return;
+        if (!Snapshots.Health.IsReady)
+        {
+            Receipt = null;
+            Error = "El corte se guardó, pero todavía no se pudo actualizar la vista de clientes.";
+            return;
+        }
+        Outcome = completed;
     }
 
     private async Task RecalculateNowAsync()

@@ -284,9 +284,14 @@ public sealed class DashboardQueries(ExcelSnapshotStore snapshots, DashboardSess
         }
         else
         {
-            contacts = snapshot.ContactsByClientId.TryGetValue(query.Trim(), out var clientContacts)
-                ? clientContacts
-                : [];
+            var id = query.Trim();
+            if (snapshot.ContactsByClientId.TryGetValue(id, out var clientContacts))
+                contacts = clientContacts;
+            else if (snapshot.PortfolioByClientId.TryGetValue(id, out var client))
+                // Ficha de consulta únicamente. No agrega un teléfono ni una relación al cliente.
+                contacts = [new ContactRecord(client.ClientId, "", "", "", client.ClientName,
+                    client.Product, client.TotalBalance, client.Status, "Cartera")];
+            else return [];
         }
 
         return contacts.Select(contact =>

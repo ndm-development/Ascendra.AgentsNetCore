@@ -88,6 +88,17 @@ public sealed class ExcelSnapshotStore(
             {
                 var directory = directoryOptions.Value.UsePostgres
                     ? await agentDirectory.GetAsync(cancellationToken) : null;
+                if (processingOptions.Value.UsePostgres)
+                {
+                    var metadata = await operationalProcessing.GetCurrentMetadataAsync(cancellationToken);
+                    var unchanged = metadata is not null
+                        && $"postgres:{metadata.SourceFingerprint}:{directory?.Version ?? "excel"}" == _lastFingerprint;
+                    if (unchanged)
+                    {
+                        Volatile.Write(ref _health, new DataHealth(true, "Corte disponible.", Current.LoadedAt, Current.Version));
+                        return;
+                    }
+                }
                 var operational = processingOptions.Value.UsePostgres
                     ? await operationalProcessing.GetCurrentAsync(cancellationToken)
                         ?? throw new InvalidOperationException("El proceso PostgreSQL todavía no ha publicado un corte válido.")

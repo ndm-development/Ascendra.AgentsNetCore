@@ -41,10 +41,10 @@ public sealed class OperationalProcessingWorker(
                         logger.LogInformation("Recuperación posterior al arranque disponible: {Run}; contactos {Contacts}; pagos {Payments}; promesas {Promises}.",
                             recovered.Id, recovered.Result.Contacts.Count, recovered.Result.Payments.Count, recovered.Result.Promises.Count);
                     }
-                    catch (OperationCanceledException) when (!stoppingToken.IsCancellationRequested)
+                    catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                     {
                         logger.LogWarning("La recuperación posterior al arranque se canceló porque el servicio está deteniéndose; se reintentará al volver a iniciar.");
-                        recoveryPending = true;
+                        break;
                     }
                     catch (Exception exception)
                     {

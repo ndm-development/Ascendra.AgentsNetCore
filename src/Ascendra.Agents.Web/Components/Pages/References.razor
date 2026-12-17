@@ -145,10 +145,17 @@ else if (Results.Count > 0)
                 <div><dt>Última promesa · Estatus</dt><dd>@(string.IsNullOrWhiteSpace(first.LatestPromiseStatus) ? "—" : DashboardQueries.PromiseStatusLabel(first.LatestPromiseStatus))</dd></div>
                 <div><dt>Agente asignado</dt><dd>@(string.IsNullOrWhiteSpace(first.AssignedAgent) ? "Sin asignar" : first.AssignedAgent)</dd></div>
             </dl>
-            <div class="table-wrap"><table><thead><tr><th>Teléfono</th><th>Referencia</th><th>Parentesco</th><th>Origen</th></tr></thead><tbody>
-                @foreach (var row in group.OrderBy(x => x.Contact.Phone).ThenBy(x => x.Contact.ReferenceName))
-                { <tr><td class="phone-cell"><a class="phone-cell__link" href="@PhoneLookupUrl(row.Contact.Phone)" title="Tipificar este teléfono">@row.Contact.Phone</a></td><td>@(string.IsNullOrWhiteSpace(row.Contact.ReferenceName) ? "—" : row.Contact.ReferenceName)</td><td>@(string.IsNullOrWhiteSpace(row.Contact.Relationship) ? "—" : row.Contact.Relationship)</td><td>@row.Contact.Source</td></tr> }
-            </tbody></table></div>
+            @if (string.IsNullOrWhiteSpace(contact.Phone))
+            {
+                <p>Este cliente aún no tiene teléfonos registrados.</p>
+            }
+            else
+            {
+                <div class="table-wrap"><table><thead><tr><th>Teléfono</th><th>Referencia</th><th>Parentesco</th><th>Origen</th></tr></thead><tbody>
+                    @foreach (var row in group.OrderBy(x => x.Contact.Phone).ThenBy(x => x.Contact.ReferenceName))
+                    { <tr><td class="phone-cell"><a class="phone-cell__link" href="@PhoneLookupUrl(row.Contact.Phone)" title="Tipificar este teléfono">@row.Contact.Phone</a></td><td>@(string.IsNullOrWhiteSpace(row.Contact.ReferenceName) ? "—" : row.Contact.ReferenceName)</td><td>@(string.IsNullOrWhiteSpace(row.Contact.Relationship) ? "—" : row.Contact.Relationship)</td><td>@row.Contact.Source</td></tr> }
+                </tbody></table></div>
+            }
 
             <section class="reference-additional" aria-label="Anexar número adicional">
                 <div class="reference-additional__heading">

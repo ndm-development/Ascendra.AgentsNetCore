@@ -126,6 +126,16 @@ public sealed class OperationalProcessingService(IOperationalProcessingRepositor
     public Task<OperationalProcessingRun?> GetCurrentAsync(CancellationToken cancellationToken = default) =>
         repository.ReadCurrentAsync(cancellationToken);
 
+    public Task<OperationalProcessingCurrent?> GetCurrentMetadataAsync(CancellationToken cancellationToken = default) =>
+        repository.ReadCurrentMetadataAsync(cancellationToken);
+
+    public async Task<bool> IsCurrentAsync(DateOnly cutoff, CancellationToken cancellationToken = default)
+    {
+        var current = await repository.ReadCurrentMetadataAsync(cancellationToken);
+        return current is not null && current.SourceFingerprint ==
+            $"{await repository.ReadSourceFingerprintAsync(cancellationToken)}:{OperationalProcessingRules.Version}:{cutoff:yyyyMMdd}";
+    }
+
     public async Task<OperationalProcessingRun> ProcessAsync(DateOnly cutoff, CancellationToken cancellationToken = default)
     {
         await _processingGate.WaitAsync(cancellationToken);

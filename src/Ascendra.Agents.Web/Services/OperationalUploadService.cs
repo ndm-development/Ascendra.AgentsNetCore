@@ -46,82 +46,74 @@ public sealed class OperationalUploadService(
         var actor = IdentityNormalization.AgentId(uploaderId);
         if (string.IsNullOrWhiteSpace(actor)) throw new InvalidOperationException("No se identificó a la persona que publica la carga.");
 
-        var total = Stopwatch.StartNew();
-        var results = new List<DataImportResult>();
-        foreach (var batch in preview.Batches)
-        {
-            var import = Stopwatch.StartNew();
-            results.Add(await ImportWithRetryAsync(batch with { UploadedBy = actor }, cancellationToken));
-            logger.LogInformation("Carga {Kind} {SourceKey}: {Rows} filas importadas en {ElapsedMs} ms.",
-                preview.Kind, batch.SourceKey, batch.Rows.Count, import.ElapsedMilliseconds);
-        }
+        Validate(preview.Kind, preview.Batches);
+        var batch = preview.Batches[0];
+        var import = Stopwatch.StartNew();
+        var result = await ImportWithRetryAsync(batch with { UploadedBy = actor }, cancellationToken);
+        if (!result.Current)
+            throw new InvalidOperationException("Este archivo corresponde a una versión anterior ya sustituida. Se conservó la versión más reciente.");
 
-        // La importación ya quedó confirmada en PostgreSQL. El recálculo puede
-        // tocar cientos de miles de filas y no debe mantener abierta la
-        // petición de Blazor ni bloquear la siguiente carga mientras termina.
-        _ = RecalculateInBackgroundAsync(preview, actor, results);
-        var current = await ReadCurrentForReceiptAsync();
-        var counts = current?.Counts ?? new OperationalProcessingCounts(0, 0, 0, 0);
-        logger.LogInformation("Carga {Kind}: lotes publicados; recálculo enviado a segundo plano.", preview.Kind);
-        return new OperationalUploadResult(preview.Kind, preview.FileName, results, current?.Id ?? Guid.Empty,
-            counts.Portfolio, counts.Contacts, counts.Payments, counts.Promises, true);
+        logger.LogInformation("Carga {Kind} {SourceKey}: {Rows} filas verificadas en {ElapsedMs} ms. Lote nuevo: {Imported}.",
+            preview.Kind, batch.SourceKey, result.Rows, import.ElapsedMilliseconds, result.Imported);
+
+        // El trabajo conserva sólo los identificadores. La pantalla recibe la
+        // confirmación del lote y puede observar por separado el fin del corte.
+        var completion = RecalculateInBackgroundAsync(preview.Kind, actor, result.AffectedClientIds ?? [],
+            result.Rows, result.Imported);
+        return new(preview.FileName, result.Rows, result.Imported, completion);
     }
 
-    private async Task RecalculateInBackgroundAsync(OperationalUploadPreview preview, string actor,
-        IReadOnlyList<DataImportResult> results)
+    private async Task<OperationalUploadOutcome> RecalculateInBackgroundAsync(OperationalUploadKind kind, string actor,
+        IReadOnlyList<string> clientIds, int rows, bool imported)
     {
-        using var lifetimeCancellation = CancellationTokenSource.CreateLinkedTokenSource(applicationLifetime.ApplicationStopping);
-        var cancellationToken = lifetimeCancellation.Token;
+        var cancellationToken = applicationLifetime.ApplicationStopping;
         var processingStopwatch = Stopwatch.StartNew();
-        var canProcessPaymentsIncrementally = preview.Kind == OperationalUploadKind.Payments;
-        var canProcessReferencesIncrementally = preview.Kind == OperationalUploadKind.References;
+        var canProcessPaymentsIncrementally = kind == OperationalUploadKind.Payments;
+        var canProcessReferencesIncrementally = kind == OperationalUploadKind.References;
         var mode = canProcessPaymentsIncrementally ? "recálculo dirigido de pagos"
             : canProcessReferencesIncrementally ? "recálculo dirigido de referencias"
             : "recálculo completo";
-        logger.LogInformation("Carga {Kind}: inicia {Mode} en segundo plano después de importar {Rows} filas.",
-            preview.Kind, mode, preview.Batches.Sum(batch => batch.Rows.Count));
         try
         {
+            if (!imported && await processing.IsCurrentAsync(OperationalClock.Date(DateTimeOffset.UtcNow), cancellationToken))
+                return new(null, null);
+            logger.LogInformation("Carga {Kind}: inicia {Mode} para {Rows} filas.", kind, mode, rows);
             var run = canProcessPaymentsIncrementally
-                ? await ProcessPaymentsWithRetryAsync(ClientIds(preview.Batches, results), cancellationToken)
+                ? await ProcessPaymentsWithRetryAsync(clientIds, cancellationToken)
                 : canProcessReferencesIncrementally
                     ? await ProcessWithRetryAsync(
                         () => processing.ProcessReferencesIncrementallyAsync(OperationalClock.Date(DateTimeOffset.UtcNow),
-                            ClientIds(preview.Batches, results), cancellationToken),
+                            clientIds, cancellationToken),
                         "referencias", cancellationToken)
                     : await ProcessWithRetryAsync(
                         () => processing.ProcessAsync(OperationalClock.Date(DateTimeOffset.UtcNow), cancellationToken),
                         "cartera", cancellationToken);
-            logger.LogInformation("Carga {Kind}: {Mode} terminado en {ProcessingMs} ms.",
-                preview.Kind, mode, processingStopwatch.ElapsedMilliseconds);
-            if (preview.Kind == OperationalUploadKind.Portfolio)
+            logger.LogInformation("Carga {Kind}: {Mode} terminado en {ProcessingMs} ms. Corte {RunId}, {Payments} pagos, {Portfolio} clientes.",
+                kind, mode, processingStopwatch.ElapsedMilliseconds, run.Id, run.Counts.Payments, run.Counts.Portfolio);
+            if (kind == OperationalUploadKind.Portfolio)
             {
-                var removedFromAssignment = await assignments.ReconcileWithActivePortfolioAsync(actor, cancellationToken);
-                if (removedFromAssignment > 0)
-                    logger.LogInformation("La cartera diaria retiró {Accounts} cuenta(s) inactivas de asignación manual.", removedFromAssignment);
+                try
+                {
+                    var removed = await assignments.ReconcileWithActivePortfolioAsync(actor, cancellationToken);
+                    logger.LogInformation("Cartera: {Accounts} cuenta(s) inactivas retiradas de asignación manual.", removed);
+                }
+                catch (Exception exception)
+                {
+                    logger.LogError(exception, "Cartera actualizada, falló la conciliación de asignaciones.");
+                    return new(run.Counts, "La cartera se actualizó, pero falló la conciliación de asignaciones.");
+                }
             }
-            logger.LogInformation("Carga {Kind}: {Mode} {ProcessingMs} ms; cartera {Portfolio}, contactos {Contacts}, pagos {Payments}, promesas {Promises}.",
-                preview.Kind, mode, processingStopwatch.ElapsedMilliseconds,
-                run.Counts.Portfolio, run.Counts.Contacts, run.Counts.Payments, run.Counts.Promises);
+            return new(run.Counts, null);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            logger.LogWarning("Carga {Kind}: el {Mode} se canceló porque el servicio está deteniéndose; la carga queda publicada y se reintentará al volver a iniciar.", preview.Kind, mode);
+            logger.LogWarning("Carga {Kind}: recálculo interrumpido al detener el servicio.", kind);
+            return new(null, "El archivo se guardó. Se interrumpió el recálculo al reiniciar el servicio.");
         }
         catch (Exception exception)
         {
-            logger.LogError(exception, "Carga {Kind}: falló el {Mode} en segundo plano; la carga queda publicada.", preview.Kind, mode);
-        }
-    }
-
-    private async Task<OperationalProcessingRun?> ReadCurrentForReceiptAsync()
-    {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        try { return await processing.GetCurrentAsync(timeout.Token); }
-        catch (Exception exception) when (exception is NpgsqlException or TimeoutException or OperationCanceledException)
-        {
-            logger.LogWarning(exception, "No se pudo leer el corte anterior para mostrar el comprobante de la carga.");
-            return null;
+            logger.LogError(exception, "Carga {Kind}: falló el {Mode} después de guardar el lote.", kind, mode);
+            return new(null, "El archivo se guardó, pero falló el recálculo. Selecciona «Todo» y pulsa «Recalcular corte».");
         }
     }
 
@@ -146,8 +138,8 @@ public sealed class OperationalUploadService(
             catch (PostgresException exception)
             {
                 logger.LogError(exception,
-                    "No se pudo publicar la carga {Dataset}/{SourceKey}. SQLSTATE {SqlState}; detalle: {Detail}; restricción: {Constraint}.",
-                    batch.Dataset, batch.SourceKey, exception.SqlState, exception.Detail, exception.ConstraintName);
+                    "No se pudo publicar la carga {Dataset}/{SourceKey}. SQLSTATE {SqlState}; restricción: {Constraint}.",
+                    batch.Dataset, batch.SourceKey, exception.SqlState, exception.ConstraintName);
                 throw;
             }
         }
@@ -157,10 +149,19 @@ public sealed class OperationalUploadService(
     {
         if (batches.Count == 0 || batches.Any(batch => batch.Rows.Count == 0))
             throw new InvalidDataException("El archivo no contiene filas de datos para publicar.");
-        if (kind != OperationalUploadKind.Payments) return;
         if (batches.Count != 1)
-            throw new InvalidDataException("Un archivo de pagos debe contener una sola semana y un solo año.");
+            throw new InvalidDataException("Publica un solo lote por archivo. Los pagos deben corresponder a una sola semana y año.");
         var batch = batches[0];
+        if (batch.Dataset != SourceFor(kind).Dataset || !batch.Columns.Any(column => column.Name == "cliente_unico"))
+            throw new InvalidDataException("Verifica el tipo de archivo y la columna CLIENTE_UNICO antes de publicar.");
+        if (kind != OperationalUploadKind.Payments) return;
+        if (!batch.Columns.Any(column => column.Name == "recuperacion_por_gestion"))
+            throw new InvalidDataException("Falta la columna de recuperación por gestión.");
+        var week = batch.Columns.ToList().FindIndex(column => column.Name == "semana");
+        var fileWeek = batch.Columns.ToList().FindIndex(column => column.Name == "semana_archivo");
+        if (week < 0 || fileWeek < 0 || batch.Rows.Any(row => row.Values[fileWeek] is not int expected
+            || expected is < 1 or > 53 || !Equals(row.Values[week], expected)))
+            throw new InvalidDataException("La semana de los pagos debe coincidir con la del nombre del archivo.");
         var year = batch.Columns.ToList().FindIndex(column => column.Name == "anio");
         if (year < 0 || batch.Rows.Any(row => row.Values[year] is null))
             throw new InvalidDataException("Cada pago debe incluir un Año válido para separar correctamente el histórico semanal.");
@@ -172,23 +173,6 @@ public sealed class OperationalUploadService(
     {
         var index = batch.Columns.ToList().FindIndex(column => column.Name == "recuperacion_por_gestion");
         return index < 0 ? null : batch.Rows.Sum(row => row.Values[index] as decimal? ?? 0m);
-    }
-
-    private static IReadOnlyList<string> ClientIds(IReadOnlyList<DataImportBatch> batches,
-        IReadOnlyList<DataImportResult> results)
-    {
-        var clients = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var result in results)
-        foreach (var clientId in result.AffectedClientIds ?? [])
-            if (!string.IsNullOrWhiteSpace(clientId)) clients.Add(clientId.Trim().ToUpperInvariant());
-        foreach (var batch in batches)
-        {
-            var column = batch.Columns.ToList().FindIndex(value => value.Name == "cliente_unico");
-            if (column < 0) throw new InvalidDataException("Cada pago debe incluir CLIENTE_UNICO.");
-            foreach (var row in batch.Rows)
-                clients.Add((row.Values[column]?.ToString() ?? string.Empty).Trim().ToUpperInvariant());
-        }
-        return clients.ToArray();
     }
 
     private async Task<OperationalProcessingRun> ProcessPaymentsWithRetryAsync(IReadOnlyList<string> clientIds,
@@ -237,6 +221,7 @@ public sealed record OperationalUploadPreview(OperationalUploadKind Kind, string
 
 public sealed record OperationalUploadBatchSummary(string SourceKey, int Rows, int IssueRows, decimal? Recovery);
 
-public sealed record OperationalUploadResult(OperationalUploadKind Kind, string FileName,
-    IReadOnlyList<DataImportResult> Results, Guid ProcessingRunId, int PortfolioRows, int ContactRows,
-    int PaymentRows, int PromiseRows, bool ProcessingPending = false);
+public sealed record OperationalUploadResult(string FileName, int Rows, bool Imported,
+    Task<OperationalUploadOutcome> Completion);
+
+public sealed record OperationalUploadOutcome(OperationalProcessingCounts? Counts, string? Error);

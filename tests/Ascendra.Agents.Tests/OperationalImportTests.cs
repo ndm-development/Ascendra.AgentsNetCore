@@ -310,6 +310,8 @@ public sealed class OperationalImportTests
         await using var source = NpgsqlDataSource.Create(test.ConnectionString);
         await using (var initialized = await test.Database.OpenConnectionAsync()) { }
         var imports = new OperationalImportService(new PostgresOperationalImportRepository(source));
+        await imports.ImportAsync(new("referencias", "referencias", "Referencias.xlsx", "Dashboard", "empty-refs",
+            [new("cliente_unico", "CLIENTE_UNICO", ImportValueType.Text)], []));
         var paymentColumns = new[]
         {
             new ImportColumn("cliente_unico", "Cliente_Unico", ImportValueType.Text),

@@ -10,8 +10,16 @@ public sealed class PostgresOperationalImportRepository : IOperationalImportRepo
 {
     private readonly NpgsqlDataSource? _dataSource;
     private readonly PostgresDatabase? _database;
+    private readonly bool _allowSchemaChanges;
 
-    public PostgresOperationalImportRepository(NpgsqlDataSource dataSource) => _dataSource = dataSource;
+    // El importador de consola prepara fuentes nuevas; la pantalla web sólo
+    // publica datos sobre el esquema previamente aprovisionado.
+    public PostgresOperationalImportRepository(NpgsqlDataSource dataSource)
+    {
+        _dataSource = dataSource;
+        _allowSchemaChanges = true;
+    }
+
     public PostgresOperationalImportRepository(PostgresDatabase database) => _database = database;
 
     public async Task<DataImportResult> ImportAsync(DataImportBatch batch, CancellationToken cancellationToken = default)
@@ -28,38 +36,47 @@ public sealed class PostgresOperationalImportRepository : IOperationalImportRepo
             await command.ExecuteNonQueryAsync(cancellationToken);
         }
         await Execute("SET LOCAL lock_timeout = '5s'; SELECT pg_advisory_xact_lock(831731, 2);");
-        await Execute(OperationalImportSchema.Sql);
-        // Registrar esta migración sólo si el registro del CRM ya existe; el importador también funciona en una base vacía.
-        await Execute("""
-            DO $$ BEGIN
-                IF to_regclass('public.application_schema_migrations') IS NOT NULL THEN
-                    INSERT INTO public.application_schema_migrations (migration_id, applied_at)
-                    VALUES ('2026-11-27-02-operational-imports', now()) ON CONFLICT DO NOTHING;
-                END IF;
-            END $$;
-            """);
-        await Execute($"""
-            CREATE TABLE IF NOT EXISTS public.{Quote(table)} (
-                _id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-                _lote_id uuid NULL REFERENCES crm_import_lotes(id_lote),
-                _fila_origen integer NULL,
-                _incidencias jsonb NULL,
-                UNIQUE (_lote_id, _fila_origen)
-            );
-            """);
+        if (!await RelationExistsAsync(connection, transaction, "crm_import_lotes", cancellationToken))
+        {
+            RequireSchemaChanges();
+            await Execute(OperationalImportSchema.Sql);
+        }
+        var lotColumns = await ExistingColumnsAsync(connection, transaction, "crm_import_lotes", cancellationToken);
+        if (!lotColumns.Contains("cargado_por"))
+        {
+            RequireSchemaChanges();
+            await Execute("ALTER TABLE crm_import_lotes ADD COLUMN cargado_por text NULL;");
+        }
+        if (!await RelationExistsAsync(connection, transaction, table, cancellationToken))
+        {
+            RequireSchemaChanges();
+            await Execute($"""
+                CREATE TABLE IF NOT EXISTS public.{Quote(table)} (
+                    _id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                    _lote_id uuid NULL REFERENCES crm_import_lotes(id_lote),
+                    _fila_origen integer NULL,
+                    _incidencias jsonb NULL,
+                    UNIQUE (_lote_id, _fila_origen)
+                );
+                """);
+        }
         var existingColumns = await ExistingColumnsAsync(connection, transaction, table, cancellationToken);
         var missingColumns = batch.Columns.Where(column => !existingColumns.Contains(column.Name)).ToArray();
         if (missingColumns.Length > 0)
         {
+            RequireSchemaChanges();
             await Execute(string.Join('\n', missingColumns.Select(column =>
                 $"ALTER TABLE public.{Quote(table)} ADD COLUMN {Quote(column.Name)} {SqlType(column.Type)} NULL;")));
         }
         await ValidateSchemaAsync(connection, transaction, table, batch.Columns, cancellationToken);
-        await EnsureClientIndexAsync(connection, transaction, table, batch.Columns, Execute, cancellationToken);
-        if (!await RelationExistsAsync(connection, transaction, table + "_vigentes", cancellationToken))
+        if (_allowSchemaChanges)
+            await EnsureClientIndexAsync(connection, transaction, table, batch.Columns, Execute, cancellationToken);
+        var viewColumns = await ExistingColumnsAsync(connection, transaction, table + "_vigentes", cancellationToken);
+        if (viewColumns.Count == 0 || batch.Columns.Any(column => !viewColumns.Contains(column.Name)))
         {
+            RequireSchemaChanges();
             await Execute($"""
-                CREATE VIEW public.{Quote(table + "_vigentes")} AS
+                CREATE OR REPLACE VIEW public.{Quote(table + "_vigentes")} AS
                 SELECT lote.archivo_origen AS _archivo_origen, lote.hoja_origen AS _hoja_origen,
                     lote.cargado_en AS _cargado_en, fila.*
                 FROM public.{Quote(table)} fila JOIN crm_import_lotes lote ON fila._lote_id = lote.id_lote
@@ -167,6 +184,12 @@ public sealed class PostgresOperationalImportRepository : IOperationalImportRepo
         await transaction.CommitAsync(cancellationToken);
         return new(batch.Dataset, batch.SourceKey, batch.Rows.Count, Imported: true, Current: true,
             replacesCurrent, affectedClientIds);
+    }
+
+    private void RequireSchemaChanges()
+    {
+        if (!_allowSchemaChanges)
+            throw new InvalidOperationException("El archivo no coincide con las columnas habilitadas para esta carga. No se modificó el esquema ni el lote vigente; revisa el formato del archivo.");
     }
 
     private static async Task<IReadOnlyList<string>> ClientIdsForSourceAsync(NpgsqlConnection connection,
