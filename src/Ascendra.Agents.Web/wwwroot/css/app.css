@@ -2512,3 +2512,13 @@ th, td { padding: 10px 12px; }
 .weekly-pulse {
   background:linear-gradient(130deg,var(--glass-top),var(--glass-bottom));
 }
+
+/* Los filtros de recuperación comparten la misma superficie que las tarjetas;
+   no necesitan una capa translúcida ni un contexto de pintura separado. */
+.recovery-filter-card {
+  isolation:auto;
+  contain:none;
+  -webkit-backdrop-filter:blur(19px) saturate(135%);
+  backdrop-filter:blur(19px) saturate(135%);
+  background:linear-gradient(130deg,var(--glass-top),var(--glass-bottom));
+}
