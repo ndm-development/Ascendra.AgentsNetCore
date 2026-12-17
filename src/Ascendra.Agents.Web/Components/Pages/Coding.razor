@@ -31,7 +31,7 @@
     }
     else
     {
-        <section class="coding-console__filters glass-card" aria-label="Filtros de codificación">
+        <section class="coding-console__filters glass-card" aria-label="Filtros de codificación" @onclick="CloseFilterMenu">
             <div class="field coding-console__client-filter">
                 <label for="coding-client">Cliente único</label>
                 <input id="coding-client" value="@ClientQuery" @oninput="OnClientQueryChangedAsync" placeholder="Buscar cliente único" autocomplete="off" />
@@ -65,25 +65,10 @@
                 </datalist>
             </div>
             <div class="field">
-                <label for="coding-outcome">Tipificación</label>
-                <select id="coding-outcome" @bind="SelectedOutcome" @bind:after="ResetPage">
-                    <option value="">Todas las tipificaciones</option>
-                    @foreach (var outcome in OutcomeOptions)
-                    {
-                        <option value="@outcome.Value">@outcome.Label</option>
-                    }
-                </select>
+                <AnalysisMultiSelect Id="coding-outcome" Label="Tipificación" Options="@OutcomeFilterOptions" OptionLabels="@OutcomeLabels" Selected="@SelectedOutcomes" SelectedChanged="UpdateOutcomes" OpenMenuId="@_openFilterId" OpenMenuIdChanged="SetOpenFilter" />
             </div>
             <div class="field compact-field">
-                <label for="coding-channel">Canal</label>
-                <select id="coding-channel" @bind="SelectedChannel" @bind:after="ResetPage">
-                    <option value="">Todos los canales</option>
-                    @foreach (var channel in Dispositions.Channels)
-                    {
-                        <option value="@channel">@channel</option>
-                    }
-                    <option value="Sin canal">Sin canal</option>
-                </select>
+                <AnalysisMultiSelect Id="coding-channel" Label="Canal" Options="@ChannelOptions" Selected="@SelectedChannels" SelectedChanged="UpdateChannels" OpenMenuId="@_openFilterId" OpenMenuIdChanged="SetOpenFilter" />
             </div>
             <div class="field compact-field">
                 <label for="coding-client-status">Estatus del cliente</label>
@@ -194,11 +179,12 @@
     private DateOnly? EndDate { get; set; }
     private string AgentIdQuery { get; set; } = string.Empty;
     private string AgentQuery { get; set; } = string.Empty;
-    private string SelectedOutcome { get; set; } = string.Empty;
-    private string SelectedChannel { get; set; } = string.Empty;
+    private string[] SelectedOutcomes { get; set; } = [];
+    private string[] SelectedChannels { get; set; } = [];
     private string SelectedClientStatus { get; set; } = string.Empty;
     private string PhoneQuery { get; set; } = string.Empty;
     private int Page { get; set; } = 1;
+    private string? _openFilterId;
     private IReadOnlyList<MonitorRow> FilteredRows { get; set; } = [];
 
     private bool IsHistoryView => !string.IsNullOrWhiteSpace(HistoryClientId)
@@ -221,6 +207,11 @@
         .SelectMany(category => category.Results.Select(result => new OutcomeOption(
             $"{category.Name}|{result}",
             $"{category.Name} · {result}")));
+
+    private IReadOnlyList<string> OutcomeFilterOptions => OutcomeOptions.Select(option => option.Value).ToArray();
+    private IReadOnlyDictionary<string, string> OutcomeLabels => OutcomeOptions
+        .ToDictionary(option => option.Value, option => option.Label, StringComparer.OrdinalIgnoreCase);
+    private IReadOnlyList<string> ChannelOptions => Dispositions.Channels.Append("Sin canal").ToArray();
 
     private IEnumerable<string> AgentOptions => Summaries
         .Select(summary => summary.AgentName)
@@ -247,8 +238,8 @@
             AddQuery(query, "end", EndDate?.ToString("yyyy-MM-dd"));
             AddQuery(query, "agentId", AgentIdQuery);
             AddQuery(query, "agent", AgentQuery);
-            AddQuery(query, "outcome", SelectedOutcome);
-            AddQuery(query, "channel", SelectedChannel);
+            AddQueries(query, "outcome", SelectedOutcomes);
+            AddQueries(query, "channel", SelectedChannels);
             AddQuery(query, "clientStatus", SelectedClientStatus);
             AddQuery(query, "phone", PhoneQuery);
             return query.Count == 0 ? "/exports/codificacion" : $"/exports/codificacion?{string.Join('&', query)}";
@@ -324,15 +315,31 @@
         EndDate = null;
         AgentIdQuery = string.Empty;
         AgentQuery = string.Empty;
-        SelectedOutcome = string.Empty;
-        SelectedChannel = string.Empty;
+        SelectedOutcomes = [];
+        SelectedChannels = [];
         SelectedClientStatus = string.Empty;
         PhoneQuery = string.Empty;
         HistoryClientId = null;
         ClientHistory = [];
         Page = 1;
+        _openFilterId = null;
         RefreshFilteredRows();
     }
+
+    private void UpdateOutcomes(string[] values)
+    {
+        SelectedOutcomes = values;
+        ResetPage();
+    }
+
+    private void UpdateChannels(string[] values)
+    {
+        SelectedChannels = values;
+        ResetPage();
+    }
+
+    private void SetOpenFilter(string? id) => _openFilterId = id;
+    private void CloseFilterMenu() => _openFilterId = null;
 
     private void ResetPage()
     {
@@ -350,8 +357,8 @@
                 && (EndDate is null || OperationalClock.Date(row.RecordedAt) <= EndDate)
                 && Contains(row.AgentId, AgentIdQuery)
                 && Contains(row.AgentName, AgentQuery)
-                && (string.IsNullOrWhiteSpace(SelectedOutcome) || OutcomeValue(row) == SelectedOutcome)
-                && (string.IsNullOrWhiteSpace(SelectedChannel) || row.Channel.Equals(SelectedChannel, StringComparison.OrdinalIgnoreCase))
+                && (SelectedOutcomes.Length == 0 || SelectedOutcomes.Contains(OutcomeValue(row), StringComparer.OrdinalIgnoreCase))
+                && (SelectedChannels.Length == 0 || SelectedChannels.Contains(row.Channel, StringComparer.OrdinalIgnoreCase))
                 && Contains(row.Phone, PhoneQuery))
             .OrderByDescending(row => row.RecordedAt)
             .ToArray();
@@ -359,6 +366,10 @@
     private static void AddQuery(ICollection<string> query, string name, string? value)
     {
         if (!string.IsNullOrWhiteSpace(value)) query.Add($"{name}={Uri.EscapeDataString(value.Trim())}");
+    }
+    private static void AddQueries(ICollection<string> query, string name, IEnumerable<string> values)
+    {
+        foreach (var value in values.Where(value => !string.IsNullOrWhiteSpace(value))) AddQuery(query, name, value);
     }
     private static bool Contains(string value, string query) => string.IsNullOrWhiteSpace(query)
         || value.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase);

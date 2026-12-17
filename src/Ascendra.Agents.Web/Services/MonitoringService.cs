@@ -204,7 +204,10 @@ public sealed class MonitoringService(
                     // Arreglo intencional: charts.js aplica la paleta de la
                     // apariencia elegida, incluido el acabado Kintsugi.
                     color = values.Select(_ => color).ToArray(),
-                    line = new { color = "rgba(255,255,255,.58)", width = 1 },
+                    // No borde blanco al entrar en la barra: Plotly realza el
+                    // elemento bajo el puntero y ese borde se percibía como
+                    // una barra adicional en los temas claros.
+                    line = new { color = "rgba(255,255,255,0)", width = 0 },
                     cornerradius = 6,
                 },
                 hovertemplate = "<b>%{y}</b><br>%{x} registros<extra></extra>",
@@ -241,7 +244,7 @@ public sealed class MonitoringService(
                     name = "Gestionadas",
                     x = visible.Select(item => item.ManagedCount).ToArray(),
                     y = labels,
-                    marker = new { color = "#1f9b72" },
+                    marker = new { color = "#1f9b72", line = new { width = 0 } },
                     hovertemplate = "<b>%{y}</b><br>Gestionadas: %{x}<extra></extra>",
                 },
                 new
@@ -251,7 +254,7 @@ public sealed class MonitoringService(
                     name = "Sin gestión",
                     x = visible.Select(item => item.PendingCount).ToArray(),
                     y = labels,
-                    marker = new { color = "#b8c4d1" },
+                    marker = new { color = "#b8c4d1", line = new { width = 0 } },
                     hovertemplate = "<b>%{y}</b><br>Sin gestión: %{x}<extra></extra>",
                 },
             ],

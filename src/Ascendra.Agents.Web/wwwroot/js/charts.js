@@ -35,6 +35,10 @@ window.ascendraCharts = {
       target.__ascendraPlotlyClick = event => {
         const point = event?.points?.[0];
         if (!point) return;
+        // Un clic no debe dejar la capa de hover pegada sobre la barra:
+        // Plotly puede conservarla hasta el siguiente movimiento del puntero.
+        try { window.Plotly?.Fx?.unhover?.(target); }
+        catch (_) { /* La gráfica pudo cambiar durante el clic. */ }
         const x = point.x == null ? '' : String(point.x);
         const traceName = point.data?.name ?? point.fullData?.name ?? '';
         dotNetReference.invokeMethodAsync('OnPlotlyClick', { x, traceName: String(traceName) })

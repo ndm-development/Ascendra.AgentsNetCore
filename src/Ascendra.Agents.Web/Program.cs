@@ -531,8 +531,8 @@ app.MapGet("/exports/codificacion", async (
     DateOnly? end,
     string? agentId,
     string? agent,
-    string? outcome,
-    string? channel,
+    string[]? outcome,
+    string[]? channel,
     string? clientStatus,
     string? phone) =>
 {
@@ -550,6 +550,8 @@ app.MapGet("/exports/codificacion", async (
                 entry.Category, entry.Result, entry.Channel, entry.Phone))
             .ToArray();
     var isHistoryExport = exactClient is not null;
+    var selectedOutcomes = (outcome ?? []).Where(value => !string.IsNullOrWhiteSpace(value)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    var selectedChannels = (channel ?? []).Where(value => !string.IsNullOrWhiteSpace(value)).ToHashSet(StringComparer.OrdinalIgnoreCase);
     var filtered = source
         .Where(row => (isHistoryExport || Contains(row.ClientId, client))
             && dispositions.MatchesClientStatus(row.ClientId, clientStatus)
@@ -557,10 +559,8 @@ app.MapGet("/exports/codificacion", async (
             && (end is null || OperationalClock.Date(row.RecordedAt) <= end)
             && Contains(row.AgentId, agentId)
             && Contains(row.AgentName, agent)
-            && (string.IsNullOrWhiteSpace(outcome)
-                || string.Equals($"{row.Category}|{row.Result}", outcome, StringComparison.OrdinalIgnoreCase))
-            && (string.IsNullOrWhiteSpace(channel)
-                || string.Equals(row.Channel, channel, StringComparison.OrdinalIgnoreCase))
+            && (selectedOutcomes.Count == 0 || selectedOutcomes.Contains($"{row.Category}|{row.Result}"))
+            && (selectedChannels.Count == 0 || selectedChannels.Contains(row.Channel))
             && Contains(row.Phone, phone))
         .OrderByDescending(row => row.RecordedAt)
         .ToArray();
