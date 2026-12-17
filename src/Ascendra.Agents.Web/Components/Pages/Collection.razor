@@ -35,7 +35,7 @@
         }
         <div class="collection-filter"><label for="collection-status">Estatus del agente</label><select id="collection-status" @bind="_status"><option value="all">Activos e inactivos</option><option value="active">Activos</option><option value="inactive">Inactivos</option></select></div>
         <AnalysisMultiSelect Id="collection-concepts" Label="Concepto" Options="@PaymentConceptOptions(baseScope)" @bind-Selected="_selectedConcepts" OpenMenuId="@_openFilterMenu" OpenMenuIdChanged="SetFilterMenu" Searchable="true" />
-        <a class="collection-download" href="@ExportUrl" download>↓ Descargar Excel</a>
+        <a class="collection-download" href="@ExportUrl" download="@ExportFileName">↓ Descargar Excel</a>
     </section>
 
     <section class="collection-card glass-card">
@@ -111,6 +111,9 @@
     private IReadOnlyList<string> _conceptOptionsCache = [];
 
     private string ExportUrl => $"{Navigation.BaseUri.TrimEnd('/')}/exports/team/collection?week={_week}&status={Uri.EscapeDataString(_status)}&view={Uri.EscapeDataString(_view)}&weeks={Uri.EscapeDataString(string.Join(',', _selectedWeekValues.Select(value => value.TrimStart('S', 's'))))}&concepts={Uri.EscapeDataString(string.Join(',', _selectedConcepts))}";
+    private string ExportFileName => string.Equals(_view, "weekly", StringComparison.OrdinalIgnoreCase)
+        ? "comparativo_semanal.xlsx"
+        : $"cobranza_semana_{_week}.xlsx";
 
     protected override void OnInitialized() => Snapshots.Changed += HandleSnapshotChanged;
 
