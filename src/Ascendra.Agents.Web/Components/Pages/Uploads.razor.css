@@ -177,7 +177,7 @@
     font-weight: 620;
 }
 
-.uploads-file-picker input {
+.uploads-file-picker ::deep input {
     position: absolute;
     inset: 0;
     width: 100%;
@@ -193,7 +193,7 @@
     transform: none;
 }
 
-.uploads-file-picker--disabled input {
+.uploads-file-picker--disabled ::deep input {
     cursor: wait;
 }
 
