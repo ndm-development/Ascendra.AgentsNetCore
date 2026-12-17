@@ -175,10 +175,42 @@
         var annotations = rows.SelectMany((row, rowIndex) => time.Select((label, columnIndex) =>
         {
             var value = z[rowIndex][columnIndex];
-            var color = maxValue > 0d && value / maxValue > .55d ? "#13233a" : "#ffffff";
+            var color = HeatmapAnnotationColor(value, maxValue);
             return (object)new { x = label, y = useSeriesLabel(row), text = text[rowIndex][columnIndex], showarrow = false, font = new { color, size = 10 } };
         })).ToArray();
-        return new ChartModel([new { type = "heatmap", z, x = time, y = rows.Select(useSeriesLabel).ToArray(), colorscale = "Blues", hovertemplate = "%{y}<br>%{x}<br>Cobranza: $%{z:,.2f}<extra></extra>" }], Layout("Matriz temporal de cobranza", Math.Max(430, 170 + rows.Length * 24), false, currencyAxis: false, annotations));
+        return new ChartModel([new
+        {
+            type = "heatmap",
+            z,
+            x = time,
+            y = rows.Select(useSeriesLabel).ToArray(),
+            colorscale = TemporalHeatmapColors,
+            zmin = 0d,
+            zmax = Math.Max(maxValue, 1d),
+            xgap = 3,
+            ygap = 3,
+            colorbar = new { title = "Cobranza", thickness = 12 },
+            hovertemplate = "%{y}<br>%{x}<br>Cobranza: $%{z:,.2f}<extra></extra>"
+        }], Layout("Matriz temporal de cobranza", Math.Max(430, 170 + rows.Length * 24), false, currencyAxis: false, annotations));
+    }
+
+    // Cero queda neutro para no competir con los importes. La progresión usa
+    // rojo para valores bajos, ámbar para el tramo medio y verde para los
+    // importes altos, que resulta más legible que una escala azul única.
+    private static readonly object[][] TemporalHeatmapColors =
+    [
+        [0d, "#eef1f2"],
+        [.08d, "#f5d8d2"],
+        [.25d, "#df9b8d"],
+        [.5d, "#f1c75b"],
+        [.75d, "#8fc99a"],
+        [1d, "#2f8f6b"]
+    ];
+
+    private static string HeatmapAnnotationColor(double value, double maximum)
+    {
+        var ratio = maximum > 0d ? value / maximum : 0d;
+        return ratio >= .62d ? "#ffffff" : "#26343b";
     }
 
     private static readonly string[] ChartColors = ["#2878d4", "#1c8b75", "#7567c7", "#c4773d", "#4d9bbd", "#bb5f79"];
