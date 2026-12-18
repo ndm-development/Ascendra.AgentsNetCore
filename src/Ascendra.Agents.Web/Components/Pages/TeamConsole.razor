@@ -8,6 +8,7 @@
 @inject DashboardQueries Queries
 @inject EphemeralChatService Chat
 @inject PromiseRegistrationService PromiseRegistrations
+@inject PaymentPromiseValidationService PaymentPromiseValidations
 @inject ExcelSnapshotStore Snapshots
 @inject IJSRuntime JS
 @inject NavigationManager Navigation
@@ -290,6 +291,64 @@
             <button type="button" class="secondary-button filter-reset" @onclick="ClearFilters">Limpiar filtros</button>
         </section>
 
+        @if (ActiveSection == TeamSection.Payments && CanReviewPaymentValidation)
+        {
+            <section class="table-card glass-card team-console__validation" aria-label="Validaciones de pagos y promesas">
+                <div class="result-heading">
+                    <div><p class="eyebrow">CONTROL ADMINISTRATIVO</p><h2>Pagos y promesas · Validación</h2></div>
+                    <div class="collection-export-actions"><p>@PendingPaymentValidations.Count pendientes</p><button type="button" class="secondary-button" @onclick="LoadPaymentValidationsAsync" disabled="@IsPaymentValidationsLoading">@(IsPaymentValidationsLoading ? "Actualizando…" : "Actualizar")</button></div>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(PaymentValidationError))
+                {
+                    <p class="lookup-notice lookup-notice--error">@PaymentValidationError</p>
+                }
+                @if (IsPaymentValidationsLoading && PendingPaymentValidations.Count == 0)
+                {
+                    <p class="team-console__validation-empty">Revisando pagos atribuidos a promesas…</p>
+                }
+                else if (PendingPaymentValidations.Count == 0)
+                {
+                    <p class="team-console__validation-empty">No hay pagos pendientes de validación.</p>
+                }
+                else
+                {
+                    <div class="table-wrap"><table><thead><tr><th>Estado</th><th>Pago</th><th>Promesa</th><th>Cliente</th><th>Agente</th><th>Motivo</th><th></th></tr></thead><tbody>
+                        @foreach (var validation in PendingPaymentValidations)
+                        {
+                            <tr>
+                                <td><span class="promise-status @(validation.Status == PaymentPromiseValidationStatuses.PendingHour ? "promise-status--neutral" : "promise-status--failed")">@validation.Status</span></td>
+                                <td>@(validation.ReceivedAtLocal?.ToString("dd/MM/yyyy · HH:mm") ?? "Sin hora")<small>@DashboardQueries.Currency(validation.Recovery)</small></td>
+                                <td>@validation.PromiseVisibleId<small>@(validation.PromiseCreatedAt is null ? "—" : PaymentPromiseValidationService.FormatMexico(validation.PromiseCreatedAt.Value))</small></td>
+                                <td>@validation.ClientId<small>@validation.ClientName</small></td>
+                                <td>@validation.Agent</td>
+                                <td>@validation.Reason</td>
+                                <td class="team-promise-actions">
+                                    @if (validation.Status == PaymentPromiseValidationStatuses.PendingReview)
+                                    {
+                                        <button type="button" class="secondary-button" @onclick="() => RequestValidationDecision(validation, PaymentPromiseValidationDecision.Approve)">Aprobar pago</button>
+                                        <button type="button" class="primary-button" @onclick="() => RequestValidationDecision(validation, PaymentPromiseValidationDecision.MoveToOrganic)">Mover a orgánico</button>
+                                    }
+                                    else
+                                    {
+                                        <span class="team-console__validation-lock">Disponible con el timestamp del día siguiente</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody></table></div>
+                }
+                @if (PaymentValidationHistory.Count > 0)
+                {
+                    <details class="team-console__validation-history"><summary>Historial de decisiones · @PaymentValidationHistory.Count</summary><div class="table-wrap"><table><thead><tr><th>Decisión</th><th>Pago</th><th>Promesa</th><th>Cliente</th><th>Resuelto por</th><th>Fecha</th></tr></thead><tbody>
+                        @foreach (var validation in PaymentValidationHistory)
+                        {
+                            <tr><td><span class="promise-status @(validation.Status == PaymentPromiseValidationStatuses.MovedToOrganic ? "promise-status--open" : "promise-status--paid")">@validation.Status</span></td><td>@(validation.ReceivedAtLocal?.ToString("dd/MM/yyyy · HH:mm") ?? "—")</td><td>@validation.PromiseVisibleId</td><td>@validation.ClientId</td><td>@validation.ResolvedBy</td><td>@validation.ResolvedAt?.ToString("dd/MM/yyyy · HH:mm")</td></tr>
+                        }
+                    </tbody></table></div></details>
+                }
+            </section>
+        }
+
         @if (ActiveSection == TeamSection.Promises)
         {
             @if (!AreTeamPromisesLoaded)
@@ -408,6 +467,18 @@
         BusyLabel="Eliminando…"
         OnConfirm="DeletePromiseAsync"
         OnCancel="CancelPromiseDeletion" />
+
+    <ConfirmationDialog
+        IsOpen="@(CanReviewPaymentValidation && PendingValidationDecisionCase is not null)"
+        Eyebrow="VALIDACIÓN DE PAGO"
+        Title="@(PendingValidationDecisionCase is null ? "Confirmar decisión" : PendingValidationDecision == PaymentPromiseValidationDecision.Approve ? "Aprobar pago" : "Mover pago a orgánico")"
+        Message="@(PendingValidationDecisionCase is null ? string.Empty : PendingValidationDecision == PaymentPromiseValidationDecision.Approve ? "Se conservará la asignación actual y la promesa quedará como No validada." : "El pago se clasificará como Orgánico y se conservará el vínculo original para auditoría. La promesa quedará como No validada.")"
+        Error="@PaymentValidationActionError"
+        IsBusy="@IsResolvingPaymentValidation"
+        ConfirmLabel="@(PendingValidationDecision == PaymentPromiseValidationDecision.Approve ? "Aprobar pago" : "Mover a orgánico")"
+        BusyLabel="Guardando…"
+        OnConfirm="ResolvePaymentValidationAsync"
+        OnCancel="CancelValidationDecision" />
 </section>
 
 @code {
@@ -475,7 +546,16 @@
     private DatabasePromiseEntry? PromisePendingDeletion { get; set; }
     private string? PromiseDeleteError { get; set; }
     private bool IsDeletingPromise { get; set; }
+    private IReadOnlyList<PaymentPromiseValidationCase> PendingPaymentValidations { get; set; } = [];
+    private IReadOnlyList<PaymentPromiseValidationCase> PaymentValidationHistory { get; set; } = [];
+    private bool IsPaymentValidationsLoading { get; set; }
+    private string? PaymentValidationError { get; set; }
+    private string? PaymentValidationActionError { get; set; }
+    private PaymentPromiseValidationCase? PendingValidationDecisionCase { get; set; }
+    private PaymentPromiseValidationDecision PendingValidationDecision { get; set; }
+    private bool IsResolvingPaymentValidation { get; set; }
     private bool CanManagePromiseRecords => Session.CanManagePromises;
+    private bool CanReviewPaymentValidation => OperationalPermissions.CanReviewPaymentPromiseValidation(Session.User?.Role);
     private TeamSection? LastRequestedSection { get; set; }
 
     private IReadOnlyList<AgentUser> AssignableAgents => Queries.Snapshot.Users
@@ -887,6 +967,7 @@
         IsEmojiPickerOpen = false;
         IsAgentSuggestionsOpen = false;
         if (section == TeamSection.Payments) PaymentTablePage = 1;
+        if (section == TeamSection.Payments && CanReviewPaymentValidation) _ = LoadPaymentValidationsAsync();
         if ((section == TeamSection.Promises || section == TeamSection.Payments) && !AreTeamPromisesLoaded)
         {
             StartTeamPromisesLoad();
@@ -908,6 +989,75 @@
         IsTeamPromisesLoading = true;
         TeamPromisesLoadError = null;
         _ = LoadTeamPromisesInBackgroundAsync();
+    }
+
+    private async Task LoadPaymentValidationsAsync()
+    {
+        if (!CanReviewPaymentValidation || IsPaymentValidationsLoading) return;
+        IsPaymentValidationsLoading = true;
+        PaymentValidationError = null;
+        try
+        {
+            var pending = await PaymentPromiseValidations.GetPendingAsync();
+            var history = await PaymentPromiseValidations.GetHistoryAsync();
+            await InvokeAsync(() =>
+            {
+                if (IsDisposed) return;
+                PendingPaymentValidations = pending;
+                PaymentValidationHistory = history;
+                IsPaymentValidationsLoading = false;
+                StateHasChanged();
+            });
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or Npgsql.NpgsqlException or TimeoutException)
+        {
+            await InvokeAsync(() =>
+            {
+                if (IsDisposed) return;
+                IsPaymentValidationsLoading = false;
+                PaymentValidationError = "No se pudieron revisar las validaciones de pagos.";
+                StateHasChanged();
+            });
+        }
+    }
+
+    private void RequestValidationDecision(PaymentPromiseValidationCase validation, PaymentPromiseValidationDecision decision)
+    {
+        if (!CanReviewPaymentValidation || validation.Status != PaymentPromiseValidationStatuses.PendingReview) return;
+        PendingValidationDecisionCase = validation;
+        PendingValidationDecision = decision;
+        PaymentValidationActionError = null;
+    }
+
+    private void CancelValidationDecision()
+    {
+        if (IsResolvingPaymentValidation) return;
+        PendingValidationDecisionCase = null;
+        PaymentValidationActionError = null;
+    }
+
+    private async Task ResolvePaymentValidationAsync()
+    {
+        if (!CanReviewPaymentValidation || PendingValidationDecisionCase is null || Session.User is null || IsResolvingPaymentValidation) return;
+        IsResolvingPaymentValidation = true;
+        PaymentValidationActionError = null;
+        try
+        {
+            var current = PendingValidationDecisionCase;
+            await PaymentPromiseValidations.ResolveAsync(current.PaymentSourceId, current.PromiseId, PendingValidationDecision, Session.User);
+            PendingValidationDecisionCase = null;
+            Snapshots.Invalidate();
+            await Snapshots.RefreshAsync();
+            await LoadPaymentValidationsAsync();
+        }
+        catch (InvalidOperationException exception)
+        {
+            PaymentValidationActionError = exception.Message;
+        }
+        finally
+        {
+            IsResolvingPaymentValidation = false;
+        }
     }
 
     private async Task LoadTeamPromisesInBackgroundAsync()
@@ -1102,6 +1252,8 @@
     {
         if (IsDisposed) return;
         if (AreTeamPromisesLoaded) await ReloadTeamPromisesAsync();
+        if (ActiveSection == TeamSection.Payments && CanReviewPaymentValidation)
+            await LoadPaymentValidationsAsync();
         StateHasChanged();
     });
 
@@ -1392,6 +1544,7 @@
         "robada" => "promise-status--stolen",
         "duplicada" => "promise-status--duplicate",
         "incumplida" => "promise-status--failed",
+        "no validada" => "promise-status--validation",
         "activa" or "cumplida" or "cumplido" => "promise-status--paid",
         "vigente" or "pendiente de pago" or "esperando pago" => "promise-status--open",
         _ => "promise-status--neutral",

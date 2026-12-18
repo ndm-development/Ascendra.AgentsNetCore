@@ -37,6 +37,13 @@ public sealed class ExcelSnapshotStore(
     public int RefreshSeconds => Math.Clamp(options.CurrentValue.RefreshSeconds, 15, 900);
 
     /// <summary>
+    /// Fuerza una lectura del corte vigente aunque la huella de fuentes no
+    /// haya cambiado. Se usa después de una decisión administrativa que sólo
+    /// actualiza una clasificación o un estatus persistido.
+    /// </summary>
+    public void Invalidate() => _lastFingerprint = null;
+
+    /// <summary>
     /// Publica de inmediato un contacto capturado desde la búsqueda. La fila
     /// ya quedó confirmada en PostgreSQL; el siguiente corte operativo la
     /// materializará de nuevo, pero la pantalla no debe esperar ese recálculo.

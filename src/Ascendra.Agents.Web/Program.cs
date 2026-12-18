@@ -130,6 +130,7 @@ builder.Services.AddSingleton<EphemeralChatService>();
 builder.Services.AddSingleton<CallDispositionService>();
 builder.Services.AddSingleton<ReferenceContactService>();
 builder.Services.AddSingleton<PromiseRegistrationService>();
+builder.Services.AddSingleton<PaymentPromiseValidationService>();
 builder.Services.AddSingleton<FollowUpReminderService>();
 builder.Services.AddSingleton<MonitoringService>();
 builder.Services.AddHostedService<HistoricalPromiseImportService>();

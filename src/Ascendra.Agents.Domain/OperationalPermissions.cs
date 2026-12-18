@@ -10,7 +10,12 @@ public static class OperationalPermissions
     public const string PromiseManagementRoles = "Gerente,Supervisor,Director";
 
     public const string DirectoryManagementRoles = "Gerente,Director";
+    public const string PaymentPromiseValidationRoles = "Gerente,Director";
     public static bool CanManageDirectory(string? role) =>
+        role?.Equals("Gerente", StringComparison.OrdinalIgnoreCase) == true
+        || role?.Equals("Director", StringComparison.OrdinalIgnoreCase) == true;
+
+    public static bool CanReviewPaymentPromiseValidation(string? role) =>
         role?.Equals("Gerente", StringComparison.OrdinalIgnoreCase) == true
         || role?.Equals("Director", StringComparison.OrdinalIgnoreCase) == true;
 

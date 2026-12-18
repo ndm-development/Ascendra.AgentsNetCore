@@ -307,6 +307,7 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
             await CopyPromisesAsync(connection, id, result.Promises, cancellationToken);
             await PublishClientAndContactHistoryAsync(connection, transaction, id, cancellationToken);
             await AuditAndApplyStatusesAsync(connection, transaction, id, cancellationToken: cancellationToken);
+            await ApplyPaymentPromiseValidationOverridesAsync(connection, transaction, id, cancellationToken: cancellationToken);
             await using var publish = new NpgsqlCommand("""
                 INSERT INTO crm_proceso_actual (id, id_ejecucion, actualizado_en)
                 VALUES (true, @id, now())
@@ -404,6 +405,7 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
             var positionOffset = await NextContactPositionAsync(connection, transaction, id, cancellationToken);
             await CopyContactsAsync(connection, id, result.Contacts, cancellationToken, positionOffset);
             await PublishContactHistoryAsync(connection, transaction, id, normalizedClients, cancellationToken);
+            await ApplyPaymentPromiseValidationOverridesAsync(connection, transaction, id, cancellationToken: cancellationToken);
             await using var publish = new NpgsqlCommand("""
                 INSERT INTO crm_proceso_actual (id, id_ejecucion, actualizado_en)
                 VALUES (true, @id, now())
@@ -479,6 +481,7 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
             // Evitamos recorrer y reescribir el historial global en cada carga;
             // sólo se actualizan los estados de promesa de los clientes afectados.
             await AuditAndApplyStatusesAsync(connection, transaction, id, normalizedClients, cancellationToken);
+            await ApplyPaymentPromiseValidationOverridesAsync(connection, transaction, id, normalizedClients, cancellationToken);
             await using var publish = new NpgsqlCommand("""
                 INSERT INTO crm_proceso_actual (id, id_ejecucion, actualizado_en)
                 VALUES (true, @id, now())
@@ -1104,11 +1107,52 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
                     || jsonb_build_object('id_ejecucion_conciliacion', @id::text)
             FROM promesas promise
             JOIN crm_proceso_promesas result ON result.id_promesa_base=promise.id_promesa AND result.id_ejecucion=@id
-            WHERE promise.estatus IS DISTINCT FROM result.estatus{resultFilter};
+            WHERE promise.estatus IS DISTINCT FROM result.estatus
+              AND NOT EXISTS (
+                  SELECT 1 FROM crm_pago_promesa_validaciones validacion
+                  WHERE validacion.id_promesa=promise.id_promesa
+                    AND validacion.estatus IN ('Aprobado', 'Movido a Orgánico')){resultFilter};
             UPDATE promesas promise SET estatus=result.estatus
             FROM crm_proceso_promesas result
             WHERE result.id_ejecucion=@id AND result.id_promesa_base=promise.id_promesa
-              AND promise.estatus IS DISTINCT FROM result.estatus{resultFilter};
+              AND promise.estatus IS DISTINCT FROM result.estatus
+              AND NOT EXISTS (
+                  SELECT 1 FROM crm_pago_promesa_validaciones validacion
+                  WHERE validacion.id_promesa=promise.id_promesa
+                    AND validacion.estatus IN ('Aprobado', 'Movido a Orgánico')){resultFilter};
+            """, connection, transaction);
+        command.Parameters.AddWithValue("id", id);
+        if (clientIds is not null)
+            command.Parameters.AddWithValue("clients", NpgsqlDbType.Array | NpgsqlDbType.Text, clientIds.ToArray());
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Reaplica decisiones administrativas después de cada corte derivado. La
+    /// fuente y las reglas siguen siendo reproducibles, pero una decisión de
+    /// Gerencia no se pierde cuando llega una nueva carga o un recálculo.
+    /// </summary>
+    private static async Task ApplyPaymentPromiseValidationOverridesAsync(NpgsqlConnection connection,
+        NpgsqlTransaction transaction, Guid id, IReadOnlyCollection<string>? clientIds = null,
+        CancellationToken cancellationToken = default)
+    {
+        var filter = clientIds is null ? string.Empty
+            : " AND upper(btrim(coalesce(pago.cliente_unico, ''))) = ANY(@clients)";
+        var promiseFilter = clientIds is null ? string.Empty
+            : " AND upper(btrim(coalesce(promise.cliente_unico, ''))) = ANY(@clients)";
+        await using var command = new NpgsqlCommand($"""
+            UPDATE crm_proceso_pagos pago
+            SET agente='Orgánico', agente_id=NULL, tipo_asignacion='Orgánico'
+            FROM crm_pago_promesa_validaciones validacion
+            WHERE pago.id_ejecucion=@id
+              AND validacion.id_pago_origen=pago.id_pago_origen
+              AND validacion.estatus='Movido a Orgánico'{filter};
+            UPDATE promesas promise
+            SET estatus='No validada'
+            WHERE EXISTS (
+                SELECT 1 FROM crm_pago_promesa_validaciones validacion
+                WHERE validacion.id_promesa=promise.id_promesa
+                  AND validacion.estatus IN ('Aprobado', 'Movido a Orgánico')){promiseFilter};
             """, connection, transaction);
         command.Parameters.AddWithValue("id", id);
         if (clientIds is not null)

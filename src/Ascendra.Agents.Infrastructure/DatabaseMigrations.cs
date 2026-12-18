@@ -890,5 +890,34 @@ public static class DatabaseMigrations
             CREATE INDEX IF NOT EXISTS ix_crm_proceso_promesas_cliente
                 ON crm_proceso_promesas (id_ejecucion, cliente_unico);
             """),
+        new("2026-12-18-01-payment-promise-validation", """
+            -- Decisiones administrativas separadas de los lotes y de los
+            -- cortes derivados. Una revisión nunca duplica ni modifica el
+            -- pago crudo; conserva sus claves y una copia mínima para historial.
+            CREATE TABLE IF NOT EXISTS crm_pago_promesa_validaciones (
+                id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                id_pago_origen bigint NOT NULL,
+                id_promesa integer NOT NULL REFERENCES promesas(id_promesa) ON DELETE RESTRICT,
+                id_promesa_visible text NOT NULL DEFAULT '',
+                cliente_unico text NOT NULL DEFAULT '',
+                nombre_cliente text NOT NULL DEFAULT '',
+                agente text NOT NULL DEFAULT '',
+                agente_id text NOT NULL DEFAULT '',
+                fecha_recepcion timestamp without time zone NULL,
+                fecha_creacion_promesa timestamptz NULL,
+                fecha_promesa date NULL,
+                recuperacion numeric NOT NULL DEFAULT 0,
+                tipo_asignacion text NOT NULL DEFAULT '',
+                motivo text NOT NULL,
+                estatus text NOT NULL CHECK (estatus IN ('Aprobado', 'Movido a Orgánico')),
+                resuelto_en timestamptz NOT NULL DEFAULT now(),
+                resuelto_por text NOT NULL,
+                UNIQUE (id_pago_origen, id_promesa)
+            );
+            CREATE INDEX IF NOT EXISTS ix_crm_pago_promesa_validaciones_promesa
+                ON crm_pago_promesa_validaciones (id_promesa, resuelto_en DESC);
+            CREATE INDEX IF NOT EXISTS ix_crm_pago_promesa_validaciones_pago
+                ON crm_pago_promesa_validaciones (id_pago_origen, resuelto_en DESC);
+            """),
     ];
 }
