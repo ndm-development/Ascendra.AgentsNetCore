@@ -21,7 +21,7 @@ public sealed class PaymentPromiseValidationService(PostgresDatabase database)
     public async Task<IReadOnlyList<PaymentPromiseValidationCase>> GetPendingAsync(CancellationToken cancellationToken = default)
     {
         await using var connection = await database.OpenConnectionAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(CurrentCasesSql + " ORDER BY raw.fecha_recepcion NULLS FIRST, pago.id_pago_origen;", connection)
+        await using var command = new NpgsqlCommand(CurrentCasesSql + " ORDER BY promise.fecha_creacion DESC NULLS LAST, raw.fecha_recepcion::timestamp DESC NULLS LAST, pago.id_pago_origen DESC;", connection)
         {
             CommandTimeout = 20,
         };

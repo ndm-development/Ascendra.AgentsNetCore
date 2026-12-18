@@ -300,7 +300,34 @@
             <section class="table-card glass-card team-console__validation" aria-label="Validaciones de pagos y promesas">
                 <div class="result-heading">
                     <div><p class="eyebrow">CONTROL ADMINISTRATIVO</p><h2>Validación de pagos</h2></div>
-                    <div class="collection-export-actions"><p>@PendingPaymentValidations.Count pendientes</p><button type="button" class="secondary-button" @onclick="LoadPaymentValidationsAsync" disabled="@IsPaymentValidationsLoading">@(IsPaymentValidationsLoading ? "Actualizando…" : "Actualizar")</button></div>
+                    <div class="collection-export-actions"><p>@FilteredPaymentValidationCases.Count pendientes</p><button type="button" class="secondary-button" @onclick="LoadPaymentValidationsAsync" disabled="@IsPaymentValidationsLoading">@(IsPaymentValidationsLoading ? "Actualizando…" : "Actualizar")</button></div>
+                </div>
+                <div class="team-console__validation-filters" aria-label="Filtros de validación">
+                    <div class="field">
+                        <label for="validation-agent">Agente</label>
+                        <input id="validation-agent" type="search" @bind="ValidationAgentQuery" @bind:event="oninput" placeholder="Nombre o ID" autocomplete="off" />
+                    </div>
+                    <div class="field">
+                        <label for="validation-client">Cliente único</label>
+                        <input id="validation-client" type="search" @bind="ValidationClientQuery" @bind:event="oninput" placeholder="Buscar cliente" autocomplete="off" />
+                    </div>
+                    <div class="field">
+                        <label for="validation-created-start">Creación desde</label>
+                        <input id="validation-created-start" type="date" @bind="ValidationCreatedStartDate" />
+                    </div>
+                    <div class="field">
+                        <label for="validation-created-end">Creación hasta</label>
+                        <input id="validation-created-end" type="date" @bind="ValidationCreatedEndDate" />
+                    </div>
+                    <div class="field">
+                        <label for="validation-received-start">Recepción desde</label>
+                        <input id="validation-received-start" type="date" @bind="ValidationReceivedStartDate" />
+                    </div>
+                    <div class="field">
+                        <label for="validation-received-end">Recepción hasta</label>
+                        <input id="validation-received-end" type="date" @bind="ValidationReceivedEndDate" />
+                    </div>
+                    <button type="button" class="secondary-button filter-reset" @onclick="ClearValidationFilters">Limpiar filtros</button>
                 </div>
                 @if (!string.IsNullOrWhiteSpace(PaymentValidationError))
                 {
@@ -314,10 +341,14 @@
                 {
                     <p class="team-console__validation-empty">No hay pagos pendientes de validación.</p>
                 }
+                else if (FilteredPaymentValidationCases.Count == 0)
+                {
+                    <p class="team-console__validation-empty">No hay casos que coincidan con los filtros.</p>
+                }
                 else
                 {
-                    <div class="table-wrap"><table><thead><tr><th>Agente</th><th>Fecha creación<br /><small>Promesa</small></th><th>Fecha recepción<br /><small>Pago</small></th><th>Pago recibido</th><th>Cliente</th><th>Estado</th><th>Motivo / acción</th></tr></thead><tbody>
-                        @foreach (var validation in PendingPaymentValidations)
+                    <div class="table-wrap"><table class="team-console__validation-table"><colgroup><col class="validation-col-agent" /><col class="validation-col-created" /><col class="validation-col-received" /><col class="validation-col-amount" /><col class="validation-col-client" /><col class="validation-col-status" /><col class="validation-col-actions" /></colgroup><thead><tr><th>Agente</th><th>Fecha creación<br /><small>Promesa</small></th><th>Fecha recepción<br /><small>Pago</small></th><th>Pago recibido</th><th>Cliente</th><th>Estado</th><th>Motivo / acción</th></tr></thead><tbody>
+                        @foreach (var validation in FilteredPaymentValidationCases)
                         {
                             <tr>
                                 <td>@validation.Agent</td>
@@ -326,12 +357,14 @@
                                 <td><strong>@DashboardQueries.Currency(validation.Recovery)</strong><small>@validation.PromiseVisibleId</small></td>
                                 <td>@validation.ClientId<small>@validation.ClientName</small></td>
                                 <td><span class="promise-status @(validation.Status == PaymentPromiseValidationStatuses.PendingHour ? "promise-status--neutral" : "promise-status--failed")">@validation.Status</span></td>
-                                <td class="team-promise-actions">
+                                <td class="team-console__validation-actions-cell">
                                     <span class="team-console__validation-reason">@validation.Reason</span>
                                     @if (validation.Status == PaymentPromiseValidationStatuses.PendingReview)
                                     {
-                                        <button type="button" class="secondary-button" @onclick="() => RequestValidationDecision(validation, PaymentPromiseValidationDecision.Approve)">Aprobar pago</button>
-                                        <button type="button" class="primary-button" @onclick="() => RequestValidationDecision(validation, PaymentPromiseValidationDecision.MoveToOrganic)">Mover a orgánico</button>
+                                        <div class="team-console__validation-buttons">
+                                            <button type="button" class="secondary-button" @onclick="() => RequestValidationDecision(validation, PaymentPromiseValidationDecision.Approve)">Aprobar pago</button>
+                                            <button type="button" class="primary-button" @onclick="() => RequestValidationDecision(validation, PaymentPromiseValidationDecision.MoveToOrganic)">Mover a orgánico</button>
+                                        </div>
                                     }
                                     else
                                     {
@@ -553,6 +586,12 @@
     private bool IsDeletingPromise { get; set; }
     private IReadOnlyList<PaymentPromiseValidationCase> PendingPaymentValidations { get; set; } = [];
     private IReadOnlyList<PaymentPromiseValidationCase> PaymentValidationHistory { get; set; } = [];
+    private string ValidationAgentQuery { get; set; } = string.Empty;
+    private string ValidationClientQuery { get; set; } = string.Empty;
+    private DateOnly? ValidationCreatedStartDate { get; set; }
+    private DateOnly? ValidationCreatedEndDate { get; set; }
+    private DateOnly? ValidationReceivedStartDate { get; set; }
+    private DateOnly? ValidationReceivedEndDate { get; set; }
     private bool IsPaymentValidationsLoading { get; set; }
     private bool IsPaymentValidationHistoryLoading { get; set; }
     private string? PaymentValidationError { get; set; }
@@ -779,6 +818,53 @@
         PromiseTablePage = 1;
     }
     private void SetOpenPaymentFilter(string? id) => OpenPaymentFilterId = id;
+
+    private IReadOnlyList<PaymentPromiseValidationCase> FilteredPaymentValidationCases => PendingPaymentValidations
+        .Where(MatchesValidationFilters)
+        .OrderByDescending(ValidationSortInstant)
+        .ThenByDescending(validation => validation.ReceivedAtLocal ?? DateTime.MinValue)
+        .ThenByDescending(validation => validation.PaymentSourceId)
+        .ToArray();
+
+    private bool MatchesValidationFilters(PaymentPromiseValidationCase validation)
+    {
+        var agentQuery = TextNormalization.Normalize(ValidationAgentQuery);
+        var clientQuery = ValidationClientQuery.Trim();
+        var createdDate = validation.PromiseCreatedAt is { } createdAt
+            ? OperationalClock.Date(createdAt)
+            : (DateOnly?)null;
+        var receivedDate = validation.ReceivedAtLocal is { } receivedAt
+            ? DateOnly.FromDateTime(receivedAt)
+            : (DateOnly?)null;
+
+        return (string.IsNullOrWhiteSpace(agentQuery)
+                || TextNormalization.Normalize(validation.Agent).Contains(agentQuery, StringComparison.Ordinal)
+                || TextNormalization.Normalize(validation.AgentId).Contains(agentQuery, StringComparison.Ordinal))
+            && (string.IsNullOrWhiteSpace(clientQuery)
+                || validation.ClientId.Contains(clientQuery, StringComparison.OrdinalIgnoreCase))
+            && (ValidationCreatedStartDate is null || createdDate >= ValidationCreatedStartDate)
+            && (ValidationCreatedEndDate is null || createdDate <= ValidationCreatedEndDate)
+            && (ValidationReceivedStartDate is null || receivedDate >= ValidationReceivedStartDate)
+            && (ValidationReceivedEndDate is null || receivedDate <= ValidationReceivedEndDate);
+    }
+
+    private static DateTimeOffset ValidationSortInstant(PaymentPromiseValidationCase validation)
+    {
+        if (validation.PromiseCreatedAt is { } createdAt) return createdAt;
+        if (validation.ReceivedAtLocal is { } receivedAt)
+            return OperationalClock.FromMexicoCityLocal(receivedAt);
+        return DateTimeOffset.MinValue;
+    }
+
+    private void ClearValidationFilters()
+    {
+        ValidationAgentQuery = string.Empty;
+        ValidationClientQuery = string.Empty;
+        ValidationCreatedStartDate = null;
+        ValidationCreatedEndDate = null;
+        ValidationReceivedStartDate = null;
+        ValidationReceivedEndDate = null;
+    }
 
     private IReadOnlyList<string> PaymentPromiseTypeOptions(ScopedOperations scope, IReadOnlyDictionary<string, string> paymentPromiseTypes) =>
         scope.Payments.Select(payment => PaymentPromiseType(payment, paymentPromiseTypes))
@@ -1490,6 +1576,7 @@
         PromiseEndDate = null;
         CreatedStartDate = null;
         CreatedEndDate = null;
+        ClearValidationFilters();
         ResetTablePages();
     }
 
