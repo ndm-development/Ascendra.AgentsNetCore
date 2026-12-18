@@ -1015,7 +1015,6 @@
             {
                 if (IsDisposed) return;
                 PendingPaymentValidations = pending;
-                IsPaymentValidationsLoading = false;
                 StateHasChanged();
             });
             _ = LoadPaymentValidationHistoryAsync();
@@ -1025,7 +1024,6 @@
             await InvokeAsync(() =>
             {
                 if (IsDisposed) return;
-                IsPaymentValidationsLoading = false;
                 PaymentValidationError = "La revisión tardó demasiado y se canceló. Intenta actualizar nuevamente.";
                 StateHasChanged();
             });
@@ -1035,8 +1033,16 @@
             await InvokeAsync(() =>
             {
                 if (IsDisposed) return;
-                IsPaymentValidationsLoading = false;
                 PaymentValidationError = "No se pudieron revisar las validaciones de pagos.";
+                StateHasChanged();
+            });
+        }
+        finally
+        {
+            await InvokeAsync(() =>
+            {
+                if (IsDisposed) return;
+                IsPaymentValidationsLoading = false;
                 StateHasChanged();
             });
         }
@@ -1298,8 +1304,10 @@
     {
         if (IsDisposed) return;
         if (AreTeamPromisesLoaded) await ReloadTeamPromisesAsync();
-        if (ActiveSection == TeamSection.Validation && CanReviewPaymentValidation)
-            await LoadPaymentValidationsAsync();
+        // La validación se carga al entrar a la pestaña o al pulsar «Actualizar».
+        // No la reiniciamos en cada cambio del corte: durante una carga operativa
+        // pueden llegar varios eventos seguidos y el indicador quedaría siempre
+        // en «Actualizando…» aunque la consulta anterior ya hubiese terminado.
         StateHasChanged();
     });
 
