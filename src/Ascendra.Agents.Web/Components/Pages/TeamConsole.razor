@@ -2,6 +2,7 @@
 @page "/equipo/mensajes"
 @page "/equipo/promesas"
 @page "/equipo/pagos"
+@page "/equipo/validacion"
 @attribute [Authorize(Roles = OperationalPermissions.TeamConsoleRoles)]
 @implements IAsyncDisposable
 @inject DashboardSession Session
@@ -196,6 +197,8 @@
     }
     else
     {
+        @if (ActiveSection != TeamSection.Validation)
+        {
         <section class="team-console__filters glass-card" aria-label="Filtros del equipo">
             <div class="field team-agent-field" @ref="AgentSearchFieldElement">
                 <label for="team-agent">Agente</label>
@@ -262,7 +265,7 @@
                     </select>
                 </div>
             }
-            else
+            else if (ActiveSection == TeamSection.Payments)
             {
                 <div class="field">
                     <label for="team-payment-start">Fecha de pago desde</label>
@@ -290,8 +293,9 @@
             }
             <button type="button" class="secondary-button filter-reset" @onclick="ClearFilters">Limpiar filtros</button>
         </section>
+        }
 
-        @if (ActiveSection == TeamSection.Payments && CanReviewPaymentValidation)
+        @if (ActiveSection == TeamSection.Validation && CanReviewPaymentValidation)
         {
             <section class="table-card glass-card team-console__validation" aria-label="Validaciones de pagos y promesas">
                 <div class="result-heading">
@@ -672,6 +676,11 @@
     private async Task SelectRequestedSectionAsync()
     {
         var requested = SectionFromRoute();
+        if (requested == TeamSection.Validation && !CanReviewPaymentValidation)
+        {
+            Navigation.NavigateTo("/equipo/pagos", replace: true);
+            requested = TeamSection.Payments;
+        }
         if (LastRequestedSection == requested) return;
 
         LastRequestedSection = requested;
@@ -967,7 +976,7 @@
         IsEmojiPickerOpen = false;
         IsAgentSuggestionsOpen = false;
         if (section == TeamSection.Payments) PaymentTablePage = 1;
-        if (section == TeamSection.Payments && CanReviewPaymentValidation) _ = LoadPaymentValidationsAsync();
+        if (section == TeamSection.Validation && CanReviewPaymentValidation) _ = LoadPaymentValidationsAsync();
         if ((section == TeamSection.Promises || section == TeamSection.Payments) && !AreTeamPromisesLoaded)
         {
             StartTeamPromisesLoad();
@@ -1096,6 +1105,7 @@
         {
             "equipo/promesas" => TeamSection.Promises,
             "equipo/pagos" => TeamSection.Payments,
+            "equipo/validacion" => TeamSection.Validation,
             _ => TeamSection.Messages,
         };
     }
@@ -1252,7 +1262,7 @@
     {
         if (IsDisposed) return;
         if (AreTeamPromisesLoaded) await ReloadTeamPromisesAsync();
-        if (ActiveSection == TeamSection.Payments && CanReviewPaymentValidation)
+        if (ActiveSection == TeamSection.Validation && CanReviewPaymentValidation)
             await LoadPaymentValidationsAsync();
         StateHasChanged();
     });
@@ -1550,7 +1560,7 @@
         _ => "promise-status--neutral",
     };
 
-    private enum TeamSection { Messages, Promises, Payments }
+    private enum TeamSection { Messages, Promises, Payments, Validation }
     private enum ChatMode { General, Private, Monitor }
     private sealed record TeamAgentOption(string Id, string DisplayName);
     private sealed record PromiseAgentOption(string Id, string DisplayName, bool IsCurrent);

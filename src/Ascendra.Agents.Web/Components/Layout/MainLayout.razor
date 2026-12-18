@@ -49,6 +49,10 @@
                                 <div class="team-navigation__submenu" aria-label="Secciones de equipo">
                                     <NavLink href="/equipo/promesas" class="team-navigation__link">Promesas</NavLink>
                                     <NavLink href="/equipo/pagos" class="team-navigation__link">Pagos</NavLink>
+                                    @if (CanReviewPaymentValidation)
+                                    {
+                                        <NavLink href="/equipo/validacion" class="team-navigation__link">Validación</NavLink>
+                                    }
                                 </div>
                             </div>
                         }
@@ -73,6 +77,10 @@
                             <div class="team-navigation__submenu" aria-label="Secciones de equipo">
                                 <NavLink href="/equipo/promesas" class="team-navigation__link">Promesas</NavLink>
                                 <NavLink href="/equipo/pagos" class="team-navigation__link">Pagos</NavLink>
+                                @if (CanReviewPaymentValidation)
+                                {
+                                    <NavLink href="/equipo/validacion" class="team-navigation__link">Validación</NavLink>
+                                }
                             </div>
                         </div>
                     }
@@ -588,6 +596,7 @@
             ? Array.Empty<ChatParticipant>()
             : Chat.PrivateRecipients(ChatParticipant);
     private bool CanReviewPrivateMessages => ChatParticipant?.CanReviewPrivateMessages == true;
+    private bool CanReviewPaymentValidation => OperationalPermissions.CanReviewPaymentPromiseValidation(Session.User?.Role);
     private string ChatReviewNote => ChatParticipant?.Role switch
     {
         ChatUserRole.Manager => "Vista gerencial: puedes consultar la comunicación interna, excepto los mensajes enviados por otros gerentes.",
