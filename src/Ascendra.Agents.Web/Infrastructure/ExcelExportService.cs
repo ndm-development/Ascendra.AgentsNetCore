@@ -13,16 +13,18 @@ public sealed class ExcelExportService
     {
         var headers = new[]
         {
-            "Agente", "ID de agente", "Fecha de pago", "Cliente único", "Nombre del cliente",
+            "Agente", "ID de agente", "Fecha de recepción", "Hora de recepción", "Cliente único", "Nombre del cliente",
             "Producto", "Pago recibido", "Semana", "Día de la semana", "Tipo de asignación", "Clasificación",
         };
         var rows = payments.Select(payment => new object?[]
         {
-            payment.Agent, payment.AgentId, payment.ReceivedOn, payment.ClientId, payment.ClientName,
+            payment.Agent, payment.AgentId, payment.ReceivedOn,
+            payment.ReceivedAt is DateTime receivedAt && receivedAt.TimeOfDay != TimeSpan.Zero ? receivedAt.ToString("HH:mm") : null,
+            payment.ClientId, payment.ClientName,
             payment.Product, payment.Recovery, payment.Week, payment.Day, payment.AssignmentType,
             TextNormalization.IsOrganic(payment.Agent) || TextNormalization.IsOrganic(payment.AssignmentType) ? "Orgánico" : "Equipo",
         });
-        return Create("Pagos", headers, rows, moneyColumns: new HashSet<int> { 7 });
+        return Create("Pagos", headers, rows, moneyColumns: new HashSet<int> { 8 });
     }
 
     public byte[] CollectionMatrix(IReadOnlyList<CollectionMatrixRow> rows)

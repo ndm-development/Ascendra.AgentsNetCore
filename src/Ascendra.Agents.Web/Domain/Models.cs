@@ -14,7 +14,8 @@ public sealed record PaymentRecord(
     string PaymentPlan,
     string PromiseId,
     string AssignmentType,
-    string Zone);
+    string Zone,
+    DateTime? ReceivedAt = null);
 
 public sealed record PromiseRecord(
     string Id,

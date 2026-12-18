@@ -30,7 +30,7 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
             "concepto_calculo", "plan_de_pago", "zona_geografica")).Select(row => new OperationalPayment(
             row.Id, Text(row.Data, "cliente_unico"), Date(row.Data, "fecha_recepcion"), Decimal(row.Data, "recuperacion_por_gestion"),
             Integer(row.Data, "semana"), Text(row.Data, "producto"), Text(row.Data, "concepto_calculo"),
-            Text(row.Data, "plan_de_pago"), Text(row.Data, "zona_geografica"))).ToArray();
+            Text(row.Data, "plan_de_pago"), Text(row.Data, "zona_geografica"), Timestamp(row.Data, "fecha_recepcion"))).ToArray();
         var portfolio = (await RawRowsAsync(connection, "crm_cartera_vigentes", cancellationToken,
             "cliente_unico", "nombre_cte", "nombre_cliente", "nombre", "producto", "saldo_total", "saldo", "estatus",
             "fidiapago", "dia_de_pago", "zona_geografica", "telefono1", "telefono_1", "telefono2", "telefono_2",
@@ -81,7 +81,7 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
             "concepto_calculo", "plan_de_pago", "zona_geografica")).Select(row => new OperationalPayment(
             row.Id, Text(row.Data, "cliente_unico"), Date(row.Data, "fecha_recepcion"), Decimal(row.Data, "recuperacion_por_gestion"),
             Integer(row.Data, "semana"), Text(row.Data, "producto"), Text(row.Data, "concepto_calculo"),
-            Text(row.Data, "plan_de_pago"), Text(row.Data, "zona_geografica"))).ToArray();
+            Text(row.Data, "plan_de_pago"), Text(row.Data, "zona_geografica"), Timestamp(row.Data, "fecha_recepcion"))).ToArray();
         var portfolio = (await RawRowsForClientsAsync(connection, "crm_cartera_vigentes", normalizedClients, cancellationToken,
             "cliente_unico", "nombre_cte", "nombre_cliente", "nombre", "producto", "saldo_total", "saldo", "estatus",
             "fidiapago", "dia_de_pago", "zona_geografica", "telefono1", "telefono_1", "telefono2", "telefono_2",
@@ -784,20 +784,23 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
     private static async Task<IReadOnlyList<ProcessedPayment>> PaymentsAsync(NpgsqlConnection connection, Guid id, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand("""
-            SELECT id_pago_origen, cliente_unico, fecha_recepcion, recuperacion_por_gestion, semana,
-                   producto, concepto_calculo, plan_de_pago, zona_geografica, agente, agente_id,
-                   nombre_cliente, dia_semana, id_promesa_asignada, id_promesa_base, tipo_asignacion
-            FROM crm_proceso_pagos WHERE id_ejecucion=@id ORDER BY id_pago_origen;
+            SELECT pago.id_pago_origen, pago.cliente_unico, pago.fecha_recepcion, raw.fecha_recepcion::timestamp,
+                   pago.recuperacion_por_gestion, pago.semana,
+                   pago.producto, pago.concepto_calculo, pago.plan_de_pago, pago.zona_geografica, pago.agente, pago.agente_id,
+                   pago.nombre_cliente, pago.dia_semana, pago.id_promesa_asignada, pago.id_promesa_base, pago.tipo_asignacion
+            FROM crm_proceso_pagos pago
+            LEFT JOIN crm_pagos_vigentes raw ON raw._id=pago.id_pago_origen
+            WHERE pago.id_ejecucion=@id ORDER BY pago.id_pago_origen;
             """, connection);
         command.Parameters.AddWithValue("id", id);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         var rows = new List<ProcessedPayment>();
         while (await reader.ReadAsync(cancellationToken)) rows.Add(new(reader.GetInt64(0), NullableText(reader, 1) ?? string.Empty,
-            NullableDate(reader, 2), NullableDecimal(reader, 3), NullableInt(reader, 4), NullableText(reader, 5) ?? string.Empty,
-            NullableText(reader, 6) ?? string.Empty, NullableText(reader, 7) ?? string.Empty, NullableText(reader, 8) ?? string.Empty,
-            NullableText(reader, 9) ?? string.Empty, NullableText(reader, 10) ?? string.Empty, NullableText(reader, 11) ?? string.Empty,
-            NullableText(reader, 12) ?? string.Empty, NullableText(reader, 13) ?? string.Empty, NullableInt(reader, 14),
-            NullableText(reader, 15) ?? string.Empty));
+            NullableDate(reader, 2), NullableDecimal(reader, 4), NullableInt(reader, 5), NullableText(reader, 6) ?? string.Empty,
+            NullableText(reader, 7) ?? string.Empty, NullableText(reader, 8) ?? string.Empty, NullableText(reader, 9) ?? string.Empty,
+            NullableText(reader, 10) ?? string.Empty, NullableText(reader, 11) ?? string.Empty, NullableText(reader, 12) ?? string.Empty,
+            NullableText(reader, 13) ?? string.Empty, NullableText(reader, 14) ?? string.Empty, NullableInt(reader, 15),
+            NullableText(reader, 16) ?? string.Empty, NullableDateTime(reader, 3)));
         return rows;
     }
 
@@ -1229,10 +1232,13 @@ public sealed class PostgresOperationalProcessingRepository(PostgresDatabase dat
         CultureInfo.InvariantCulture, out var value) ? value : null;
     private static DateOnly? Date(JsonElement row, params string[] names) => DateOnly.TryParse(Text(row, names), CultureInfo.InvariantCulture,
         DateTimeStyles.AllowWhiteSpaces, out var value) ? value : null;
+    private static DateTime? Timestamp(JsonElement row, params string[] names) => DateTime.TryParse(Text(row, names), CultureInfo.InvariantCulture,
+        DateTimeStyles.AllowWhiteSpaces, out var value) ? value : null;
     private static string? NullableText(NpgsqlDataReader reader, int index) => reader.IsDBNull(index) ? null : reader.GetString(index);
     private static int? NullableInt(NpgsqlDataReader reader, int index) => reader.IsDBNull(index) ? null : reader.GetInt32(index);
     private static decimal? NullableDecimal(NpgsqlDataReader reader, int index) => reader.IsDBNull(index) ? null : reader.GetDecimal(index);
     private static DateOnly? NullableDate(NpgsqlDataReader reader, int index) => reader.IsDBNull(index) ? null : reader.GetFieldValue<DateOnly>(index);
+    private static DateTime? NullableDateTime(NpgsqlDataReader reader, int index) => reader.IsDBNull(index) ? null : reader.GetDateTime(index);
     // Npgsql devuelve timestamptz como DateTime UTC en las versiones actuales,
     // aunque instalaciones heredadas pueden entregar DateTimeOffset. El corte
     // debe poder leer ambos sin depender de esa diferencia del proveedor.

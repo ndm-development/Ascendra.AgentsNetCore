@@ -400,9 +400,9 @@
         {
             <section class="table-card glass-card team-console__table">
                 <div class="result-heading"><div><p class="eyebrow">COBRANZA DEL EQUIPO</p><h2>Pagos · @PeriodLabel</h2></div><div class="collection-export-actions"><p>@teamPayments.Length pagos · @DashboardQueries.Currency(totalRecovery)</p><a class="secondary-button collection-export-button" href="@paymentsExportUrl" download><span aria-hidden="true">↓</span> Descargar pagos</a></div></div>
-                <div class="table-wrap"><table><thead><tr><th>Agente</th><th>Fecha</th><th>Cliente único</th><th>Cliente</th><th>Producto</th><th>Clasificación</th><th>Pago recibido</th></tr></thead><tbody>
+                <div class="table-wrap"><table><thead><tr><th>Agente</th><th>Fecha recepción</th><th>Cliente único</th><th>Cliente</th><th>Producto</th><th>Clasificación</th><th>Pago recibido</th></tr></thead><tbody>
                     @foreach (var row in pagedPayments)
-                    { <tr><td>@row.Agent</td><td>@(row.ReceivedOn?.ToString("dd/MM/yyyy") ?? "—")</td><td>@row.ClientId</td><td>@row.ClientName</td><td>@row.Product</td><td><span class="promise-status @(IsOrganicPayment(row) ? "promise-status--open" : "promise-status--neutral")">@(IsOrganicPayment(row) ? "Orgánico" : "Equipo")</span></td><td>@DashboardQueries.Currency(row.Recovery)</td></tr> }
+                    { <tr><td>@row.Agent</td><td>@PaymentReceivedLabel(row)</td><td>@row.ClientId</td><td>@row.ClientName</td><td>@row.Product</td><td><span class="promise-status @(IsOrganicPayment(row) ? "promise-status--open" : "promise-status--neutral")">@(IsOrganicPayment(row) ? "Orgánico" : "Equipo")</span></td><td>@DashboardQueries.Currency(row.Recovery)</td></tr> }
                 </tbody></table></div>
                 <TablePagination Page="@paymentPage" PageCount="@paymentPageCount" ItemCount="@teamPayments.Length" OnPrevious="@(() => SetPaymentTablePage(paymentPage - 1))" OnNext="@(() => SetPaymentTablePage(paymentPage + 1))" />
             </section>
@@ -854,6 +854,14 @@
     {
         var value = string.IsNullOrWhiteSpace(payment.Day) ? DashboardQueries.DayName(payment.ReceivedOn) : payment.Day.Trim();
         return DashboardQueries.Days.FirstOrDefault(day => day.Equals(value, StringComparison.OrdinalIgnoreCase)) ?? value;
+    }
+    private static string PaymentReceivedLabel(PaymentRecord payment)
+    {
+        if (payment.ReceivedAt is DateTime receivedAt && receivedAt.TimeOfDay != TimeSpan.Zero)
+            return receivedAt.ToString("dd/MM/yyyy · HH:mm");
+        return payment.ReceivedOn is DateOnly receivedOn
+            ? $"{receivedOn:dd/MM/yyyy} · Sin hora"
+            : "—";
     }
     private static bool Matches(IReadOnlyCollection<string> selected, string value) =>
         selected.Count == 0 || selected.Contains(value, StringComparer.OrdinalIgnoreCase);

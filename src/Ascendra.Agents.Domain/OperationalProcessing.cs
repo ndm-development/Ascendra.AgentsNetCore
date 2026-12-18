@@ -9,7 +9,8 @@ namespace Ascendra.Agents.Domain;
 /// </summary>
 public sealed record OperationalPayment(
     long SourceId, string? ClientId, DateOnly? ReceivedOn, decimal? Recovery,
-    int? Week, string? Product, string? Concept, string? PaymentPlan, string? Zone);
+    int? Week, string? Product, string? Concept, string? PaymentPlan, string? Zone,
+    DateTime? ReceivedAt = null);
 
 public sealed record OperationalPromise(
     int DatabasePromiseId, string VisibleId, int? AscendraRegistrationId,
@@ -52,7 +53,8 @@ public sealed record ProcessedPayment(
     long SourceId, string ClientId, DateOnly? ReceivedOn, decimal? Recovery,
     int? Week, string Product, string Concept, string PaymentPlan, string Zone,
     string Agent, string AgentId, string ClientName, string Day,
-    string PromiseId, int? DatabasePromiseId, string AssignmentType);
+    string PromiseId, int? DatabasePromiseId, string AssignmentType,
+    DateTime? ReceivedAt = null);
 
 public sealed record ProcessedPromise(
     int DatabasePromiseId, string VisibleId, int? AscendraRegistrationId,
@@ -189,6 +191,23 @@ public static class OperationalProcessingRules
             if (candidate is not null) assignments[payment.Payment.SourceId] = new(candidate, "Tardía");
         }
 
+        // Si el pago y la promesa tienen la misma fecha comprometida, se debe
+        // conservar el vínculo aunque la captura de la promesa haya ocurrido
+        // después. Ese caso es precisamente el que valida Gerencia: dejar el
+        // pago como orgánico lo sacaría de la bandeja y ocultaría la anomalía.
+        foreach (var payment in realPayments.Where(payment => !assignments.ContainsKey(payment.Payment.SourceId))
+            .OrderBy(payment => payment.Position))
+        {
+            if (!eligibleByClient.TryGetValue(payment.ClientId, out var candidates)) continue;
+            var candidate = candidates.FirstOrDefault(promise =>
+                promise.Source.PromiseDate == payment.Payment.ReceivedOn);
+            if (candidate is not null)
+            {
+                assignments[payment.Payment.SourceId] = new(candidate, "Vigente");
+                candidate.Active = true;
+            }
+        }
+
         var zones = geography.Select(row => (ClientId: Clean(row.ClientId), Zone: Clean(row.Zone)))
             .Where(row => row.ClientId.Length > 0 && row.Zone.Length > 0)
             .GroupBy(row => row.ClientId, StringComparer.OrdinalIgnoreCase)
@@ -223,7 +242,7 @@ public static class OperationalProcessingRules
                 assignment?.Promise.AgentName ?? "Orgánico", assignment?.Promise.AgentId ?? string.Empty,
                 client is not null ? Clean(client.ClientName) : historicalClient is null ? string.Empty : Clean(historicalClient.ClientName), DayName(receivedOn),
                 assignment?.Promise.Source.VisibleId ?? string.Empty, assignment?.Promise.Source.DatabasePromiseId,
-                assignment?.Type ?? "Orgánico");
+                assignment?.Type ?? "Orgánico", payment.ReceivedAt);
         }).OrderBy(payment => payment.SourceId).ToArray();
         var outputPromises = normalizedPromises.Select(promise =>
         {

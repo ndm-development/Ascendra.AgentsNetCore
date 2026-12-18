@@ -160,7 +160,7 @@ public sealed class ExcelSnapshotStore(
                 : operational.Result.Payments.Select(payment => new PaymentRecord(
                     payment.Agent, payment.AgentId, payment.ReceivedOn, payment.Product, payment.Concept,
                     payment.Recovery ?? 0m, payment.Week, payment.ClientId, payment.ClientName, payment.Day,
-                    payment.PaymentPlan, payment.PromiseId, payment.AssignmentType, payment.Zone)).ToArray())
+                    payment.PaymentPlan, payment.PromiseId, payment.AssignmentType, payment.Zone, payment.ReceivedAt)).ToArray())
             .Select(catalog.Canonicalize)
             .ToArray();
         // Se separa la cobranza orgánica para que sólo la consola de equipo
@@ -324,6 +324,7 @@ public sealed class ExcelSnapshotStore(
         .Select(row =>
         {
             var received = row.Date("Fecha_Recepción", "Fecha Recepcion");
+            var receivedAt = row.Timestamp("Fecha_Recepción", "Fecha Recepcion");
             return new PaymentRecord(
                 row.Text("Agente"), TextNormalization.AgentId(row.Text("Agente_ID", "Agente ID")), received,
                 row.Text("Producto"), row.Text("Concepto_Cálculo", "Concepto Calculo"),
@@ -332,7 +333,7 @@ public sealed class ExcelSnapshotStore(
                 row.Text("Cliente_Unico", "CLIENTE_UNICO"), row.Text("Nombre_Cliente", "Nombre Cliente"),
                 row.Text("dia_semana", "Día", "Dia") is { Length: > 0 } day ? day : DayName(received),
                 row.Text("Plan_de_Pago", "Plan de Pago"), row.Text("IdPromesa_Asignada", "IdPromesa Asignada"),
-                row.Text("Tipo_Asignacion", "Tipo Asignacion"), row.Text("Zona_Geografica", "Zona Geografica"));
+                row.Text("Tipo_Asignacion", "Tipo Asignacion"), row.Text("Zona_Geografica", "Zona Geografica"), receivedAt);
         })
         .Where(x => x.Recovery >= 0m)
         .ToArray();

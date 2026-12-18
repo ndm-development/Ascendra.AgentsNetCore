@@ -46,6 +46,20 @@ public sealed class OperationalProcessingRulesTests
     }
 
     [Fact]
+    public void PaymentOnPromiseDateIsLinkedWhenPromiseWasCreatedAfterPayment()
+    {
+        var result = Process(
+            payments: [Payment(10, "001", new(2026, 8, 3), 50m)],
+            promises: [Promise(1, "ASC-000001", "001", "10", "2026-08-04 09:00", new(2026, 8, 3))],
+            cutoff: new(2026, 8, 10));
+
+        var payment = Assert.Single(result.Payments);
+        Assert.Equal(1, payment.DatabasePromiseId);
+        Assert.Equal("Vigente", payment.AssignmentType);
+        Assert.Equal("Activa", Assert.Single(result.Promises).Status);
+    }
+
+    [Fact]
     public void PaymentMatchesOnlyItsClientAndKeepsCaseInsensitiveIdentity()
     {
         var result = Process(
