@@ -1,6 +1,7 @@
 using Ascendra.Agents.Domain;
 using Ascendra.Agents.Web.Domain;
 using Ascendra.Agents.Infrastructure;
+using Ascendra.Agents.Web.Infrastructure;
 using Npgsql;
 using NpgsqlTypes;
 
@@ -17,6 +18,20 @@ public sealed class PaymentPromiseValidationService(PostgresDatabase database)
 
     public static string FormatMexico(DateTimeOffset value) =>
         TimeZoneInfo.ConvertTime(value, MexicoCity).ToString("dd/MM/yyyy · HH:mm");
+
+    public static IReadOnlyList<PaymentPromiseValidationCase> FilterCases(
+        IEnumerable<PaymentPromiseValidationCase> cases,
+        string? agentQuery,
+        string? clientQuery,
+        DateOnly? createdStart,
+        DateOnly? createdEnd,
+        DateOnly? receivedStart,
+        DateOnly? receivedEnd) => cases
+        .Where(validation => MatchesFilters(validation, agentQuery, clientQuery, createdStart, createdEnd, receivedStart, receivedEnd))
+        .OrderByDescending(ValidationSortInstant)
+        .ThenByDescending(validation => validation.ReceivedAtLocal ?? DateTime.MinValue)
+        .ThenByDescending(validation => validation.PaymentSourceId)
+        .ToArray();
 
     public async Task<IReadOnlyList<PaymentPromiseValidationCase>> GetPendingAsync(CancellationToken cancellationToken = default)
     {
@@ -174,6 +189,43 @@ public sealed class PaymentPromiseValidationService(PostgresDatabase database)
                 PaymentPromiseValidationRules.Reason(receivedAt, promiseDate, promiseCreatedAt, today)));
         }
         return rows;
+    }
+
+    private static bool MatchesFilters(
+        PaymentPromiseValidationCase validation,
+        string? agentQuery,
+        string? clientQuery,
+        DateOnly? createdStart,
+        DateOnly? createdEnd,
+        DateOnly? receivedStart,
+        DateOnly? receivedEnd)
+    {
+        var normalizedAgentQuery = TextNormalization.Normalize(agentQuery);
+        var normalizedClientQuery = clientQuery?.Trim();
+        var createdDate = validation.PromiseCreatedAt is { } createdAt
+            ? OperationalClock.Date(createdAt)
+            : (DateOnly?)null;
+        var receivedDate = validation.ReceivedAtLocal is { } receivedAt
+            ? DateOnly.FromDateTime(receivedAt)
+            : (DateOnly?)null;
+
+        return (string.IsNullOrWhiteSpace(normalizedAgentQuery)
+                || TextNormalization.Normalize(validation.Agent).Contains(normalizedAgentQuery, StringComparison.Ordinal)
+                || TextNormalization.Normalize(validation.AgentId).Contains(normalizedAgentQuery, StringComparison.Ordinal))
+            && (string.IsNullOrWhiteSpace(normalizedClientQuery)
+                || validation.ClientId.Contains(normalizedClientQuery, StringComparison.OrdinalIgnoreCase))
+            && (createdStart is null || createdDate >= createdStart)
+            && (createdEnd is null || createdDate <= createdEnd)
+            && (receivedStart is null || receivedDate >= receivedStart)
+            && (receivedEnd is null || receivedDate <= receivedEnd);
+    }
+
+    private static DateTimeOffset ValidationSortInstant(PaymentPromiseValidationCase validation)
+    {
+        if (validation.PromiseCreatedAt is { } createdAt) return createdAt;
+        if (validation.ReceivedAtLocal is { } receivedAt)
+            return OperationalClock.FromMexicoCityLocal(receivedAt);
+        return DateTimeOffset.MinValue;
     }
 
     private const string CurrentCasesSql = """

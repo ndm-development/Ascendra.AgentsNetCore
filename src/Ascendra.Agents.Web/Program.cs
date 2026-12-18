@@ -403,6 +403,33 @@ app.MapGet("/exports/team/payments", (
     return Results.File(content, ExcelExportService.ExcelContentType, "pagos_equipo.xlsx");
 }).RequireAuthorization();
 
+app.MapGet("/exports/team/validation", async (
+    HttpContext context,
+    DashboardSession session,
+    PaymentPromiseValidationService validations,
+    ExcelExportService exports,
+    string? agent,
+    string? client,
+    DateOnly? createdStart,
+    DateOnly? createdEnd,
+    DateOnly? receivedStart,
+    DateOnly? receivedEnd,
+    CancellationToken cancellationToken) =>
+{
+    session.Apply(context.User);
+    if (!session.HasFullAccess) return Results.Forbid();
+    if (createdStart is not null && createdEnd is not null && createdStart > createdEnd)
+        return Results.BadRequest("La fecha inicial de creación no puede ser posterior a la fecha final.");
+    if (receivedStart is not null && receivedEnd is not null && receivedStart > receivedEnd)
+        return Results.BadRequest("La fecha inicial de recepción no puede ser posterior a la fecha final.");
+
+    var pending = await validations.GetPendingAsync(cancellationToken);
+    var filtered = PaymentPromiseValidationService.FilterCases(
+        pending, agent, client, createdStart, createdEnd, receivedStart, receivedEnd);
+    var content = exports.PaymentPromiseValidations(filtered);
+    return Results.File(content, ExcelExportService.ExcelContentType, "validacion_pagos.xlsx");
+}).RequireAuthorization();
+
 app.MapGet("/exports/team/collection", (
     HttpContext context,
     DashboardSession session,

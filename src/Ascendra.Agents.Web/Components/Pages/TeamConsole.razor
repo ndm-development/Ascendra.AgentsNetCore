@@ -34,6 +34,7 @@
     var totalRecovery = teamPayments.Sum(payment => payment.Recovery);
     var promisesExportUrl = TeamExportUrl("promises");
     var paymentsExportUrl = TeamExportUrl("payments");
+    var validationExportUrl = ValidationExportUrl();
 }
 
 <section class="team-console" aria-label="Consola de equipo">
@@ -300,7 +301,7 @@
             <section class="table-card glass-card team-console__validation" aria-label="Validaciones de pagos y promesas">
                 <div class="result-heading">
                     <div><p class="eyebrow">CONTROL ADMINISTRATIVO</p><h2>Validación de pagos</h2></div>
-                    <div class="collection-export-actions"><p>@FilteredPaymentValidationCases.Count pendientes</p><button type="button" class="secondary-button" @onclick="LoadPaymentValidationsAsync" disabled="@IsPaymentValidationsLoading">@(IsPaymentValidationsLoading ? "Actualizando…" : "Actualizar")</button></div>
+                    <div class="collection-export-actions"><p>@FilteredPaymentValidationCases.Count pendientes</p><button type="button" class="secondary-button" @onclick="LoadPaymentValidationsAsync" disabled="@IsPaymentValidationsLoading">@(IsPaymentValidationsLoading ? "Actualizando…" : "Actualizar")</button><a class="secondary-button collection-export-button" href="@validationExportUrl" download title="Descargar las validaciones visibles en Excel"><span aria-hidden="true">↓</span> Descargar Excel</a></div>
                 </div>
                 <div class="team-console__validation-filters" aria-label="Filtros de validación">
                     <div class="field">
@@ -819,42 +820,15 @@
     }
     private void SetOpenPaymentFilter(string? id) => OpenPaymentFilterId = id;
 
-    private IReadOnlyList<PaymentPromiseValidationCase> FilteredPaymentValidationCases => PendingPaymentValidations
-        .Where(MatchesValidationFilters)
-        .OrderByDescending(ValidationSortInstant)
-        .ThenByDescending(validation => validation.ReceivedAtLocal ?? DateTime.MinValue)
-        .ThenByDescending(validation => validation.PaymentSourceId)
-        .ToArray();
-
-    private bool MatchesValidationFilters(PaymentPromiseValidationCase validation)
-    {
-        var agentQuery = TextNormalization.Normalize(ValidationAgentQuery);
-        var clientQuery = ValidationClientQuery.Trim();
-        var createdDate = validation.PromiseCreatedAt is { } createdAt
-            ? OperationalClock.Date(createdAt)
-            : (DateOnly?)null;
-        var receivedDate = validation.ReceivedAtLocal is { } receivedAt
-            ? DateOnly.FromDateTime(receivedAt)
-            : (DateOnly?)null;
-
-        return (string.IsNullOrWhiteSpace(agentQuery)
-                || TextNormalization.Normalize(validation.Agent).Contains(agentQuery, StringComparison.Ordinal)
-                || TextNormalization.Normalize(validation.AgentId).Contains(agentQuery, StringComparison.Ordinal))
-            && (string.IsNullOrWhiteSpace(clientQuery)
-                || validation.ClientId.Contains(clientQuery, StringComparison.OrdinalIgnoreCase))
-            && (ValidationCreatedStartDate is null || createdDate >= ValidationCreatedStartDate)
-            && (ValidationCreatedEndDate is null || createdDate <= ValidationCreatedEndDate)
-            && (ValidationReceivedStartDate is null || receivedDate >= ValidationReceivedStartDate)
-            && (ValidationReceivedEndDate is null || receivedDate <= ValidationReceivedEndDate);
-    }
-
-    private static DateTimeOffset ValidationSortInstant(PaymentPromiseValidationCase validation)
-    {
-        if (validation.PromiseCreatedAt is { } createdAt) return createdAt;
-        if (validation.ReceivedAtLocal is { } receivedAt)
-            return OperationalClock.FromMexicoCityLocal(receivedAt);
-        return DateTimeOffset.MinValue;
-    }
+    private IReadOnlyList<PaymentPromiseValidationCase> FilteredPaymentValidationCases =>
+        PaymentPromiseValidationService.FilterCases(
+            PendingPaymentValidations,
+            ValidationAgentQuery,
+            ValidationClientQuery,
+            ValidationCreatedStartDate,
+            ValidationCreatedEndDate,
+            ValidationReceivedStartDate,
+            ValidationReceivedEndDate);
 
     private void ClearValidationFilters()
     {
@@ -1605,6 +1579,20 @@
             query.Add($"origin={Uri.EscapeDataString(SelectedPaymentOrigin)}");
         }
         return $"/exports/team/{kind}?{string.Join('&', query)}";
+    }
+
+    private string ValidationExportUrl()
+    {
+        var query = new List<string>
+        {
+            $"agent={Uri.EscapeDataString(ValidationAgentQuery)}",
+            $"client={Uri.EscapeDataString(ValidationClientQuery)}",
+        };
+        if (ValidationCreatedStartDate is not null) query.Add($"createdStart={ValidationCreatedStartDate:yyyy-MM-dd}");
+        if (ValidationCreatedEndDate is not null) query.Add($"createdEnd={ValidationCreatedEndDate:yyyy-MM-dd}");
+        if (ValidationReceivedStartDate is not null) query.Add($"receivedStart={ValidationReceivedStartDate:yyyy-MM-dd}");
+        if (ValidationReceivedEndDate is not null) query.Add($"receivedEnd={ValidationReceivedEndDate:yyyy-MM-dd}");
+        return $"/exports/team/validation?{string.Join('&', query)}";
     }
 
     private static bool IsOrganicPayment(PaymentRecord payment) =>

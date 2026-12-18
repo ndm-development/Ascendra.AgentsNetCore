@@ -27,6 +27,34 @@ public sealed class ExcelExportService
         return Create("Pagos", headers, rows, moneyColumns: new HashSet<int> { 8 });
     }
 
+    public byte[] PaymentPromiseValidations(IReadOnlyList<PaymentPromiseValidationCase> validations)
+    {
+        var headers = new[]
+        {
+            "Agente", "ID de agente", "Fecha de creación (promesa)", "Fecha de recepción (pago)",
+            "Hora de recepción", "Pago recibido", "Cliente único", "Nombre del cliente",
+            "Estatus", "Motivo", "ID de promesa", "Tipo de asignación",
+        };
+        var rows = validations.Select(validation => new object?[]
+        {
+            validation.Agent,
+            validation.AgentId,
+            validation.PromiseCreatedAt is { } createdAt ? OperationalClock.Format(createdAt, "dd/MM/yyyy HH:mm") : null,
+            validation.ReceivedAtLocal is { } receivedDate ? receivedDate.ToString("dd/MM/yyyy") : null,
+            validation.ReceivedAtLocal is { } receivedTime && receivedTime.TimeOfDay != TimeSpan.Zero
+                ? receivedTime.ToString("HH:mm")
+                : "Sin hora",
+            validation.Recovery,
+            validation.ClientId,
+            validation.ClientName,
+            validation.Status,
+            validation.Reason,
+            validation.PromiseVisibleId,
+            validation.AssignmentType,
+        });
+        return Create("Validación de pagos", headers, rows, moneyColumns: new HashSet<int> { 6 });
+    }
+
     public byte[] CollectionMatrix(IReadOnlyList<CollectionMatrixRow> rows)
     {
         var headers = new[] { "Agente", "ID de agente", "Estatus", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo", "Total" };
