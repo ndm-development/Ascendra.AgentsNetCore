@@ -79,7 +79,7 @@ public static class OperationalProcessingRules
     // fuente no hayan cambiado: las salidas también dependen de las reglas.
     // El recálculo dirigido sólo modifica la infraestructura de publicación,
     // no las reglas ni sus salidas; conserva por ello la versión del corte.
-    public const string Version = "2026-11-28-client-history-v2";
+    public const string Version = "2026-12-18-payment-validation-v3";
 
     public static OperationalProcessingResult Process(
         IReadOnlyList<OperationalPayment> payments,
