@@ -1036,7 +1036,7 @@
                 StateHasChanged();
             });
         }
-        catch (Exception exception) when (exception is InvalidOperationException or Npgsql.NpgsqlException or TimeoutException)
+        catch (Exception)
         {
             await InvokeAsync(() =>
             {

@@ -167,9 +167,9 @@ public sealed class PaymentPromiseValidationService(PostgresDatabase database)
             var promiseCreatedAt = NullableTimestampTz(reader, 10);
             var promiseDate = NullableDate(reader, 11);
             rows.Add(new(
-                reader.GetInt64(0), reader.GetInt32(8), reader.GetString(7), reader.GetString(1),
+                reader.GetInt64(0), reader.GetInt32(8), reader.GetString(9), reader.GetString(1),
                 reader.GetString(3), reader.GetString(4), reader.GetString(5), receivedAt,
-                promiseCreatedAt, promiseDate, reader.GetDecimal(6), reader.GetString(11),
+                promiseCreatedAt, promiseDate, reader.GetDecimal(6), reader.GetString(7),
                 PaymentPromiseValidationRules.Status(receivedAt, promiseDate, promiseCreatedAt, today),
                 PaymentPromiseValidationRules.Reason(receivedAt, promiseDate, promiseCreatedAt, today)));
         }
