@@ -1007,9 +1007,10 @@
         if (!CanReviewPaymentValidation || IsPaymentValidationsLoading) return;
         IsPaymentValidationsLoading = true;
         PaymentValidationError = null;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         try
         {
-            var pending = await PaymentPromiseValidations.GetPendingAsync();
+            var pending = await PaymentPromiseValidations.GetPendingAsync(timeout.Token);
             await InvokeAsync(() =>
             {
                 if (IsDisposed) return;
@@ -1018,6 +1019,16 @@
                 StateHasChanged();
             });
             _ = LoadPaymentValidationHistoryAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            await InvokeAsync(() =>
+            {
+                if (IsDisposed) return;
+                IsPaymentValidationsLoading = false;
+                PaymentValidationError = "La revisión tardó demasiado y se canceló. Intenta actualizar nuevamente.";
+                StateHasChanged();
+            });
         }
         catch (Exception exception) when (exception is InvalidOperationException or Npgsql.NpgsqlException or TimeoutException)
         {
