@@ -2526,19 +2526,21 @@ th, td { padding: 10px 12px; }
 .team-console__validation { overflow:hidden; }
 .team-console__validation .result-heading { padding:18px 22px 13px; }
 .team-console__validation .table-wrap { border-right:0; border-bottom:0; border-left:0; border-radius:0; }
-.team-console__validation-filters { display:grid; grid-template-columns:repeat(6,minmax(135px,1fr)) auto; align-items:end; gap:9px; margin:0 22px 15px; padding:11px; border:1px solid color-mix(in srgb,var(--line) 78%,transparent); border-radius:14px; background:color-mix(in srgb,var(--glass-control) 35%,transparent); }
+.team-console__validation-filters { display:grid; grid-template-columns:repeat(7,minmax(125px,1fr)) auto; align-items:end; gap:9px; margin:0 22px 15px; padding:11px; border:1px solid color-mix(in srgb,var(--line) 78%,transparent); border-radius:14px; background:color-mix(in srgb,var(--glass-control) 35%,transparent); }
 .team-console__validation-filters .field { min-width:0; }
 .team-console__validation-filters .field > label { display:block; margin-bottom:4px; color:var(--ink-muted); font-size:10px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; }
-.team-console__validation-filters .field input { width:100%; min-height:35px; padding:0 9px; font-size:12px; }
+.team-console__validation-filters .field input,
+.team-console__validation-filters .field select { width:100%; min-height:35px; padding:0 9px; font-size:12px; }
 .team-console__validation-filters .filter-reset { min-height:35px; padding:0 11px; font-size:11px; white-space:nowrap; }
 .team-console__validation-table { min-width:1260px; table-layout:fixed; }
 .team-console__validation-table .validation-col-agent { width:15%; }
 .team-console__validation-table .validation-col-created,
-.team-console__validation-table .validation-col-received { width:11%; }
-.team-console__validation-table .validation-col-amount { width:9%; }
-.team-console__validation-table .validation-col-client { width:14%; }
-.team-console__validation-table .validation-col-status { width:10%; }
-.team-console__validation-table .validation-col-actions { width:30%; }
+.team-console__validation-table .validation-col-received { width:10%; }
+.team-console__validation-table .validation-col-amount { width:8%; }
+.team-console__validation-table .validation-col-client { width:13%; }
+.team-console__validation-table .validation-col-type { width:10%; }
+.team-console__validation-table .validation-col-status { width:9%; }
+.team-console__validation-table .validation-col-actions { width:25%; }
 .team-console__validation-table th,
 .team-console__validation-table td { vertical-align:top; overflow-wrap:anywhere; }
 .team-console__validation-table td { line-height:1.28; }

@@ -313,6 +313,16 @@
                         <input id="validation-client" type="search" @bind="ValidationClientQuery" @bind:event="oninput" placeholder="Buscar cliente" autocomplete="off" />
                     </div>
                     <div class="field">
+                        <label for="validation-promise-type">Tipo de promesa</label>
+                        <select id="validation-promise-type" @bind="ValidationPromiseTypeQuery">
+                            <option value="">Todos</option>
+                            @foreach (var type in ValidationPromiseTypeOptions)
+                            {
+                                <option value="@type">@type</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field">
                         <label for="validation-created-start">Creación desde</label>
                         <input id="validation-created-start" type="date" @bind="ValidationCreatedStartDate" />
                     </div>
@@ -348,7 +358,7 @@
                 }
                 else
                 {
-                    <div class="table-wrap"><table class="team-console__validation-table"><colgroup><col class="validation-col-agent" /><col class="validation-col-created" /><col class="validation-col-received" /><col class="validation-col-amount" /><col class="validation-col-client" /><col class="validation-col-status" /><col class="validation-col-actions" /></colgroup><thead><tr><th>Agente</th><th>Fecha creación<br /><small>Promesa</small></th><th>Fecha recepción<br /><small>Pago</small></th><th>Pago recibido</th><th>Cliente</th><th>Estado</th><th>Motivo / acción</th></tr></thead><tbody>
+                    <div class="table-wrap"><table class="team-console__validation-table"><colgroup><col class="validation-col-agent" /><col class="validation-col-created" /><col class="validation-col-received" /><col class="validation-col-amount" /><col class="validation-col-client" /><col class="validation-col-type" /><col class="validation-col-status" /><col class="validation-col-actions" /></colgroup><thead><tr><th>Agente</th><th>Fecha creación<br /><small>Promesa</small></th><th>Fecha recepción<br /><small>Pago</small></th><th>Pago recibido</th><th>Cliente</th><th>Tipo de promesa</th><th>Estado</th><th>Motivo / acción</th></tr></thead><tbody>
                         @foreach (var validation in FilteredPaymentValidationCases)
                         {
                             <tr>
@@ -357,6 +367,7 @@
                                 <td>@(validation.ReceivedAtLocal?.ToString("dd/MM/yyyy · HH:mm") ?? "Sin hora")</td>
                                 <td><strong>@DashboardQueries.Currency(validation.Recovery)</strong><small>@validation.PromiseVisibleId</small></td>
                                 <td>@validation.ClientId<small>@validation.ClientName</small></td>
+                                <td>@PaymentPromiseValidationService.PromiseTypeLabel(validation.PromiseType)</td>
                                 <td><span class="promise-status @(validation.Status == PaymentPromiseValidationStatuses.PendingHour ? "promise-status--neutral" : "promise-status--failed")">@validation.Status</span></td>
                                 <td class="team-console__validation-actions-cell">
                                     <span class="team-console__validation-reason">@validation.Reason</span>
@@ -589,6 +600,7 @@
     private IReadOnlyList<PaymentPromiseValidationCase> PaymentValidationHistory { get; set; } = [];
     private string ValidationAgentQuery { get; set; } = string.Empty;
     private string ValidationClientQuery { get; set; } = string.Empty;
+    private string ValidationPromiseTypeQuery { get; set; } = string.Empty;
     private DateOnly? ValidationCreatedStartDate { get; set; }
     private DateOnly? ValidationCreatedEndDate { get; set; }
     private DateOnly? ValidationReceivedStartDate { get; set; }
@@ -603,6 +615,12 @@
     private bool CanManagePromiseRecords => Session.CanManagePromises;
     private bool CanReviewPaymentValidation => OperationalPermissions.CanReviewPaymentPromiseValidation(Session.User?.Role);
     private TeamSection? LastRequestedSection { get; set; }
+
+    private IReadOnlyList<string> ValidationPromiseTypeOptions => PendingPaymentValidations
+        .Select(validation => PaymentPromiseValidationService.PromiseTypeLabel(validation.PromiseType))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .Order(StringComparer.OrdinalIgnoreCase)
+        .ToArray();
 
     private IReadOnlyList<AgentUser> AssignableAgents => Queries.Snapshot.Users
         .Where(user => user.IsActive && user.IsAgent)
@@ -825,6 +843,7 @@
             PendingPaymentValidations,
             ValidationAgentQuery,
             ValidationClientQuery,
+            ValidationPromiseTypeQuery,
             ValidationCreatedStartDate,
             ValidationCreatedEndDate,
             ValidationReceivedStartDate,
@@ -834,6 +853,7 @@
     {
         ValidationAgentQuery = string.Empty;
         ValidationClientQuery = string.Empty;
+        ValidationPromiseTypeQuery = string.Empty;
         ValidationCreatedStartDate = null;
         ValidationCreatedEndDate = null;
         ValidationReceivedStartDate = null;
@@ -1587,6 +1607,7 @@
         {
             $"agent={Uri.EscapeDataString(ValidationAgentQuery)}",
             $"client={Uri.EscapeDataString(ValidationClientQuery)}",
+            $"promiseType={Uri.EscapeDataString(ValidationPromiseTypeQuery)}",
         };
         if (ValidationCreatedStartDate is not null) query.Add($"createdStart={ValidationCreatedStartDate:yyyy-MM-dd}");
         if (ValidationCreatedEndDate is not null) query.Add($"createdEnd={ValidationCreatedEndDate:yyyy-MM-dd}");

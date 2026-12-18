@@ -33,7 +33,7 @@ public sealed class ExcelExportService
         {
             "Agente", "ID de agente", "Fecha de creación (promesa)", "Fecha de recepción (pago)",
             "Hora de recepción", "Pago recibido", "Cliente único", "Nombre del cliente",
-            "Estatus", "Motivo", "ID de promesa", "Tipo de asignación",
+            "Tipo de promesa", "Estatus", "Motivo", "ID de promesa", "Tipo de asignación",
         };
         var rows = validations.Select(validation => new object?[]
         {
@@ -47,6 +47,7 @@ public sealed class ExcelExportService
             validation.Recovery,
             validation.ClientId,
             validation.ClientName,
+            string.IsNullOrWhiteSpace(validation.PromiseType) ? "Sin tipo de promesa" : validation.PromiseType.Trim(),
             validation.Status,
             validation.Reason,
             validation.PromiseVisibleId,

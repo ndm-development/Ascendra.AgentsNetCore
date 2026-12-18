@@ -410,6 +410,7 @@ app.MapGet("/exports/team/validation", async (
     ExcelExportService exports,
     string? agent,
     string? client,
+    string? promiseType,
     DateOnly? createdStart,
     DateOnly? createdEnd,
     DateOnly? receivedStart,
@@ -425,7 +426,7 @@ app.MapGet("/exports/team/validation", async (
 
     var pending = await validations.GetPendingAsync(cancellationToken);
     var filtered = PaymentPromiseValidationService.FilterCases(
-        pending, agent, client, createdStart, createdEnd, receivedStart, receivedEnd);
+        pending, agent, client, promiseType, createdStart, createdEnd, receivedStart, receivedEnd);
     var content = exports.PaymentPromiseValidations(filtered);
     return Results.File(content, ExcelExportService.ExcelContentType, "validacion_pagos.xlsx");
 }).RequireAuthorization();

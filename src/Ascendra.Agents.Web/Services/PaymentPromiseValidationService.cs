@@ -19,15 +19,19 @@ public sealed class PaymentPromiseValidationService(PostgresDatabase database)
     public static string FormatMexico(DateTimeOffset value) =>
         TimeZoneInfo.ConvertTime(value, MexicoCity).ToString("dd/MM/yyyy · HH:mm");
 
+    public static string PromiseTypeLabel(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? "Sin tipo de promesa" : value.Trim();
+
     public static IReadOnlyList<PaymentPromiseValidationCase> FilterCases(
         IEnumerable<PaymentPromiseValidationCase> cases,
         string? agentQuery,
         string? clientQuery,
+        string? promiseTypeQuery,
         DateOnly? createdStart,
         DateOnly? createdEnd,
         DateOnly? receivedStart,
         DateOnly? receivedEnd) => cases
-        .Where(validation => MatchesFilters(validation, agentQuery, clientQuery, createdStart, createdEnd, receivedStart, receivedEnd))
+        .Where(validation => MatchesFilters(validation, agentQuery, clientQuery, promiseTypeQuery, createdStart, createdEnd, receivedStart, receivedEnd))
         .OrderByDescending(ValidationSortInstant)
         .ThenByDescending(validation => validation.ReceivedAtLocal ?? DateTime.MinValue)
         .ThenByDescending(validation => validation.PaymentSourceId)
@@ -50,9 +54,11 @@ public sealed class PaymentPromiseValidationService(PostgresDatabase database)
         await using var command = new NpgsqlCommand("""
             SELECT id_pago_origen, id_promesa, id_promesa_visible, cliente_unico,
                    nombre_cliente, agente, agente_id, fecha_recepcion,
-                   fecha_creacion_promesa, fecha_promesa, recuperacion,
+                   fecha_creacion_promesa, fecha_promesa,
+                   COALESCE(promesas.tipo_promesa, ''), recuperacion,
                    tipo_asignacion, motivo, estatus, resuelto_en, resuelto_por
             FROM crm_pago_promesa_validaciones
+            LEFT JOIN promesas ON promesas.id_promesa = crm_pago_promesa_validaciones.id_promesa
             ORDER BY resuelto_en DESC, id DESC
             LIMIT 200;
             """, connection)
@@ -66,9 +72,9 @@ public sealed class PaymentPromiseValidationService(PostgresDatabase database)
             rows.Add(new(
                 reader.GetInt64(0), reader.GetInt32(1), reader.GetString(2), reader.GetString(3),
                 reader.GetString(4), reader.GetString(5), reader.GetString(6), NullableTimestamp(reader, 7),
-                NullableTimestampTz(reader, 8), NullableDate(reader, 9), reader.GetDecimal(10),
-                reader.GetString(11), reader.GetString(13), reader.GetString(12),
-                reader.GetFieldValue<DateTimeOffset>(14), reader.GetString(15)));
+                NullableTimestampTz(reader, 8), NullableDate(reader, 9), reader.GetString(10), reader.GetDecimal(11),
+                reader.GetString(12), reader.GetString(14), reader.GetString(13),
+                reader.GetFieldValue<DateTimeOffset>(15), reader.GetString(16)));
         }
         return rows;
     }
@@ -184,7 +190,7 @@ public sealed class PaymentPromiseValidationService(PostgresDatabase database)
             rows.Add(new(
                 reader.GetInt64(0), reader.GetInt32(8), reader.GetString(9), reader.GetString(1),
                 reader.GetString(3), reader.GetString(4), reader.GetString(5), receivedAt,
-                promiseCreatedAt, promiseDate, reader.GetDecimal(6), reader.GetString(7),
+                promiseCreatedAt, promiseDate, reader.GetString(12), reader.GetDecimal(6), reader.GetString(7),
                 PaymentPromiseValidationRules.Status(receivedAt, promiseDate, promiseCreatedAt, today),
                 PaymentPromiseValidationRules.Reason(receivedAt, promiseDate, promiseCreatedAt, today)));
         }
@@ -195,6 +201,7 @@ public sealed class PaymentPromiseValidationService(PostgresDatabase database)
         PaymentPromiseValidationCase validation,
         string? agentQuery,
         string? clientQuery,
+        string? promiseTypeQuery,
         DateOnly? createdStart,
         DateOnly? createdEnd,
         DateOnly? receivedStart,
@@ -202,6 +209,7 @@ public sealed class PaymentPromiseValidationService(PostgresDatabase database)
     {
         var normalizedAgentQuery = TextNormalization.Normalize(agentQuery);
         var normalizedClientQuery = clientQuery?.Trim();
+        var normalizedPromiseTypeQuery = promiseTypeQuery?.Trim();
         var createdDate = validation.PromiseCreatedAt is { } createdAt
             ? OperationalClock.Date(createdAt)
             : (DateOnly?)null;
@@ -214,6 +222,8 @@ public sealed class PaymentPromiseValidationService(PostgresDatabase database)
                 || TextNormalization.Normalize(validation.AgentId).Contains(normalizedAgentQuery, StringComparison.Ordinal))
             && (string.IsNullOrWhiteSpace(normalizedClientQuery)
                 || validation.ClientId.Contains(normalizedClientQuery, StringComparison.OrdinalIgnoreCase))
+            && (string.IsNullOrWhiteSpace(normalizedPromiseTypeQuery)
+                || PromiseTypeLabel(validation.PromiseType).Equals(normalizedPromiseTypeQuery, StringComparison.OrdinalIgnoreCase))
             && (createdStart is null || createdDate >= createdStart)
             && (createdEnd is null || createdDate <= createdEnd)
             && (receivedStart is null || receivedDate >= receivedStart)
@@ -238,7 +248,8 @@ public sealed class PaymentPromiseValidationService(PostgresDatabase database)
                     AND NULLIF(btrim(promise.id_promesa_origen), '') IS NOT NULL
                     THEN btrim(promise.id_promesa_origen)
                     ELSE 'ASC-' || lpad(promise.id_promesa::text, 6, '0') END,
-               promise.fecha_creacion, promise.fecha_promesa
+               promise.fecha_creacion, promise.fecha_promesa,
+               COALESCE(promise.tipo_promesa, '')
         FROM crm_proceso_pagos_vigentes pago
         JOIN crm_pagos_vigentes raw ON raw._id=pago.id_pago_origen
         JOIN promesas promise ON promise.id_promesa=pago.id_promesa_base

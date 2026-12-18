@@ -20,6 +20,7 @@ public sealed record PaymentPromiseValidationCase(
     DateTime? ReceivedAtLocal,
     DateTimeOffset? PromiseCreatedAt,
     DateOnly? PromiseDate,
+    string PromiseType,
     decimal Recovery,
     string AssignmentType,
     string Status,
