@@ -299,7 +299,7 @@
         {
             <section class="table-card glass-card team-console__validation" aria-label="Validaciones de pagos y promesas">
                 <div class="result-heading">
-                    <div><p class="eyebrow">CONTROL ADMINISTRATIVO</p><h2>Pagos y promesas · Validación</h2></div>
+                    <div><p class="eyebrow">CONTROL ADMINISTRATIVO</p><h2>Validación de pagos</h2></div>
                     <div class="collection-export-actions"><p>@PendingPaymentValidations.Count pendientes</p><button type="button" class="secondary-button" @onclick="LoadPaymentValidationsAsync" disabled="@IsPaymentValidationsLoading">@(IsPaymentValidationsLoading ? "Actualizando…" : "Actualizar")</button></div>
                 </div>
                 @if (!string.IsNullOrWhiteSpace(PaymentValidationError))
@@ -316,17 +316,18 @@
                 }
                 else
                 {
-                    <div class="table-wrap"><table><thead><tr><th>Estado</th><th>Pago</th><th>Promesa</th><th>Cliente</th><th>Agente</th><th>Motivo</th><th></th></tr></thead><tbody>
+                    <div class="table-wrap"><table><thead><tr><th>Agente</th><th>Fecha creación<br /><small>Promesa</small></th><th>Fecha recepción<br /><small>Pago</small></th><th>Pago recibido</th><th>Cliente</th><th>Estado</th><th>Motivo / acción</th></tr></thead><tbody>
                         @foreach (var validation in PendingPaymentValidations)
                         {
                             <tr>
-                                <td><span class="promise-status @(validation.Status == PaymentPromiseValidationStatuses.PendingHour ? "promise-status--neutral" : "promise-status--failed")">@validation.Status</span></td>
-                                <td>@(validation.ReceivedAtLocal?.ToString("dd/MM/yyyy · HH:mm") ?? "Sin hora")<small>@DashboardQueries.Currency(validation.Recovery)</small></td>
-                                <td>@validation.PromiseVisibleId<small>@(validation.PromiseCreatedAt is null ? "—" : PaymentPromiseValidationService.FormatMexico(validation.PromiseCreatedAt.Value))</small></td>
-                                <td>@validation.ClientId<small>@validation.ClientName</small></td>
                                 <td>@validation.Agent</td>
-                                <td>@validation.Reason</td>
+                                <td>@(validation.PromiseCreatedAt is null ? "—" : PaymentPromiseValidationService.FormatMexico(validation.PromiseCreatedAt.Value))</td>
+                                <td>@(validation.ReceivedAtLocal?.ToString("dd/MM/yyyy · HH:mm") ?? "Sin hora")</td>
+                                <td><strong>@DashboardQueries.Currency(validation.Recovery)</strong><small>@validation.PromiseVisibleId</small></td>
+                                <td>@validation.ClientId<small>@validation.ClientName</small></td>
+                                <td><span class="promise-status @(validation.Status == PaymentPromiseValidationStatuses.PendingHour ? "promise-status--neutral" : "promise-status--failed")">@validation.Status</span></td>
                                 <td class="team-promise-actions">
+                                    <span class="team-console__validation-reason">@validation.Reason</span>
                                     @if (validation.Status == PaymentPromiseValidationStatuses.PendingReview)
                                     {
                                         <button type="button" class="secondary-button" @onclick="() => RequestValidationDecision(validation, PaymentPromiseValidationDecision.Approve)">Aprobar pago</button>
@@ -395,7 +396,7 @@
                 </section>
             }
         }
-        else
+        else if (ActiveSection == TeamSection.Payments)
         {
             <section class="table-card glass-card team-console__table">
                 <div class="result-heading"><div><p class="eyebrow">COBRANZA DEL EQUIPO</p><h2>Pagos · @PeriodLabel</h2></div><div class="collection-export-actions"><p>@teamPayments.Length pagos · @DashboardQueries.Currency(totalRecovery)</p><a class="secondary-button collection-export-button" href="@paymentsExportUrl" download><span aria-hidden="true">↓</span> Descargar pagos</a></div></div>
@@ -553,6 +554,7 @@
     private IReadOnlyList<PaymentPromiseValidationCase> PendingPaymentValidations { get; set; } = [];
     private IReadOnlyList<PaymentPromiseValidationCase> PaymentValidationHistory { get; set; } = [];
     private bool IsPaymentValidationsLoading { get; set; }
+    private bool IsPaymentValidationHistoryLoading { get; set; }
     private string? PaymentValidationError { get; set; }
     private string? PaymentValidationActionError { get; set; }
     private PaymentPromiseValidationCase? PendingValidationDecisionCase { get; set; }
@@ -1008,15 +1010,14 @@
         try
         {
             var pending = await PaymentPromiseValidations.GetPendingAsync();
-            var history = await PaymentPromiseValidations.GetHistoryAsync();
             await InvokeAsync(() =>
             {
                 if (IsDisposed) return;
                 PendingPaymentValidations = pending;
-                PaymentValidationHistory = history;
                 IsPaymentValidationsLoading = false;
                 StateHasChanged();
             });
+            _ = LoadPaymentValidationHistoryAsync();
         }
         catch (Exception exception) when (exception is InvalidOperationException or Npgsql.NpgsqlException or TimeoutException)
         {
@@ -1027,6 +1028,30 @@
                 PaymentValidationError = "No se pudieron revisar las validaciones de pagos.";
                 StateHasChanged();
             });
+        }
+    }
+
+    private async Task LoadPaymentValidationHistoryAsync()
+    {
+        if (IsDisposed || IsPaymentValidationHistoryLoading) return;
+        IsPaymentValidationHistoryLoading = true;
+        try
+        {
+            var history = await PaymentPromiseValidations.GetHistoryAsync();
+            await InvokeAsync(() =>
+            {
+                if (IsDisposed) return;
+                PaymentValidationHistory = history;
+                StateHasChanged();
+            });
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or Npgsql.NpgsqlException or TimeoutException)
+        {
+            // El historial es secundario: los pendientes permanecen visibles.
+        }
+        finally
+        {
+            IsPaymentValidationHistoryLoading = false;
         }
     }
 

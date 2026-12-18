@@ -21,7 +21,10 @@ public sealed class PaymentPromiseValidationService(PostgresDatabase database)
     public async Task<IReadOnlyList<PaymentPromiseValidationCase>> GetPendingAsync(CancellationToken cancellationToken = default)
     {
         await using var connection = await database.OpenConnectionAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(CurrentCasesSql + " ORDER BY raw.fecha_recepcion NULLS FIRST, pago.id_pago_origen;", connection);
+        await using var command = new NpgsqlCommand(CurrentCasesSql + " ORDER BY raw.fecha_recepcion NULLS FIRST, pago.id_pago_origen;", connection)
+        {
+            CommandTimeout = 20,
+        };
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         return await ReadCasesAsync(reader, cancellationToken);
     }
@@ -37,7 +40,10 @@ public sealed class PaymentPromiseValidationService(PostgresDatabase database)
             FROM crm_pago_promesa_validaciones
             ORDER BY resuelto_en DESC, id DESC
             LIMIT 200;
-            """, connection);
+            """, connection)
+        {
+            CommandTimeout = 20,
+        };
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         var rows = new List<PaymentPromiseValidationCase>();
         while (await reader.ReadAsync(cancellationToken))
