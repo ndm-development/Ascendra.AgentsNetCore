@@ -686,7 +686,11 @@
         {
             FocusLatestPrivateMessage();
             ScrollChatThreadToBottom = true;
-            MarkVisibleChatMessagesRead();
+            // Abrir el centro de mensajes equivale a revisar la bandeja. De
+            // esta forma el contador sólo representa mensajes que llegaron
+            // después de la última apertura y no conversaciones pendientes de
+            // otro hilo que el panel todavía no había seleccionado.
+            MarkAllIncomingChatMessagesRead();
         }
     }
 
@@ -1066,6 +1070,30 @@
                 privateMessagesToConfirm.Add(message.Id);
             }
         }
+        if (readAnyMessage) _ = PersistReadChatMessagesAsync();
+        if (privateMessagesToConfirm.Count > 0) _ = ConfirmPrivateMessagesReadAsync(privateMessagesToConfirm);
+    }
+
+    private void MarkAllIncomingChatMessagesRead()
+    {
+        if (!IsChatOpen || ChatParticipant is null) return;
+
+        var readAnyMessage = false;
+        var privateMessagesToConfirm = new List<Guid>();
+        foreach (var message in ChatState.Messages)
+        {
+            if (IsOwnMessage(message)) continue;
+
+            readAnyMessage |= ReadChatMessageIds.Add(message.Id);
+            if (message.RecipientReadAt is null
+                && message.Recipient is not null
+                && string.Equals(message.Recipient.Username, ChatParticipant.Username, StringComparison.OrdinalIgnoreCase)
+                && PendingPrivateReadReceiptIds.Add(message.Id))
+            {
+                privateMessagesToConfirm.Add(message.Id);
+            }
+        }
+
         if (readAnyMessage) _ = PersistReadChatMessagesAsync();
         if (privateMessagesToConfirm.Count > 0) _ = ConfirmPrivateMessagesReadAsync(privateMessagesToConfirm);
     }
