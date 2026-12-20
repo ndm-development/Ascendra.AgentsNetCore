@@ -2571,3 +2571,92 @@ th, td { padding: 10px 12px; }
 @media (max-width: 440px) {
   .team-console__validation-filters { grid-template-columns:1fr; }
 }
+
+/* Prueba de densidad global: las tarjetas conservan la tipografía y el
+   acabado de cristal, pero reducen aproximadamente un 10% el aire interno.
+   Se aplica al lienzo operativo, no a la navegación ni a los diálogos. */
+@media (min-width: 681px) {
+  .page-content { padding-top: 13px; padding-bottom: 27px; }
+
+  .page-heading,
+  .lookup-shell,
+  .whatsapp-hero,
+  .monitoring-hero,
+  .team-console__hero,
+  .coding-console__hero,
+  .assignment-heading,
+  .directory-heading,
+  .uploads-heading,
+  .resources-heading,
+  .analysis-hero {
+    gap: 15px;
+    padding: 14px 16px;
+    margin-bottom: 8px;
+  }
+
+  .metric-grid { gap: 7px; margin-bottom: 8px; }
+  .metric-card { min-height: 80px; padding: 11px; }
+  .metric-card::after { left: 11px; bottom: 8px; }
+
+  .chart-card { padding: 7px 11px 9px; margin-bottom: 8px; }
+  .reference-result,
+  .selection-card,
+  .resources-templates,
+  .assignment-table,
+  .directory-panel,
+  .uploads-panel,
+  .uploads-preview,
+  .collection-card,
+  .collection-detail,
+  .analysis-filters,
+  .analysis-pivot,
+  .analysis-chart-card,
+  .follow-up-planner,
+  .follow-up-list,
+  .promise-registration,
+  .team-chat {
+    padding: 13px 15px;
+  }
+
+  .empty-state { padding: 34px; margin-bottom: 16px; }
+  .weekly-pulse { gap: 14px; margin-bottom: 9px; padding: 12px 14px; }
+  .agent-ranking { gap: 16px; min-height: 74px; margin-bottom: 9px; padding: 9px 16px; }
+  .compliance-summary { gap: 11px; margin-bottom: 9px; padding: 12px 14px; }
+
+  .operations-filter-card,
+  .promise-filters-grid,
+  .monitoring-filters,
+  .coding-console__filters {
+    gap: 10px;
+    margin-bottom: 11px;
+    padding: 12px 14px 13px;
+  }
+  .promise-filters-grid { padding: 14px 16px 16px; }
+
+  .team-console { gap: 12px; }
+  .team-chat__heading { margin-bottom: 10px; }
+  .team-chat__body { gap: 11px; }
+  .team-chat__feed { gap: 7px; padding: 8px; }
+  .team-chat__composer { padding: 11px; }
+  .team-console__filters { gap: 9px; padding: 10px; }
+  .team-console__table .result-heading { padding: 14px 16px 10px; }
+
+  .monitoring-charts { gap: 10px; }
+  .resources-page,
+  .collection-page { gap: 12px; }
+  .resources-library { gap: 12px; }
+  .resource-card { min-height: 128px; padding: 18px; }
+
+  .promise-registration__flow,
+  .follow-up-planner__layout { gap: 14px; padding-top: 11px; }
+  .promise-registration__workbench,
+  .follow-up-planner__workbench { gap: 8px; }
+  .promise-stage,
+  .follow-up-stage { padding: 11px 13px; }
+  .promise-stage__fields,
+  .follow-up-stage__fields { gap: 8px; }
+  .promise-registration__recent { margin-top: 10px; padding: 12px; }
+
+  .team-console__validation .result-heading { padding: 16px 20px 12px; }
+  .team-console__validation-filters { gap: 8px; margin: 0 20px 13px; padding: 10px; }
+}
