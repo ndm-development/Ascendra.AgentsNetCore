@@ -18,6 +18,7 @@ public sealed record AgentUser(
     public bool CanManagePromises => OperationalPermissions.CanManagePromises(Role);
     public bool CanManageDirectory => OperationalPermissions.CanManageDirectory(Role);
     public bool IsAgent => Role.Equals("Agente", StringComparison.OrdinalIgnoreCase);
+    public bool CanUsePersonalDashboard => IsAgent || IsFloorSupport;
 }
 
 /// <summary>

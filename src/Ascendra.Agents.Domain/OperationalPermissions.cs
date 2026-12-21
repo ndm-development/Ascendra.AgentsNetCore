@@ -6,6 +6,7 @@ namespace Ascendra.Agents.Domain;
 /// </summary>
 public static class OperationalPermissions
 {
+    public const string PersonalDashboardRoles = "Agente,Floor Support";
     public const string TeamConsoleRoles = "Gerente,Supervisor,Floor Support,Director";
     public const string PromiseManagementRoles = "Gerente,Supervisor,Director";
 

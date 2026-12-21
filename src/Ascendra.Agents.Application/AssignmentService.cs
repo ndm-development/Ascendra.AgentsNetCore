@@ -97,7 +97,7 @@ public sealed class AssignmentService(
         await Task.WhenAll(userTask, accountsTask);
 
         var user = await userTask;
-        if (!user.IsAgent) throw new InvalidOperationException("La asignación manual corresponde únicamente a los agentes.");
+        if (!user.CanUsePersonalDashboard) throw new InvalidOperationException("Esta cuenta no tiene acceso a la asignación personal.");
         var accounts = await accountsTask;
         return (new AssignmentSummary(accounts.Count, accounts.Sum(item => item.Balance ?? 0m),
             accounts.Count(item => item.IsPromiseAnchored), accounts.Select(item => (DateTimeOffset?)item.UpdatedAt).Max()), accounts);

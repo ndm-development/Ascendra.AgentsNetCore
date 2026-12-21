@@ -30,6 +30,9 @@ public sealed class DirectoryRulesTests
         var row = Person(role: role);
         Assert.Equal(canManage, AgentDirectoryRules.CanManage(row));
         Assert.Equal(fullAccess, row.ToUser().HasFullAccess);
+        var personal = role is "Agente" or "Floor Support";
+        Assert.Equal(personal, row.ToUser().CanUsePersonalDashboard);
+        Assert.Equal(personal, OperationalPermissions.PersonalDashboardRoles.Split(',').Contains(role));
         Assert.False(AgentDirectoryRules.CanManage(row with { IsActive = false }));
     }
 
