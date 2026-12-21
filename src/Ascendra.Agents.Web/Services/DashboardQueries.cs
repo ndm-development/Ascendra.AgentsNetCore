@@ -453,7 +453,7 @@ public sealed class DashboardQueries(ExcelSnapshotStore snapshots, DashboardSess
 
         // Asegura el highlight incluso si el usuario recién se habilitó y aún no
         // aparece en el archivo de agentes activos del corte.
-        if (currentUser?.IsAgent == true && !string.IsNullOrWhiteSpace(currentUser.Id) && !agents.ContainsKey(currentUser.Id))
+        if (currentUser?.CanUsePersonalDashboard == true && !string.IsNullOrWhiteSpace(currentUser.Id) && !agents.ContainsKey(currentUser.Id))
         {
             agents[currentUser.Id] = new RankingAgent(
                 currentUser.Id,
@@ -472,7 +472,7 @@ public sealed class DashboardQueries(ExcelSnapshotStore snapshots, DashboardSess
             TextNormalization.AgentNameMatches(payment.Agent, agent.MatchName));
 
     private static bool IsCurrentAgent(string agentId, string agentName, AgentUser? currentUser) =>
-        currentUser?.IsAgent == true &&
+        currentUser?.CanUsePersonalDashboard == true &&
         (string.Equals(agentId, currentUser.Id, StringComparison.OrdinalIgnoreCase) ||
             TextNormalization.AgentNameMatches(agentName, currentUser.DisplayName));
 

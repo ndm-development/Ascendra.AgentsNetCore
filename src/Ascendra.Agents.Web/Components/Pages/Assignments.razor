@@ -1,5 +1,5 @@
 @page "/asignacion"
-@attribute [Authorize(Roles = "Agente")]
+@attribute [Authorize(Roles = OperationalPermissions.PersonalDashboardRoles)]
 @inject AssignmentService AssignmentService
 @inject DashboardSession Session
 

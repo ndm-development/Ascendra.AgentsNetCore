@@ -295,7 +295,7 @@ app.MapGet("/exports/assignment", async (
     string? query,
     string[]? tipificacion) =>
 {
-    if (!context.User.IsInRole("Agente")) return Results.Forbid();
+    if (!OperationalPermissions.PersonalDashboardRoles.Split(',').Any(context.User.IsInRole)) return Results.Forbid();
     var agentId = context.User.FindFirstValue(AgentClaimTypes.AgentId);
     if (string.IsNullOrWhiteSpace(agentId)) return Results.Forbid();
 

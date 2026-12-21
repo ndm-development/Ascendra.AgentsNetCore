@@ -26,7 +26,7 @@
     var paymentExportUrl = $"/exports/payments?week={_week}&client={Uri.EscapeDataString(ClientQuery)}";
 }
 
-@if (Session.HasFullAccess)
+@if (Session.HasFullAccess && !Session.IsFloorSupport)
 {
     <section class="empty-state glass-card">
         <p class="eyebrow">OPERACIÓN DE EQUIPO</p>
@@ -165,7 +165,7 @@ else
             var destination = Session.User switch
             {
                 { IsManager: true } => "/cargas",
-                { IsSupervisorView: true } => "/registrar-promesa",
+                { IsSupervisor: true } => "/registrar-promesa",
                 _ => null,
             };
             if (destination is not null)

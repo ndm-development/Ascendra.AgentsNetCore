@@ -7,7 +7,7 @@
 @inject ExcelSnapshotStore Snapshots
 
 @{
-    var sourceScope = !Session.HasFullAccess && AgentPromiseScope is not null
+    var sourceScope = !ShowTeamPromises && AgentPromiseScope is not null
         ? AgentPromiseScope
         : Queries.Scope();
     var scope = Queries.FilterByClient(sourceScope, ClientQuery);
@@ -50,14 +50,14 @@
     var promiseExportUrl = BuildPromiseExportUrl(_week, ClientQuery, _metricStatus, _selectedPromise);
 }
 
-@if (Session.HasFullAccess && IsLoadingRegistrations)
+@if (ShowTeamPromises && IsLoadingRegistrations)
 {
     <section class="registered-promises glass-card">
         <p class="eyebrow">REGISTRO ASCENDRA</p>
         <p>Estamos cargando las promesas registradas.</p>
     </section>
 }
-else if (Session.HasFullAccess && RegisteredPromises.Count > 0)
+else if (ShowTeamPromises && RegisteredPromises.Count > 0)
 {
     <section class="registered-promises glass-card">
         <div class="registered-promises__heading">
@@ -77,7 +77,7 @@ else if (Session.HasFullAccess && RegisteredPromises.Count > 0)
     </section>
 }
 
-@if (Session.HasFullAccess)
+@if (ShowTeamPromises)
 {
     @if (!IsLoadingRegistrations && RegisteredPromises.Count == 0)
     {
@@ -142,6 +142,7 @@ else
 }
 
 @code {
+    private bool ShowTeamPromises => Session.HasFullAccess && !Session.IsFloorSupport;
     private string ClientQuery { get; set; } = string.Empty;
     private const string ActiveStatusKey = "activa";
     private const string OpenStatusKey = "vigente";
@@ -176,7 +177,7 @@ else
     private async Task ReloadRegisteredPromisesAsync()
     {
         var user = Session.User;
-        if (Session.HasFullAccess)
+        if (ShowTeamPromises)
         {
             RegisteredPromises = await PromiseRegistrations.GetPendingForTeamAsync();
         }
