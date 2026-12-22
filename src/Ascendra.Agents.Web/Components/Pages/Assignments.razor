@@ -1,5 +1,6 @@
 @page "/asignacion"
 @attribute [Authorize(Roles = OperationalPermissions.PersonalDashboardRoles)]
+@implements IDisposable
 @inject AssignmentService AssignmentService
 @inject DashboardSession Session
 
@@ -59,7 +60,12 @@ else
             <div class="table-wrap"><table><thead><tr><th>CLIENTE_UNICO</th><th>NOMBRE_CTE</th><th>PRODUCTO</th><th>SALDO_TOTAL</th><th>TIPIFICACIÓN MAYOR PESO</th></tr></thead><tbody>
             @foreach (var account in FilteredAccounts)
             {
-                <tr><td><a class="assignment-client-link" href="@ClientLookupUrl(account.ClientId)" title="Ver cliente en Búsqueda clientes">@account.ClientId</a>@if (IsGoteoVisible(account)) { <small class="assignment-drip">Goteo</small> }@if (account.IsPromiseAnchored) { <small class="assignment-anchor">Promesa</small> }</td><td>@(account.ClientName ?? "—")</td><td>@(account.Product ?? "—")</td><td class="assignment-balance">@(account.Balance is null ? "—" : DashboardQueries.Currency(account.Balance.Value))</td><td>@(account.HighestDisposition ?? "Sin tipificación")</td></tr>
+                <tr><td><a class="assignment-client-link" href="@ClientLookupUrl(account.ClientId)" title="Ver cliente en Búsqueda clientes">@account.ClientId</a>@if (IsGoteoVisible(account)) { <small class="assignment-drip">Goteo</small> }@if (account.IsPromiseAnchored) { <small class="assignment-anchor">Promesa</small> }
+                    @if (account.IsRecentlyRedistributed(DateTimeOffset.UtcNow))
+                    {
+                        <small class="assignment-redistributed">Reasignada</small>
+                    }
+                </td><td>@(account.ClientName ?? "—")</td><td>@(account.Product ?? "—")</td><td class="assignment-balance">@(account.Balance is null ? "—" : DashboardQueries.Currency(account.Balance.Value))</td><td>@(account.HighestDisposition ?? "Sin tipificación")</td></tr>
             }
             </tbody></table></div>
             }
@@ -134,12 +140,38 @@ else
         && account.DripUploadedAt is { } uploadedAt
         && OperationalClock.Date(uploadedAt) == OperationalClock.Date(DateTimeOffset.UtcNow);
 
+    private readonly CancellationTokenSource expiry = new();
+
+    private async Task ExpireBadgesAsync(CancellationToken token)
+    {
+        try
+        {
+            foreach (var at in Accounts.Where(a => a.IsRecentlyRedistributed(DateTimeOffset.UtcNow))
+                         .Select(a => a.RedistributedAt!.Value.AddHours(72)).Distinct().Order())
+            {
+                var delay = at - DateTimeOffset.UtcNow;
+                if (delay > TimeSpan.Zero) await Task.Delay(delay + TimeSpan.FromMilliseconds(1), token);
+                if (token.IsCancellationRequested) return;
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+    }
+
+    public void Dispose()
+    {
+        expiry.Cancel();
+        expiry.Dispose();
+    }
+
     protected override async Task OnInitializedAsync()
     {
         try
         {
+            var token = expiry.Token;
             var user = Session.User ?? throw new InvalidOperationException("No se identificó tu sesión.");
             (Summary, Accounts) = await AssignmentService.GetForAgentAsync(user.Id);
+            if (!token.IsCancellationRequested) _ = ExpireBadgesAsync(token);
         }
         catch (Exception exception) when (exception is InvalidOperationException or Npgsql.NpgsqlException or TimeoutException)
         {
