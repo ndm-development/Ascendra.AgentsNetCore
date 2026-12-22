@@ -11,8 +11,7 @@ namespace Ascendra.Agents.Web.Services;
 
 /// <summary>
 /// Conserva las tipificaciones como eventos inmutables por CLIENTE_UNICO.
-/// Los Excel siguen siendo la fuente de cartera y de teléfonos; este journal
-/// sólo registra la gestión hecha sobre un teléfono que exista en el corte.
+/// Verifica el par cliente y teléfono en el corte o en las referencias persistidas.
 /// </summary>
 public sealed class CallDispositionService : IHostedService
 {
@@ -329,11 +328,6 @@ public sealed class CallDispositionService : IHostedService
         var snapshotHasPhone = _snapshots.Current.ContactsByClientId
             .TryGetValue(normalizedClientId, out var clientContacts)
             && clientContacts.Any(contact => contact.Phone.Equals(normalizedPhone, StringComparison.Ordinal));
-        if (!snapshotHasPhone)
-        {
-            throw new InvalidOperationException("El teléfono ya no está asociado a ese CLIENTE_UNICO en el corte actual.");
-        }
-
         var stored = new StoredCallDisposition(
             SchemaVersion,
             Guid.NewGuid(),
@@ -354,6 +348,16 @@ public sealed class CallDispositionService : IHostedService
         try
         {
             await using var connection = await _database.OpenConnectionAsync(cancellationToken);
+            // Una referencia recién anexada puede estar disponible antes del próximo corte.
+            if (!snapshotHasPhone)
+            {
+                var contacts = await ReferenceContactService.FindPersistedByPhoneAsync(
+                    connection, normalizedPhone, cancellationToken);
+                if (!contacts.Any(contact => string.Equals(contact.ClientId.Trim(), normalizedClientId,
+                        StringComparison.OrdinalIgnoreCase) && contact.Phone == normalizedPhone))
+                    throw new InvalidOperationException("El teléfono no está asociado a ese CLIENTE_UNICO.");
+            }
+
             await InsertDispositionAsync(connection, stored, ignoreExisting: false, cancellationToken: cancellationToken);
         }
         catch (Exception exception) when (exception is PostgresException or NpgsqlException or TimeoutException)

@@ -16,6 +16,31 @@ public sealed class OperationalUploadSafetyTests
     private static readonly DateOnly Cutoff = new(2026, 8, 10);
 
     [PostgresFact]
+    public async Task ManualReferenceCanRecordDispositionBeforeRefreshOnlyForItsClient()
+    {
+        await using var test = await TestDatabase.CreateAsync();
+        await using var source = NpgsqlDataSource.Create(test.ConnectionString);
+        await test.Service.SeedIfEmptyAsync(TestDatabase.Roster, "test-roster");
+        await Execute(source, "INSERT INTO crm_clientes_operativos (cliente_unico, activo) VALUES ('001', true), ('002', true)");
+        using var host = new DirectoryTestHost(test.Service, postgres: true);
+        var snapshots = host.Snapshots;
+        var references = new ReferenceContactService(test.Database, snapshots);
+        var calls = new CallDispositionService(snapshots, Options.Create(new CallDispositionOptions()),
+            host.Environment, test.Database, test.Service, host.DirectoryOptions, NullLogger<CallDispositionService>.Instance);
+        const string phone = "5512345678";
+        await references.AddAsync("001", phone, "Titular", "A");
+        Assert.False(snapshots.Current.ContactsByPhone.ContainsKey(phone));
+        Assert.Equal("001", Assert.Single(await references.FindPersistedByPhoneAsync(phone)).ClientId);
+
+        var history = await calls.RecordAsync("001", phone, "No Contacto", "Número inexistente",
+            "Predictivo", "Prueba", "A", "Agente");
+        Assert.Equal(phone, Assert.Single(history.Entries).Phone);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => calls.RecordAsync("002", phone,
+            "No Contacto", "Número inexistente", "Predictivo", null, "A", "Agente"));
+        Assert.Empty((await calls.GetHistoryAsync("002")).Entries);
+    }
+
+    [PostgresFact]
     public async Task WebWorkbooksReachClientSearchAndPaymentTotalsWithoutDuplicatingRows()
     {
         await using var test = await TestDatabase.CreateAsync();

@@ -126,6 +126,13 @@ public sealed class ReferenceContactService(
         if (normalizedPhone.Length != 10) return [];
 
         await using var connection = await database.OpenConnectionAsync(cancellationToken);
+        return await FindPersistedByPhoneAsync(connection, normalizedPhone, cancellationToken);
+    }
+
+    internal static async Task<IReadOnlyList<ContactRecord>> FindPersistedByPhoneAsync(
+        NpgsqlConnection connection, string normalizedPhone, CancellationToken cancellationToken)
+    {
+        if (normalizedPhone.Length != 10) return [];
         await using var command = new NpgsqlCommand("""
             SELECT cliente_unico, telefono, referencia, parentesco, nombre_cliente,
                    producto, saldo_total, estatus, origen
