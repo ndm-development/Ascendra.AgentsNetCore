@@ -1,0 +1,39 @@
+.receipt {
+    border: 1px solid color-mix(in srgb, #168467 42%, var(--line));
+    border-radius: 13px;
+    padding: 12px;
+    background: color-mix(in srgb, var(--accent-soft) 60%, transparent);
+    font-variant-numeric: tabular-nums;
+}
+.heading, li { display: flex; align-items: center; gap: 8px; }
+.heading { flex-wrap: wrap; font-size: .88rem; }
+.heading svg { width: 18px; color: #10765c; }
+.heading span { margin-left: auto; font-weight: 700; color: var(--accent-strong); }
+ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+    gap: 6px;
+    margin: 10px 0 0;
+    padding: 0;
+    list-style: none;
+    max-height: 14rem;
+    overflow: auto;
+}
+li {
+    justify-content: space-between;
+    background: color-mix(in srgb, var(--accent-soft) 80%, transparent);
+    padding: 7px 10px;
+    border-radius: 8px;
+    font-size: .78rem;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+}
+small { color: var(--ink-muted); white-space: nowrap; }
+b {
+    background: #143965;
+    color: white;
+    border-radius: 20px;
+    padding: 3px 9px;
+    font-size: .85rem;
+    white-space: nowrap;
+}

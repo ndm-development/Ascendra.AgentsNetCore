@@ -1,0 +1,21 @@
+@{ var total = Totals.Sum(t => t.Count); }
+<section class="receipt" role="status" aria-label="Reparto confirmado">
+    <div class="heading">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="m5 10 3 3 7-7" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <strong>Reparto confirmado</strong>
+        <span>@total.ToString("N0") @(total == 1 ? "promesa" : "promesas")</span>
+    </div>
+    <ul>
+        @foreach (var agent in Totals)
+        {
+            <li @key="agent.Id">
+                <span>@agent.Name <small>· @agent.Id</small></span>
+                <b>@agent.Count.ToString("N0")</b>
+            </li>
+        }
+    </ul>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public RecipientTotal[] Totals { get; set; } = [];
+}

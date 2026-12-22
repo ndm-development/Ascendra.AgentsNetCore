@@ -10,7 +10,10 @@
             Actualizar
         </button>
     </header>
-    @if (notice != null) { <p role="status" class="success">@notice</p> }
+    @if (receipt != null)
+    {
+        <PromiseReceipt Totals="receipt" />
+    }
     @if (error != null) { <p role="alert" class="warning">@error</p> }
     @if (busy) { <p role="status">@progress</p> }
     @if (data is not null)
@@ -92,7 +95,8 @@
     private bool Blocked => busy || Disabled;
     private PromiseDistribution? data;
     private string sourceId = "", search = "", progress = "";
-    private string? notice, error;
+    private RecipientTotal[]? receipt;
+    private string? error;
     private readonly HashSet<string> selected = new();
     private PromiseShare[]? plan;
     private TransferSource? Source => data?.Sources.SingleOrDefault(x => x.Agent.Id == sourceId);
@@ -109,7 +113,8 @@
         selected.Clear();
         search = "";
         plan = null;
-        notice = error = null;
+        receipt = null;
+        error = null;
     }
 
     private void Toggle(string id, bool include)
@@ -149,10 +154,10 @@
             if (source != null)
             {
                 progress = "Guardando el reparto…";
-                await Service.RedistributeAsync(Manager, data!.Monday, source, Targets);
+                var totals = await Service.RedistributeAsync(Manager, data!.Monday, source, Targets);
                 Reset();
                 sourceId = "";
-                notice = $"Se reasignaron {source.Items.Length} promesas de {source.Agent.DisplayName}.";
+                receipt = totals;
             }
             progress = "Consultando promesas…";
             data = await Service.GetDistributionAsync(Manager);
@@ -162,7 +167,8 @@
             Logger.LogError(ex, "No se pudo completar la operación de reparto de promesas.");
             data = null;
             plan = null;
-            error = ex is InvalidOperationException ? ex.Message :
+            error = receipt != null ? "Reparto guardado. No se pudo actualizar la lista." :
+                ex is InvalidOperationException ? ex.Message :
                 "No se pudo verificar el resultado. Actualiza la lista y revisa el historial antes de continuar.";
         }
         finally { busy = false; }

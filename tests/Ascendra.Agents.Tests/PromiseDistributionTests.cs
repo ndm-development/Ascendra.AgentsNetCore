@@ -97,7 +97,17 @@ public class PromiseDistributionTests
         await edit.ExecuteNonQueryAsync();
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.RedistributeAsync(manager, monday, source, data.Targets));
         var current = Assert.Single((await service.GetDistributionAsync(manager)).Sources);
-        await service.RedistributeAsync(manager, monday, current, data.Targets);
+        var totals = await service.RedistributeAsync(manager, monday, current, data.Targets);
+        Assert.Equal(3, totals.Single(t => t.Id == "A").Count);
+        Assert.Equal(2, totals.Single(t => t.Id == "B").Count);
+        var parameters = Microsoft.AspNetCore.Components.ParameterView.FromDictionary(
+            new Dictionary<string, object?> { [nameof(PromiseReceipt.Totals)] = totals });
+        var summary = await renderer.Dispatcher.InvokeAsync(async () =>
+            (await renderer.RenderComponentAsync<PromiseReceipt>(parameters)).ToHtmlString());
+        Assert.Contains("5 promesas", summary);
+        Assert.Contains(">3</b>", summary);
+        Assert.Contains(">2</b>", summary);
+        Assert.DoesNotContain("Reparto confirmado", html);
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.RedistributeAsync(manager, monday, current, data.Targets));
         Assert.Empty((await service.GetDistributionAsync(manager)).Sources);
         await using var check = new NpgsqlCommand("""

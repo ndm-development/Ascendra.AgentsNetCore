@@ -8,6 +8,8 @@ public sealed record TransferSource(AgentUser Agent, TransferPromise[] Items);
 public sealed record PromiseDistribution(DateOnly Monday, TransferSource[] Sources, AgentUser[] Targets);
 public sealed record PromiseShare(TransferPromise Promise, AgentUser Recipient);
 
+public sealed record RecipientTotal(string Id, string Name, int Count);
+
 public sealed partial class PromiseRegistrationService
 {
     public async Task<PromiseDistribution> GetDistributionAsync(AgentUser actor, CancellationToken ct = default)
@@ -74,7 +76,7 @@ public sealed partial class PromiseRegistrationService
             .Select((p, i) => new PromiseShare(p, targets[i % targets.Length])).ToArray();
     }
 
-    public async Task RedistributeAsync(AgentUser actor, DateOnly monday, TransferSource source,
+    public async Task<RecipientTotal[]> RedistributeAsync(AgentUser actor, DateOnly monday, TransferSource source,
         AgentUser[] recipients, CancellationToken ct = default)
     {
         if (!actor.IsManager || !actor.IsActive) throw new InvalidOperationException("Acceso exclusivo de Gerencia.");
@@ -122,5 +124,7 @@ public sealed partial class PromiseRegistrationService
         await tx.CommitAsync(ct);
         QueueRecalculationAfterPromiseChange("reasignada en lote", plan[0].Promise.Id);
         NotifyChanged();
+        var counts = plan.CountBy(item => item.Recipient.Id).ToDictionary();
+        return recipients.Select(a => new RecipientTotal(a.Id, a.DisplayName, counts.GetValueOrDefault(a.Id))).ToArray();
     }
 }
