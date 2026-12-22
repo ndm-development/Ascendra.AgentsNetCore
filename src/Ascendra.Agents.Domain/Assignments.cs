@@ -35,7 +35,12 @@ public sealed record AgentAssignment(
     string? ClientName = null,
     bool IsDrip = false,
     DateTimeOffset? DripUploadedAt = null,
-    string? HighestDisposition = null);
+    string? HighestDisposition = null,
+    DateTimeOffset? RedistributedAt = null)
+{
+    public bool IsRecentlyRedistributed(DateTimeOffset now) =>
+        RedistributedAt is { } at && now >= at && now < at.AddHours(72);
+}
 
 public sealed record AssignmentPromiseAnchor(string ClientId, string AgentId, int PromiseId);
 

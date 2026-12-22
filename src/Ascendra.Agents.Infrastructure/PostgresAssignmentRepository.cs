@@ -213,11 +213,38 @@ public sealed class PostgresAssignmentRepository(PostgresDatabase database) : IA
     {
         await using var connection = await database.OpenConnectionAsync(cancellationToken);
         await using var command = new NpgsqlCommand("""
+            WITH transfers AS (
+                SELECT DISTINCT ON (upper(btrim(p.cliente_unico)))
+                       upper(btrim(p.cliente_unico)) AS client_key, p.cliente_unico, p.id_promesa, h.registrado_en
+                FROM promesas_historial h
+                JOIN promesas p ON p.id_promesa=h.id_promesa
+                LEFT JOIN crm_proceso_promesas_vigentes cut ON cut.id_promesa_base=p.id_promesa
+                WHERE h.accion='Reparto de promesas'
+                  AND h.datos_nuevos->>'usu_alta'=@agentId AND p.usu_alta=@agentId
+                  AND h.datos_nuevos->>'cliente_unico'=p.cliente_unico
+                  AND (h.registrado_en > now() - interval '72 hours'
+                       OR lower(btrim(coalesce(cut.estatus,p.estatus))) IN ('vigente','esperando pago','pendiente de pago'))
+                ORDER BY upper(btrim(p.cliente_unico)), h.registrado_en DESC, h.id DESC
+            ), mine AS (
+                SELECT * FROM crm_assignment_accounts WHERE activo AND agente_id=@agentId
+            ), visible AS (
+                SELECT coalesce(m.cliente_unico,t.cliente_unico) AS cliente_unico,
+                       coalesce(m.nombre_producto,c.producto_ultimo) AS nombre_producto,
+                       coalesce(m.saldo_total,c.saldo_total_ultimo) AS saldo_total, m.dique,
+                       coalesce(m.producto_grupo,'') AS producto_grupo, coalesce(m.dique_grupo,'') AS dique_grupo,
+                       m.anclada_por_promesa IS TRUE OR t.id_promesa IS NOT NULL AS anclada_por_promesa,
+                       coalesce(t.id_promesa,m.id_promesa_ancla) AS id_promesa_ancla,
+                       coalesce(m.updated_at,t.registrado_en) AS updated_at,
+                       coalesce(m.nombre_cte,c.nombre_cliente_ultimo) AS nombre_cte,
+                       m.es_goteo IS TRUE AS es_goteo, m.goteo_at, t.registrado_en
+                FROM mine m FULL JOIN transfers t ON upper(btrim(m.cliente_unico))=t.client_key
+                LEFT JOIN crm_clientes_operativos c ON c.cliente_unico=t.cliente_unico
+            )
             SELECT account.cliente_unico, account.nombre_producto, account.saldo_total, account.dique, account.producto_grupo, account.dique_grupo,
-                   account.agente_id, account.activo, account.anclada_por_promesa, account.id_promesa_ancla, account.updated_at, account.nombre_cte, account.es_goteo,
-                   COALESCE(GREATEST(account.goteo_at, drip_history.recorded_at), account.goteo_at, drip_history.recorded_at) AS goteo_at,
-                   highest.category, highest.result
-            FROM crm_assignment_accounts account
+                   @agentId, true, account.anclada_por_promesa, account.id_promesa_ancla, account.updated_at, account.nombre_cte, account.es_goteo,
+                   GREATEST(account.goteo_at, drip_history.recorded_at) AS goteo_at,
+                   highest.category, highest.result, account.registrado_en
+            FROM visible account
             LEFT JOIN LATERAL (
                 SELECT history.recorded_at
                 FROM crm_assignment_history history
@@ -233,7 +260,6 @@ public sealed class PostgresAssignmentRepository(PostgresDatabase database) : IA
                 ORDER BY disposition.weight DESC, disposition.recorded_at DESC, disposition.id DESC
                 LIMIT 1
             ) highest ON true
-            WHERE account.activo IS TRUE AND account.agente_id=@agentId
             ORDER BY account.es_goteo DESC, account.producto_grupo, account.dique_grupo, account.cliente_unico;
             """, connection);
         command.Parameters.AddWithValue("agentId", agentId);
@@ -245,7 +271,8 @@ public sealed class PostgresAssignmentRepository(PostgresDatabase database) : IA
             rows.Add(new AgentAssignment(reader.GetString(0), Text(reader, 1), Decimal(reader, 2), Text(reader, 3),
                 reader.GetString(4), reader.GetString(5), Text(reader, 6), reader.GetBoolean(7), reader.GetBoolean(8),
                 reader.IsDBNull(9) ? null : reader.GetInt32(9), reader.GetFieldValue<DateTimeOffset>(10), Text(reader, 11),
-                reader.GetBoolean(12), reader.IsDBNull(13) ? null : reader.GetFieldValue<DateTimeOffset>(13), highestDisposition));
+                reader.GetBoolean(12), reader.IsDBNull(13) ? null : reader.GetFieldValue<DateTimeOffset>(13), highestDisposition,
+                reader.IsDBNull(16) ? null : reader.GetFieldValue<DateTimeOffset>(16)));
         }
         return rows;
     }

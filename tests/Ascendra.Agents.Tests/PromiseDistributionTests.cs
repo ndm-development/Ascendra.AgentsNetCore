@@ -1,3 +1,4 @@
+using Ascendra.Agents.Infrastructure;
 using System.Security.Claims;
 using Ascendra.Agents.Web.Auth;
 using Ascendra.Agents.Web.Components.Pages;
@@ -100,6 +101,38 @@ public class PromiseDistributionTests
         var totals = await service.RedistributeAsync(manager, monday, current, data.Targets);
         Assert.Equal(3, totals.Single(t => t.Id == "A").Count);
         Assert.Equal(2, totals.Single(t => t.Id == "B").Count);
+        var accounts = new PostgresAssignmentRepository(test.Database);
+        var received = await accounts.ReadForAgentAsync("A");
+        Assert.Equal(3, received.Count);
+        Assert.Equal(2, (await accounts.ReadForAgentAsync("B")).Count);
+        Assert.Empty(await accounts.ReadForAgentAsync("I"));
+        Assert.All(received, account =>
+        {
+            Assert.True(account.IsPromiseAnchored);
+            var at = account.RedistributedAt!.Value;
+            Assert.True(account.IsRecentlyRedistributed(at));
+            Assert.True(account.IsRecentlyRedistributed(at.AddHours(72).AddTicks(-1)));
+            Assert.False(account.IsRecentlyRedistributed(at.AddHours(72)));
+        });
+        await using var manual = new NpgsqlCommand("""
+            INSERT INTO crm_assignment_accounts (cliente_unico,producto_grupo,dique_grupo,agente_id,updated_by)
+            VALUES (@client,'P','D','A','M'), ('manual','P','D','A','M')
+            """, db);
+        manual.Parameters.AddWithValue("client", received[0].ClientId);
+        await manual.ExecuteNonQueryAsync();
+        var combined = await accounts.ReadForAgentAsync("A");
+        Assert.Equal(4, combined.Count);
+        Assert.Null(Assert.Single(combined, a => a.ClientId == "manual").RedistributedAt);
+        Assert.True(Assert.Single(combined, a => a.ClientId == received[0].ClientId)
+            .IsRecentlyRedistributed(DateTimeOffset.UtcNow));
+        await using var expire = new NpgsqlCommand("""
+            UPDATE promesas_historial SET registrado_en=now()-interval '73 hours'
+            WHERE accion='Reparto de promesas' AND datos_nuevos->>'cliente_unico'='c4'
+            """, db);
+        Assert.Equal(1, await expire.ExecuteNonQueryAsync());
+        var older = Assert.Single(await accounts.ReadForAgentAsync("A"), a => a.ClientId == "c4");
+        Assert.True(older.IsPromiseAnchored);
+        Assert.False(older.IsRecentlyRedistributed(DateTimeOffset.UtcNow));
         var parameters = Microsoft.AspNetCore.Components.ParameterView.FromDictionary(
             new Dictionary<string, object?> { [nameof(PromiseReceipt.Totals)] = totals });
         var summary = await renderer.Dispatcher.InvokeAsync(async () =>
