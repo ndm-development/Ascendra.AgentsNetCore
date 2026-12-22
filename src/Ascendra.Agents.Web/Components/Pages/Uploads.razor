@@ -168,6 +168,9 @@
             </section>
         </div>
     </section>
+    <AuthorizeView Roles="Gerente">
+        <PromiseDistributionPanel Disabled="@(Busy || AssignmentBusy || IsRecalculating)" />
+    </AuthorizeView>
 </section>
 
 @code {
