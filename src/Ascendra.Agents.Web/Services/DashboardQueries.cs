@@ -272,7 +272,7 @@ public sealed class DashboardQueries(ExcelSnapshotStore snapshots, DashboardSess
         IReadOnlyList<ContactRecord> contacts;
         if (byPhone)
         {
-            var phone = TextNormalization.Phone(query);
+            var phone = OperationalProcessingRules.Phone(query);
             if (!snapshot.ContactsByPhone.TryGetValue(phone, out var phoneContacts)) return [];
             contacts = phoneContacts
                 .Select(contact => contact.ClientId)

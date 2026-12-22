@@ -264,7 +264,7 @@ else if (Results.Count > 0)
         })
         .ToArray();
 
-    private string SearchedPhone => TextNormalization.Phone(Query);
+    private string SearchedPhone => OperationalProcessingRules.Phone(Query);
     private bool ShowDispositionPanel => ByPhone && Searched && PhoneCandidates.Count > 0 && SearchedPhone.Length > 0;
     private bool CanChooseDisposition => !string.IsNullOrWhiteSpace(SelectedDispositionClientId);
     private bool CanSaveDisposition => CanChooseDisposition
@@ -457,7 +457,7 @@ else if (Results.Count > 0)
     private static string AdditionalPhoneId(string clientId) => $"additional-phone-{clientId}";
     private static string AdditionalRelationshipId(string clientId) => $"additional-relationship-{clientId}";
     private static string ContactKey(ContactRecord contact) =>
-        $"{contact.ClientId}\u001f{contact.Phone}\u001f{contact.ReferenceName}\u001f{contact.Relationship}\u001f{contact.Source}";
+        $"{contact.ClientId.Trim()}\u001f{contact.Phone}";
 
     private async Task AddReferenceAsync(string clientId)
     {

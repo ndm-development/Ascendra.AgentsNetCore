@@ -122,7 +122,7 @@ public sealed class ReferenceContactService(
     public async Task<IReadOnlyList<ContactRecord>> FindPersistedByPhoneAsync(
         string? phone, CancellationToken cancellationToken = default)
     {
-        var normalizedPhone = TextNormalization.Phone(phone);
+        var normalizedPhone = OperationalProcessingRules.Phone(phone);
         if (normalizedPhone.Length != 10) return [];
 
         await using var connection = await database.OpenConnectionAsync(cancellationToken);
@@ -169,7 +169,7 @@ public sealed class ReferenceContactService(
                 reader.GetString(4), reader.GetString(5), reader.IsDBNull(6) ? null : reader.GetDecimal(6),
                 reader.GetString(7), reader.GetString(8)));
         }
-        return contacts;
+        return ClientPhones.Unique(contacts);
     }
 
     private static async Task UpsertOperationalContactAsync(NpgsqlConnection connection,
@@ -185,7 +185,10 @@ public sealed class ReferenceContactService(
                    @client, @phone, '', @relationship, 'Referencia',
                    actual.id_ejecucion, actual.id_ejecucion, now(), now()
             FROM crm_proceso_actual actual
-            WHERE actual.id=true
+            WHERE actual.id=true AND NOT EXISTS (
+                SELECT 1 FROM crm_contactos_operativos
+                WHERE upper(btrim(cliente_unico)) = upper(btrim(@client)) AND telefono = @phone
+            )
             ON CONFLICT (clave_contacto) DO UPDATE SET
                 ultima_ejecucion=excluded.ultima_ejecucion,
                 ultimo_visto_en=excluded.ultimo_visto_en;

@@ -239,7 +239,7 @@ public sealed record ContactRecord(
     string Product,
     decimal? TotalBalance,
     string Status,
-    string Source);
+    string Source) : IClientPhone;
 
 /// <summary>
 /// Resultado acotado de la consulta de Referencias. Conserva los datos de

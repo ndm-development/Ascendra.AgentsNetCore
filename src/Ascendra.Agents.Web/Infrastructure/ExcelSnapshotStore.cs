@@ -183,7 +183,7 @@ public sealed class ExcelSnapshotStore(
                 row.Phones.Select(TextNormalization.Phone).Where(phone => phone.Length == 10).Distinct().ToArray())).ToArray();
         var contacts = operational is null
             ? ReadContacts(paths, portfolio, warnings)
-            : operational.Result.Contacts.Select(row => new ContactRecord(row.ClientId, TextNormalization.Phone(row.Phone),
+            : operational.Result.Contacts.Select(row => new ContactRecord(row.ClientId, OperationalProcessingRules.Phone(row.Phone),
                 row.ReferenceName, row.Relationship, row.ClientName, row.Product, row.TotalBalance, row.Status, row.Source))
                 .Where(row => row.Phone.Length == 10).ToArray();
         return new AgentDataSnapshot(
@@ -194,7 +194,7 @@ public sealed class ExcelSnapshotStore(
             organicPayments,
             promises,
             portfolio,
-            contacts,
+            ClientPhones.Unique(contacts),
             headcount.Directory,
             warnings);
     }
@@ -373,7 +373,7 @@ public sealed class ExcelSnapshotStore(
                 var clientId = row.Text("CLIENTE_UNICO", "Cliente_Unico");
                 portfolioByClient.TryGetValue(clientId, out var client);
                 var contact = new ContactRecord(
-                clientId, TextNormalization.Phone(row.Text("Telefono", "Teléfono", "Telefono 1")),
+                clientId, OperationalProcessingRules.Phone(row.Text("Telefono", "Teléfono", "Telefono 1")),
                 row.Text("Referencia", "Nombre_Referencia", "Nombre referencia"), row.Text("Parentesco"),
                 row.Text("NOMBRE_CTE", "Nombre_Cliente", "Nombre Cliente", "Nombre"), row.Text("Producto"),
                 OptionalDecimal(row, "Saldo_Total", "Saldo total", "Saldo"), row.Text("Estatus"), row.Text("Origen", "Source"));
@@ -398,7 +398,7 @@ public sealed class ExcelSnapshotStore(
         {
             var clientId = row.Text("CLIENTE_UNICO", "Cliente_Unico");
             portfolioByClient.TryGetValue(clientId, out var client);
-            return new ContactRecord(clientId, TextNormalization.Phone(row.Text("Telefono 1", "Telefono", "Teléfono")),
+            return new ContactRecord(clientId, OperationalProcessingRules.Phone(row.Text("Telefono 1", "Telefono", "Teléfono")),
                 row.Text("Referencia"), row.Text("Parentesco"), client?.ClientName ?? string.Empty,
                 client?.Product ?? string.Empty, client?.TotalBalance, client?.Status ?? string.Empty, "Referencias");
         }).Where(x => !string.IsNullOrWhiteSpace(x.ClientId) && x.Phone.Length == 10).ToArray();
