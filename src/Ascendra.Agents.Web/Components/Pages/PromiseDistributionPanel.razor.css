@@ -1,17 +1,15 @@
-.distribution { padding: 18px; display: grid; gap: 14px; min-width: 0; color: var(--ink); }
+.distribution { padding: 18px; display: grid; gap: 10px; min-width: 0; color: var(--ink); }
 header, footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 footer { justify-content: flex-end; }
 h2, p { margin: 0; }
 h2 { font-size: 1.2rem; }
-p:not(.eyebrow), .field, .summary { font-size: .85rem; line-height: 1.5; }
-fieldset { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 14px; }
+p, .field, .summary { font-size: .85rem; line-height: 1.5; }
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 10px; }
 .columns { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px; }
 .field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.field > label { font-weight: 700; }
 .field > input, select { width: 100%; min-height: 40px; }
 .choices, .summary { border: 1px solid var(--line); border-radius: 12px; overflow: auto; max-height: 16rem; }
-.choices { max-height: 12rem; padding: 4px; }
-.choices label { display: flex; align-items: center; gap: 10px; cursor: pointer; border-radius: 8px; padding: 7px; }
+.choices label { display: flex; align-items: center; gap: 10px; cursor: pointer; border-radius: 8px; min-height: 34px; padding: 5px 9px; font-size: .78rem; font-weight: 550; }
 .choices input { width: 16px; height: 16px; min-height: 0; flex: none; accent-color: var(--accent); }
 .summary, .choices label:has(:checked), .choices label:hover { background: color-mix(in srgb, var(--accent-soft) 48%, transparent); }
 .summary { display: grid; gap: 6px; padding: 12px; }
@@ -22,3 +20,21 @@ details div { padding: 4px 12px; overflow-wrap: anywhere; }
 .warning, .success { padding: 10px; border-left: 4px solid #ba541c; }
 .success { border-color: #168467; }
 @media(max-width: 740px) { .columns { grid-template-columns: minmax(0,1fr); } }
+header { border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+.distribution button { min-height: 34px; padding: 6px 14px; font-size: .82rem; }
+.refresh { display: inline-flex; align-items: center; gap: 6px; }
+.refresh svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.field > label { font-weight: 700; display: flex; align-items: center; justify-content: space-between; min-height: 24px; gap: 4px; }
+.counter, .choices small { font-size: .72rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.counter { color: var(--accent-strong); background: var(--accent-soft); padding: 2px 9px; border-radius: 20px; }
+.totals { margin: 0; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); border-radius: 12px; overflow: hidden; }
+.totals div { background: color-mix(in srgb, var(--accent-soft) 70%, transparent); padding: 14px 4px; text-align: center; }
+.totals div:first-child { background: #143965; color: white; }
+.totals dt { font-size: .76rem; font-weight: 650; }
+.totals dd { margin: 4px 0 0; font-size: 1.38rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.totals small { font-size: .69rem; }
+.choices { padding: 4px; max-height: 150px; background: color-mix(in srgb, var(--accent-soft) 32%, transparent); scrollbar-gutter: stable; }
+.choices span { overflow-wrap: anywhere; }
+.choices small { margin-left: auto; color: var(--ink-muted); }
+.choices label:has(:checked) { box-shadow: inset 3px 0 var(--accent); }
+@media (max-width: 400px) { .totals dt { font-size: .66rem; } }

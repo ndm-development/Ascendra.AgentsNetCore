@@ -4,20 +4,17 @@
 
 <section class="glass-card distribution" aria-labelledby="distribution-title" aria-busy="@busy">
     <header>
-        <div>
-            <p class="eyebrow">GERENCIA</p>
-            <h2 id="distribution-title">Repartir promesas</h2>
-        </div>
-        <button type="button" class="secondary-button" disabled="@Blocked" @onclick="LoadAsync">Actualizar lista</button>
+        <h2 id="distribution-title">Repartir promesas</h2>
+        <button type="button" class="secondary-button refresh" disabled="@Blocked" @onclick="LoadAsync">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7" /></svg>
+            Actualizar
+        </button>
     </header>
     @if (notice != null) { <p role="status" class="success">@notice</p> }
     @if (error != null) { <p role="alert" class="warning">@error</p> }
     @if (busy) { <p role="status">@progress</p> }
     @if (data is not null)
     {
-        <p>Incluye todas las promesas en espera de pago y las incumplidas con fecha de promesa del
-            <strong>@data.Monday.ToString("dd/MM/yyyy") al @data.Monday.AddDays(6).ToString("dd/MM/yyyy")</strong>.
-            La cartera manual se administra por separado.</p>
         @if (data.Sources.Length == 0)
         {
             <p class="summary">No hay agentes inactivos con promesas para repartir.</p>
@@ -35,24 +32,24 @@
                                 <option value="@item.Agent.Id">@item.Agent.DisplayName · @item.Agent.Id (@item.Items.Length)</option>
                             }
                         </select>
-                        @if (Source is { } source)
-                        {
-                            <div class="summary">
-                                <strong>@source.Items.Length promesas</strong>
-                                <span>@source.Items.Count(p => !p.Failed) esperando pago</span>
-                                <span>@source.Items.Count(p => p.Failed) incumplidas de esta semana</span>
+                        @{ var items = Source?.Items; }
+                        <dl class="totals">
+                            <div><dt>Total</dt><dd>@(items?.Length.ToString("N0") ?? "—")</dd></div>
+                            <div><dt>En espera</dt><dd>@(items?.Count(p => !p.Failed).ToString("N0") ?? "—")</dd></div>
+                            <div><dt>Incumplidas</dt><dd>@(items?.Count(p => p.Failed).ToString("N0") ?? "—")</dd>
+                                <small>@data.Monday.ToString("dd/MM") – @data.Monday.AddDays(6).ToString("dd/MM")</small>
                             </div>
-                        }
+                        </dl>
                     </div>
                     <div class="field">
-                        <label for="target-search">Agentes activos · @selected.Count seleccionados</label>
+                        <label for="target-search">Agentes activos <span class="counter" aria-live="polite">@selected.Count seleccionados</span></label>
                         <input type="search" id="target-search" placeholder="Buscar por nombre o ID" @bind="search" @bind:event="oninput" />
-                        <div class="choices">
+                        <div class="choices" role="group" aria-label="Destinatarios">
                             @foreach (var agent in Filtered)
                             {
                                 <label @key="agent.Id">
                                     <input type="checkbox" checked="@selected.Contains(agent.Id)" @onchange="e => Toggle(agent.Id, e.Value is true)" />
-                                    @agent.DisplayName · @agent.Id
+                                    <span>@agent.DisplayName</span><small>@agent.Id</small>
                                 </label>
                             }
                             @if (!Filtered.Any()) { <p>Sin agentes disponibles para esta búsqueda.</p> }
