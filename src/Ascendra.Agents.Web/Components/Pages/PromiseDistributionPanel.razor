@@ -1,0 +1,176 @@
+@inject DashboardSession Session
+@inject PromiseRegistrationService Service
+@inject ILogger<PromiseDistributionPanel> Logger
+
+<section class="glass-card distribution" aria-labelledby="distribution-title" aria-busy="@busy">
+    <header>
+        <h2 id="distribution-title">Repartir promesas</h2>
+        <button type="button" class="secondary-button refresh" disabled="@Blocked" @onclick="LoadAsync">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7" /></svg>
+            Actualizar
+        </button>
+    </header>
+    @if (receipt != null)
+    {
+        <PromiseReceipt Totals="receipt" />
+    }
+    @if (error != null) { <p role="alert" class="warning">@error</p> }
+    @if (busy) { <p role="status">@progress</p> }
+    @if (data is not null)
+    {
+        @if (data.Sources.Length == 0)
+        {
+            <p class="summary">No hay agentes inactivos con promesas para repartir.</p>
+        }
+        else
+        {
+            <fieldset disabled="@Blocked">
+                <div class="columns">
+                    <div class="field">
+                        <label for="transfer-from">Agente inactivo</label>
+                        <select id="transfer-from" @bind="sourceId" @bind:after="Reset">
+                            <option value="">Selecciona un agente</option>
+                            @foreach (var item in data.Sources)
+                            {
+                                <option value="@item.Agent.Id">@item.Agent.DisplayName · @item.Agent.Id (@item.Items.Length)</option>
+                            }
+                        </select>
+                        @{ var items = Source?.Items; }
+                        <dl class="totals">
+                            <div><dt>Total</dt><dd>@(items?.Length.ToString("N0") ?? "—")</dd></div>
+                            <div><dt>En espera</dt><dd>@(items?.Count(p => !p.Failed).ToString("N0") ?? "—")</dd></div>
+                            <div><dt>Incumplidas</dt><dd>@(items?.Count(p => p.Failed).ToString("N0") ?? "—")</dd>
+                                <small>@data.Monday.ToString("dd/MM") – @data.Monday.AddDays(6).ToString("dd/MM")</small>
+                            </div>
+                        </dl>
+                    </div>
+                    <div class="field">
+                        <label for="target-search">Agentes activos <span class="counter" aria-live="polite">@selected.Count seleccionados</span></label>
+                        <input type="search" id="target-search" placeholder="Buscar por nombre o ID" @bind="search" @bind:event="oninput" />
+                        <div class="choices" role="group" aria-label="Destinatarios">
+                            @foreach (var agent in Filtered)
+                            {
+                                <label @key="agent.Id">
+                                    <input type="checkbox" checked="@selected.Contains(agent.Id)" @onchange="e => Toggle(agent.Id, e.Value is true)" />
+                                    <span>@agent.DisplayName</span><small>@agent.Id</small>
+                                </label>
+                            }
+                            @if (!Filtered.Any()) { <p>Sin agentes disponibles para esta búsqueda.</p> }
+                        </div>
+                    </div>
+                </div>
+                @if (plan == null)
+                {
+                    <footer><button type="button" class="primary-button" @onclick="Preview" disabled="@(Source == null || selected.Count == 0)">Ver reparto</button></footer>
+                }
+                else
+                {
+                    <div class="summary">
+                        <strong>Vista previa · @plan.Length promesas de @(Source!.Agent.DisplayName)</strong>
+                        @foreach (var target in Targets)
+                        {
+                            var rows = plan.Where(x => x.Recipient.Id == target.Id).ToArray();
+                            <details>
+                                <summary>@target.DisplayName · @target.Id — @rows.Length promesas</summary>
+                                @foreach (var row in rows)
+                                {
+                                    <div>#@row.Promise.Id · @row.Promise.Client · @row.Promise.Date.ToString("dd/MM/yyyy") · @(row.Promise.Failed ? "Incumplida" : "Esperando pago")</div>
+                                }
+                            </details>
+                        }
+                    </div>
+                    <footer>
+                        <button type="button" class="secondary-button" @onclick="Reset">Cancelar</button>
+                        <button type="button" class="primary-button" @onclick="ConfirmAsync">Confirmar reparto de @plan.Length promesas</button>
+                    </footer>
+                }
+            </fieldset>
+        }
+    }
+</section>
+
+@code {
+    [Parameter] public bool Disabled { get; set; }
+    private bool busy;
+    private bool Blocked => busy || Disabled;
+    private PromiseDistribution? data;
+    private string sourceId = "", search = "", progress = "";
+    private RecipientTotal[]? receipt;
+    private string? error;
+    private readonly HashSet<string> selected = new();
+    private PromiseShare[]? plan;
+    private TransferSource? Source => data?.Sources.SingleOrDefault(x => x.Agent.Id == sourceId);
+    private AgentUser[] Targets => data!.Targets.Where(a => selected.Contains(a.Id)).ToArray();
+    private IEnumerable<AgentUser> Filtered => data!.Targets.Where(a =>
+        $"{a.DisplayName} {a.Id}".Contains(search.Trim(), StringComparison.OrdinalIgnoreCase));
+    private AgentUser Manager => Session.User is { IsManager: true } actor ? actor :
+        throw new InvalidOperationException("Acceso exclusivo de Gerencia.");
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private void Reset()
+    {
+        selected.Clear();
+        search = "";
+        plan = null;
+        receipt = null;
+        error = null;
+    }
+
+    private void Toggle(string id, bool include)
+    {
+        if (Blocked) return;
+        if (include) selected.Add(id);
+        else selected.Remove(id);
+        plan = null;
+    }
+
+    private void Preview()
+    {
+        if (!Blocked && Source != null && selected.Count > 0)
+            plan = PromiseRegistrationService.PlanDistribution(Source, Targets);
+    }
+
+    private async Task LoadAsync()
+    {
+        if (busy) return;
+        Reset();
+        sourceId = "";
+        await RunAsync(null);
+    }
+
+    private async Task ConfirmAsync()
+    {
+        if (Blocked || plan == null || Source == null) return;
+        await RunAsync(Source);
+    }
+
+    private async Task RunAsync(TransferSource? source)
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            if (source != null)
+            {
+                progress = "Guardando el reparto…";
+                var totals = await Service.RedistributeAsync(Manager, data!.Monday, source, Targets);
+                Reset();
+                sourceId = "";
+                receipt = totals;
+            }
+            progress = "Consultando promesas…";
+            data = await Service.GetDistributionAsync(Manager);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "No se pudo completar la operación de reparto de promesas.");
+            data = null;
+            plan = null;
+            error = receipt != null ? "Reparto guardado. No se pudo actualizar la lista." :
+                ex is InvalidOperationException ? ex.Message :
+                "No se pudo verificar el resultado. Actualiza la lista y revisa el historial antes de continuar.";
+        }
+        finally { busy = false; }
+    }
+}

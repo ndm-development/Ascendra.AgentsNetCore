@@ -5,6 +5,21 @@ namespace Ascendra.Agents.Tests;
 public sealed class OperationalProcessingRulesTests
 {
     [Fact]
+    public void SharedPhoneAppearsOncePerClientAcrossSourcesAndFormats()
+    {
+        var result = OperationalProcessingRules.Process([], [],
+            [new("001", "Cliente", "Producto", 15m, "", "", "", ["521 55 1111 2222"])],
+            [new("001", "55 1111 2222", "", "Pareja"), new("001", "5511112222", "Ana", "Pareja"),
+             new("002", "+52 55 1111 2222", "", "Titular")],
+            [new("001", "5511112222", "", "PAREJA", "Referencia")], [], Agents, new(2026, 8, 10));
+
+        Assert.Equal(2, result.Contacts.Count);
+        Assert.All(result.Contacts, row => Assert.Equal("5511112222", row.Phone));
+        Assert.Equal("Ana", Assert.Single(result.Contacts, row => row.ClientId == "001").ReferenceName);
+        Assert.Equal("Titular", Assert.Single(result.Contacts, row => row.ClientId == "002").Relationship);
+    }
+
+    [Fact]
     public void PositivePaymentInsideWindowActivatesFirstEligiblePromiseOnce()
     {
         var result = Process(

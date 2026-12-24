@@ -130,6 +130,10 @@ public sealed class PostgresAgentDirectoryRepository(PostgresDatabase database) 
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
+    public static Task<IReadOnlyList<AgentDirectoryRecord>> ReadForUpdateAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken) =>
+        ReadAsync(connection, transaction, cancellationToken);
+
     private static async Task<IReadOnlyList<AgentDirectoryRecord>> ReadAsync(
         NpgsqlConnection connection, NpgsqlTransaction? transaction, CancellationToken cancellationToken)
     {

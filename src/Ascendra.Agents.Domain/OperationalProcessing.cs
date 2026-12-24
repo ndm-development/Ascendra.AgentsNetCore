@@ -43,7 +43,7 @@ public sealed record OperationalClientHistory(
 
 public sealed record ProcessedContact(
     string ClientId, string Phone, string ReferenceName, string Relationship,
-    string ClientName, string Product, decimal? TotalBalance, string Status, string Source);
+    string ClientName, string Product, decimal? TotalBalance, string Status, string Source) : IClientPhone;
 
 public sealed record ProcessedPortfolio(
     string ClientId, string ClientName, string Product, decimal? TotalBalance,
@@ -324,7 +324,7 @@ public static class OperationalProcessingRules
                 client is not null ? Clean(client.Product) : historicalClient is null ? string.Empty : Clean(historicalClient.Product),
                 client?.TotalBalance ?? historicalClient?.TotalBalance, client is null ? "Inactivo" : "Activo", "Cartera"));
         }
-        return contacts.OrderBy(row => row.ClientId, StringComparer.Ordinal)
+        return ClientPhones.Unique(contacts).OrderBy(row => row.ClientId, StringComparer.Ordinal)
             .ThenBy(row => row.Phone, StringComparer.Ordinal).ThenBy(row => row.Source, StringComparer.Ordinal)
             .ThenBy(row => row.ReferenceName, StringComparer.Ordinal).ThenBy(row => row.Relationship, StringComparer.Ordinal).ToArray();
     }
@@ -354,7 +354,7 @@ public static class OperationalProcessingRules
         return string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Take(3)
             .Select(token => culture.TextInfo.ToTitleCase(token.ToLower(culture))));
     }
-    private static string Phone(string? value)
+    public static string Phone(string? value)
     {
         var digits = Regex.Replace(Clean(value), "\\D", string.Empty);
         if (digits.Length == 13 && digits.StartsWith("521", StringComparison.Ordinal)) digits = digits[3..];

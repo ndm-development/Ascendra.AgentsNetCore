@@ -1,3 +1,5 @@
+using System.Security.Claims;
+using Ascendra.Agents.Web.Auth;
 using Ascendra.Agents.Application;
 using Ascendra.Agents.Domain;
 using Ascendra.Agents.Infrastructure;
@@ -14,6 +16,75 @@ namespace Ascendra.Agents.Tests;
 public sealed class OperationalUploadSafetyTests
 {
     private static readonly DateOnly Cutoff = new(2026, 8, 10);
+
+    [PostgresFact]
+    public async Task ReassignedPromiseReachesPersonalViewThenPaidRecoveryAndExportAfterProcessing()
+    {
+        await using var test = await TestDatabase.CreateAsync();
+        await using var source = NpgsqlDataSource.Create(test.ConnectionString);
+        await SeedAsync(test, source);
+        await Execute(source, """
+            INSERT INTO promesas (cliente_unico, agente, numero_cliente, fecha_promesa, monto_inicial, monto_semanal,
+                tipo_promesa, numero_semanas, fecha_creacion, usu_alta, estatus)
+            VALUES ('002','Anterior','5522223333','2026-08-11',42,42,'Parcial',1,'2026-08-09 15:00:00+00','I','Vigente');
+            """);
+        using var host = new DirectoryTestHost(test.Service, postgres: true);
+        var processing = new OperationalProcessingService(new PostgresOperationalProcessingRepository(test.Database));
+        var options = Options.Create(new OperationalProcessingOptions { UsePostgres = true });
+        var snapshots = new ExcelSnapshotStore(host.DataOptions, host.Environment, test.Service, host.DirectoryOptions,
+            options, processing, NullLogger<ExcelSnapshotStore>.Instance);
+        var service = new PromiseRegistrationService(snapshots, test.Database, test.Service, host.DirectoryOptions,
+            options, new PromiseOperationalRecalculationScheduler(options, NullLogger<PromiseOperationalRecalculationScheduler>.Instance),
+            NullLogger<PromiseRegistrationService>.Instance);
+        var session = new DashboardSession();
+        session.Apply(new ClaimsPrincipal(new ClaimsIdentity(new[] {
+            new Claim(ClaimTypes.Role, "Agente"), new Claim(AgentClaimTypes.AgentId, "A")
+        }, "test")));
+        var queries = new DashboardQueries(snapshots, session);
+        await processing.ProcessAsync(Cutoff);
+        await snapshots.RefreshAsync();
+        Assert.True(snapshots.Health.IsReady, snapshots.Health.Message);
+        var manager = DirectoryRulesTests.Person("M", "Gerente").ToUser();
+        var data = await service.GetDistributionAsync(manager);
+        await service.RedistributeAsync(manager, data.Monday, Assert.Single(data.Sources), data.Targets);
+        var effective = PromiseRegistrationService.ApplyStoredEdits(snapshots.Current.Promises,
+            await service.GetCrossSourceAsync(), await service.GetDeletedCrossSourceEntriesAsync());
+        Assert.Equal("002", Assert.Single(queries.Scope(effective).Promises).ClientId);
+        Assert.Equal(0m, Assert.Single(queries.WeeklyAgentRecoveryRanking(33), r => r.IsCurrentUser).Recovery);
+
+        await new PostgresOperationalImportRepository(source).ImportAsync(Payment("after-transfer", 33, 42m) with
+            { Rows = [new(2, ["002", 2026, 33, new DateTime(2026, 8, 10), 42m])] });
+        await processing.ProcessAsync(Cutoff);
+        await snapshots.RefreshAsync();
+        Assert.Equal(42m, Assert.Single(queries.WeeklyAgentRecoveryRanking(33), r => r.IsCurrentUser).Recovery);
+        Assert.Equal("A", Assert.Single(queries.PromiseExport(queries.Scope(), 33, null, null, null, null)).AgentId);
+        Assert.Equal(42m, Assert.Single(queries.Scope().Payments).Recovery);
+    }
+
+    [PostgresFact]
+    public async Task ManualReferenceCanRecordDispositionBeforeRefreshOnlyForItsClient()
+    {
+        await using var test = await TestDatabase.CreateAsync();
+        await using var source = NpgsqlDataSource.Create(test.ConnectionString);
+        await test.Service.SeedIfEmptyAsync(TestDatabase.Roster, "test-roster");
+        await Execute(source, "INSERT INTO crm_clientes_operativos (cliente_unico, activo) VALUES ('001', true), ('002', true)");
+        using var host = new DirectoryTestHost(test.Service, postgres: true);
+        var snapshots = host.Snapshots;
+        var references = new ReferenceContactService(test.Database, snapshots);
+        var calls = new CallDispositionService(snapshots, Options.Create(new CallDispositionOptions()),
+            host.Environment, test.Database, test.Service, host.DirectoryOptions, NullLogger<CallDispositionService>.Instance);
+        const string phone = "5512345678";
+        await references.AddAsync("001", phone, "Titular", "A");
+        Assert.False(snapshots.Current.ContactsByPhone.ContainsKey(phone));
+        Assert.Equal("001", Assert.Single(await references.FindPersistedByPhoneAsync(phone)).ClientId);
+
+        var history = await calls.RecordAsync("001", phone, "No Contacto", "Número inexistente",
+            "Predictivo", "Prueba", "A", "Agente");
+        Assert.Equal(phone, Assert.Single(history.Entries).Phone);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => calls.RecordAsync("002", phone,
+            "No Contacto", "Número inexistente", "Predictivo", null, "A", "Agente"));
+        Assert.Empty((await calls.GetHistoryAsync("002")).Entries);
+    }
 
     [PostgresFact]
     public async Task WebWorkbooksReachClientSearchAndPaymentTotalsWithoutDuplicatingRows()

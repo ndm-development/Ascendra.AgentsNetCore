@@ -11,7 +11,7 @@ namespace Ascendra.Agents.Web.Services;
 /// Registra promesas capturadas por agentes. La cartera y el nombre del
 /// cliente se validan contra el mismo corte que utiliza Búsqueda clientes.
 /// </summary>
-public sealed class PromiseRegistrationService(
+public sealed partial class PromiseRegistrationService(
     ExcelSnapshotStore snapshots,
     PostgresDatabase database,
     AgentDirectoryService agentDirectory,
