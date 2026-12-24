@@ -362,7 +362,7 @@ public sealed class PromiseRegistrationService(
         var assignableUsers = directoryOptions.Value.UsePostgres
             ? (await agentDirectory.GetAsync(cancellationToken)).Users : _snapshots.Current.Users;
         var assignee = assignableUsers.FirstOrDefault(user =>
-            user.IsActive && user.IsAgent
+            user.CanBeAssignedPromise
             && user.Id.Equals(request.AssignedAgentId?.Trim(), StringComparison.OrdinalIgnoreCase));
         if (assignee is null)
         {

@@ -623,7 +623,7 @@
         .ToArray();
 
     private IReadOnlyList<AgentUser> AssignableAgents => Queries.Snapshot.Users
-        .Where(user => user.IsActive && user.IsAgent)
+        .Where(user => user.CanBeAssignedPromise)
         .OrderBy(user => user.DisplayName, StringComparer.OrdinalIgnoreCase)
         .ToArray();
     private IReadOnlyList<PromiseAgentOption> PromiseAgentOptions

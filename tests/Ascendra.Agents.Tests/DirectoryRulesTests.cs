@@ -43,6 +43,19 @@ public sealed class DirectoryRulesTests
         Assert.False(Person(role: "Floor Support").ToUser().CanManagePromises);
     }
 
+    [Theory]
+    [InlineData("Agente", true, true)]
+    [InlineData("Floor Support", true, true)]
+    [InlineData("Floor Support", false, false)]
+    [InlineData("Agente", false, false)]
+    [InlineData("Supervisor", true, false)]
+    [InlineData("Gerente", true, false)]
+    [InlineData("Director", true, false)]
+    public void PromiseAssigneeMustBeAnActiveAgentOrFloorSupport(string role, bool active, bool expected)
+    {
+        Assert.Equal(expected, Person(role: role, active: active).ToUser().CanBeAssignedPromise);
+    }
+
     [Fact]
     public void HomonymsRemainSeparateAndInactiveHistoryIsKept()
     {
