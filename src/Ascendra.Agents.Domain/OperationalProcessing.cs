@@ -305,6 +305,8 @@ public static class OperationalProcessingRules
             referenceRecords.Add((clientId, phone, Clean(seed.ReferenceName), Clean(seed.Relationship)));
             referencePairs.Add((clientId, phone));
         }
+        // Los archivos originales conservan referencias retiradas de la libreta operativa.
+        referenceRecords.RemoveWhere(r => WithdrawnReferences.Contains(r.ClientId, r.Phone));
         var contacts = new List<ProcessedContact>();
         foreach (var reference in referenceRecords)
         {

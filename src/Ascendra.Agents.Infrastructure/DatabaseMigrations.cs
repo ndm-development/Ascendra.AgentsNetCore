@@ -1,3 +1,5 @@
+using Ascendra.Agents.Domain;
+
 namespace Ascendra.Agents.Infrastructure;
 
 /// <summary>
@@ -918,6 +920,21 @@ public static class DatabaseMigrations
                 ON crm_pago_promesa_validaciones (id_promesa, resuelto_en DESC);
             CREATE INDEX IF NOT EXISTS ix_crm_pago_promesa_validaciones_pago
                 ON crm_pago_promesa_validaciones (id_pago_origen, resuelto_en DESC);
+            """),
+        // Corrección de dos pares cliente/teléfono. Conservar los lotes y los cortes históricos.
+        new("2026-12-23-01-retirar-referencias-incorrectas", $"""
+            SELECT pg_advisory_xact_lock(831731, 3);
+            WITH retirados AS (
+                DELETE FROM crm_contactos_operativos
+                WHERE origen='Referencia'
+                  AND encode(sha256(convert_to(cliente_unico || '|' || telefono, 'UTF8')), 'hex')
+                      IN ('{WithdrawnReferences.First}',
+                          '{WithdrawnReferences.Second}')
+                RETURNING cliente_unico, telefono
+            )
+            DELETE FROM crm_proceso_contactos c USING retirados r, crm_proceso_actual a
+            WHERE a.id AND c.id_ejecucion=a.id_ejecucion AND c.origen='Referencia'
+              AND c.cliente_unico=r.cliente_unico AND c.telefono=r.telefono;
             """),
     ];
 }
