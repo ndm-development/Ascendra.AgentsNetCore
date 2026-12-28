@@ -21,8 +21,8 @@ button { cursor: pointer; }
   --accent: #1c6ed3;
   --accent-strong: #0f58b4;
   --accent-soft: rgba(114, 174, 246, .24);
-  --glass-top: rgba(251, 254, 255, .65);
-  --glass-bottom: rgba(238, 246, 254, .38);
+  --glass-top: rgba(251, 254, 255, .715);
+  --glass-bottom: rgba(238, 246, 254, .418);
   --glass-control: rgba(225, 238, 249, .82);
   --glass-border: rgba(255, 255, 255, .72);
   --line: rgba(51, 80, 111, .18);
@@ -38,8 +38,8 @@ button { cursor: pointer; }
   --accent: #76a9e8;
   --accent-strong: #b8d5ff;
   --accent-soft: rgba(91, 145, 222, .23);
-  --glass-top: rgba(24, 46, 76, .86);
-  --glass-bottom: rgba(7, 20, 40, .82);
+  --glass-top: rgba(24, 46, 76, .946);
+  --glass-bottom: rgba(7, 20, 40, .902);
   --glass-control: rgba(18, 39, 67, .88);
   --glass-border: rgba(153, 193, 241, .34);
   --line: rgba(137, 176, 222, .25);
@@ -57,8 +57,8 @@ button { cursor: pointer; }
   --accent: #cf4f9c;
   --accent-strong: #a53582;
   --accent-soft: rgba(229, 105, 178, .22);
-  --glass-top: rgba(255, 249, 254, .63);
-  --glass-bottom: rgba(235, 226, 255, .38);
+  --glass-top: rgba(255, 249, 254, .693);
+  --glass-bottom: rgba(235, 226, 255, .418);
   --glass-control: rgba(245, 233, 249, .74);
   --glass-border: rgba(255, 255, 255, .78);
   --line: rgba(126, 68, 122, .20);
@@ -76,8 +76,8 @@ button { cursor: pointer; }
   --accent: #397d6d;
   --accent-strong: #205e53;
   --accent-soft: rgba(61, 133, 113, .23);
-  --glass-top: rgba(250, 247, 238, .67);
-  --glass-bottom: rgba(215, 229, 216, .40);
+  --glass-top: rgba(250, 247, 238, .737);
+  --glass-bottom: rgba(215, 229, 216, .44);
   --glass-control: rgba(236, 239, 222, .77);
   --glass-border: rgba(255, 255, 255, .75);
   --line: rgba(47, 78, 67, .23);
@@ -97,8 +97,8 @@ button { cursor: pointer; }
   --accent: #72e5cf;
   --accent-strong: #b2fff0;
   --accent-soft: rgba(114, 229, 207, .20);
-  --glass-top: rgba(17, 37, 65, .89);
-  --glass-bottom: rgba(7, 20, 40, .74);
+  --glass-top: rgba(17, 37, 65, .979);
+  --glass-bottom: rgba(7, 20, 40, .814);
   --glass-control: rgba(17, 42, 70, .82);
   --glass-border: rgba(205, 241, 255, .27);
   --line: rgba(184, 227, 245, .23);
@@ -117,8 +117,8 @@ button { cursor: pointer; }
   --accent: #5ccdd7;
   --accent-strong: #b1f3f4;
   --accent-soft: rgba(92, 205, 215, .21);
-  --glass-top: rgba(10, 53, 78, .89);
-  --glass-bottom: rgba(4, 28, 52, .76);
+  --glass-top: rgba(10, 53, 78, .979);
+  --glass-bottom: rgba(4, 28, 52, .836);
   --glass-control: rgba(10, 57, 82, .81);
   --glass-border: rgba(197, 239, 247, .26);
   --line: rgba(170, 223, 232, .23);
@@ -136,8 +136,8 @@ button { cursor: pointer; }
   --accent: #d59148;
   --accent-strong: #ffd39a;
   --accent-soft: rgba(213, 145, 72, .21);
-  --glass-top: rgba(54, 44, 38, .90);
-  --glass-bottom: rgba(27, 23, 22, .77);
+  --glass-top: rgba(54, 44, 38, .99);
+  --glass-bottom: rgba(27, 23, 22, .847);
   --glass-control: rgba(55, 45, 38, .83);
   --glass-border: rgba(255, 224, 182, .26);
   --line: rgba(238, 205, 164, .23);
@@ -157,8 +157,8 @@ button { cursor: pointer; }
   --accent-soft: rgba(185, 133, 47, .18);
   --kintsugi-blue: #3d75ac;
   --kintsugi-blue-soft: rgba(61, 117, 172, .15);
-  --glass-top: rgba(251, 250, 246, .98);
-  --glass-bottom: rgba(226, 233, 240, .96);
+  --glass-top: rgba(251, 250, 246, 1);
+  --glass-bottom: rgba(226, 233, 240, 1);
   --glass-control: rgba(250, 251, 249, .96);
   --glass-border: rgba(181, 146, 77, .38);
   --line: rgba(72, 113, 154, .24);
@@ -827,7 +827,7 @@ th, td { padding: 10px 12px; }
 .theme-kintsugi {
   --background-wash:radial-gradient(circle at 83% 9%,rgba(98,139,184,.14),transparent 23%),radial-gradient(circle at 12% 86%,rgba(207,165,70,.13),transparent 26%),linear-gradient(125deg,rgba(12,15,18,.52),rgba(36,39,41,.19) 51%,rgba(11,13,16,.55));
   --ink:#f1ede5; --ink-muted:#c5c4bd; --accent:#d2a650; --accent-strong:#f0cd88; --accent-soft:rgba(210,166,80,.20);
-  --kintsugi-blue:#628bb8; --kintsugi-blue-soft:rgba(98,139,184,.14); --glass-top:rgba(45,47,47,.68); --glass-bottom:rgba(19,21,22,.53); --glass-control:rgba(58,60,59,.52);
+  --kintsugi-blue:#628bb8; --kintsugi-blue-soft:rgba(98,139,184,.14); --glass-top:rgba(45,47,47,.748); --glass-bottom:rgba(19,21,22,.583); --glass-control:rgba(58,60,59,.52);
   --glass-border:rgba(225,195,127,.31); --line:rgba(221,218,205,.21); --shadow:0 24px 56px rgba(2,3,4,.47),0 3px 12px rgba(0,0,0,.29),inset 0 1px 0 rgba(247,237,211,.13); --table-row:rgba(42,43,43,.39);
 }
 .theme-kintsugi::before { background:radial-gradient(circle at 84% 10%,rgba(98,139,184,.13),transparent 22%),radial-gradient(circle at 12% 88%,rgba(207,165,70,.10),transparent 24%); }
