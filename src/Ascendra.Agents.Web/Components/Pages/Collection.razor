@@ -40,6 +40,27 @@
 
     <section class="collection-card glass-card">
         <div class="collection-heading"><div><p class="eyebrow">COBRANZA</p><h1>@(isWeekly ? "Comparativo semanal" : "Recuperación diaria por agente")</h1></div>@if (!isWeekly) { <button type="button" class="secondary-button" @onclick="ClearSelection">Limpiar selección</button> }</div>
+        @if (compareWeeks.Length > 1)
+        {
+            var totals = DashboardQueries.CollectionWeeklyTotals(weeklyRows, compareWeeks.Length);
+            var peak = totals.Max();
+            <section class="weekly-comparison" aria-label="Cobranza total por semana">
+                <div class="weekly-comparison__heading">
+                    <h2>Cobranza total por semana</h2>
+                    <span>Acumulado <strong>@DashboardQueries.Currency(totals.Sum())</strong></span>
+                </div>
+                <div class="weekly-comparison__bars">
+                    @for (var i = 0; i < compareWeeks.Length; i++)
+                    {
+                        <div class="weekly-comparison__row">
+                            <span>Semana @compareWeeks[i]</span>
+                            <div aria-hidden="true" style="@CellStyle(totals[i], peak)"></div>
+                            <strong>@DashboardQueries.Currency(totals[i])</strong>
+                        </div>
+                    }
+                </div>
+            </section>
+        }
         <div class="collection-grid-wrap">
         @if (isWeekly)
         {
@@ -139,7 +160,7 @@
             .Distinct()
             .Order()
             .ToArray();
-        return selected.Length == 0 ? scope.Weeks.OrderDescending().Take(4).Order().ToArray() : selected;
+        return selected.Length == 0 ? scope.Weeks.Distinct().Order().ToArray() : selected;
     }
 
     private void UpdateWeeks(string[] values)

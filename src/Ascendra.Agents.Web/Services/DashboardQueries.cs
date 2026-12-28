@@ -698,6 +698,9 @@ public sealed class DashboardQueries(ExcelSnapshotStore snapshots, DashboardSess
         return rows;
     }
 
+    public static decimal[] CollectionWeeklyTotals(IReadOnlyList<CollectionWeeklyMatrixRow> rows, int weekCount)
+        => Enumerable.Range(0, weekCount).Select(index => rows.Sum(row => row.Values[index])).ToArray();
+
     public IReadOnlyList<CollectionWeeklyMatrixRow> CollectionWeeklyMatrix(ScopedOperations scope, IReadOnlyList<int> weeks, string? status)
     {
         var selectedWeeks = weeks.Distinct().Order().ToArray();

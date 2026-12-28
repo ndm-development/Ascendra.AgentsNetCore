@@ -6,6 +6,19 @@ namespace Ascendra.Agents.Tests;
 public sealed class DashboardQueriesTests
 {
     [Fact]
+    public void WeeklyTotalsSumVisibleAgentsAcrossNonConsecutiveWeeks()
+    {
+        int[] weeks = [40, 43, 46];
+        CollectionWeeklyMatrixRow[] rows = [
+            new("A", "Ana", "A", true, weeks, [100m, 0m, 50.50m]),
+            new("B", "Beto", "B", false, weeks, [40m, 0m, 10m])
+        ];
+        Assert.Equal(new decimal[] { 140m, 0m, 60.50m }, DashboardQueries.CollectionWeeklyTotals(rows, 3));
+        Assert.Equal(rows[0].Values, DashboardQueries.CollectionWeeklyTotals([rows[0]], 3));
+        Assert.Equal(new decimal[3], DashboardQueries.CollectionWeeklyTotals([], 3));
+    }
+
+    [Fact]
     public void PaymentHistoryExport_IncludesAllWeeksAndExcludesZeroRecovery()
     {
         var scope = new ScopedOperations(
