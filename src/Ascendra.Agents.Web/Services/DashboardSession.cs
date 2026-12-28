@@ -14,6 +14,7 @@ public sealed class DashboardSession
     public bool IsManager => User?.IsManager == true;
     public bool IsSupervisor => User?.IsSupervisor == true;
     public bool IsFloorSupport => User?.IsFloorSupport == true;
+    public bool IsSupportRole => User?.IsSupportRole == true;
     public bool IsSupervisorView => User?.IsSupervisorView == true;
     public bool IsDirector => User?.IsDirector == true;
     public bool CanManagePromises => User?.CanManagePromises == true;
@@ -23,6 +24,7 @@ public sealed class DashboardSession
     {
         "Agente" => "Gestor",
         "Floor Support" => "Floor support",
+        "Gestor Senior" => "Gestor Senior",
         var role when !string.IsNullOrWhiteSpace(role) => role,
         _ => "Cuenta",
     } ?? "Cuenta";

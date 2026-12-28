@@ -379,7 +379,7 @@ public sealed class PostgresAssignmentRepository(PostgresDatabase database) : IA
             FROM promesas p JOIN crm_agent_directory d ON lower(btrim(d.id))=lower(btrim(p.usu_alta))
             WHERE nullif(btrim(p.cliente_unico), '') IS NOT NULL
               AND p.fecha_creacion >= @start AND p.usu_alta = ANY(@agents)
-              AND d.is_active IS TRUE AND d.role='Agente'
+              AND d.is_active IS TRUE AND d.role IN ('Agente', 'Gestor Senior')
               AND (lower(btrim(coalesce(p.estatus, ''))) IN ('vigente', 'activa', 'cumplida')
                    OR (lower(btrim(coalesce(p.estatus, ''))) IN ('', 'pendiente de pago', 'esperando pago')
                        AND p.fecha_promesa >= @pendingFrom))

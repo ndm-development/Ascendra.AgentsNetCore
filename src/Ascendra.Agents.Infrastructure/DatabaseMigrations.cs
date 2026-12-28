@@ -90,6 +90,13 @@ public static class DatabaseMigrations
                 ADD CONSTRAINT crm_agent_directory_role_check
                 CHECK (role IN ('Agente', 'Supervisor', 'Floor Support', 'Gerente', 'Director'));
             """),
+        new("2026-12-28-01-gestor-senior-role", """
+            ALTER TABLE crm_agent_directory
+                DROP CONSTRAINT IF EXISTS crm_agent_directory_role_check;
+            ALTER TABLE crm_agent_directory
+                ADD CONSTRAINT crm_agent_directory_role_check
+                CHECK (role IN ('Agente', 'Supervisor', 'Floor Support', 'Gestor Senior', 'Gerente', 'Director'));
+            """),
         new("2026-12-10-02-managed-agent-credentials", """
             CREATE TABLE IF NOT EXISTS crm_agent_credentials (
                 agent_id varchar(20) PRIMARY KEY REFERENCES crm_agent_directory(id) ON DELETE CASCADE,

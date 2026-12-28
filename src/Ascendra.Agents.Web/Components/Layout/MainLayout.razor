@@ -57,6 +57,8 @@
                             </div>
                         }
                         <NavLink href="/codificacion" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><rect x="5.25" y="3.75" width="13.5" height="16.5" rx="2" /><path d="M8.5 8h7M8.5 11.75h7M8.5 15.5h4.25" /></svg></span>Código</NavLink>
+                        @if (!Session.IsSupportRole)
+                        {
                         <div class="team-navigation statistics-navigation">
                             <a href="@(Session.IsManager ? "/analisis" : "/monitoreo")" class="nav-tab nav-tab--team-parent @(IsStatisticsSection ? "active" : null)"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M4.5 19.5h15M6.75 17V11.5M11.5 17V6.5M16.25 17V9.25" /><path d="m6.5 8.75 4-3.25 3.25 2.1 4-3.35" /></svg></span>Gráficas <span class="team-navigation__chevron" aria-hidden="true">⌄</span></a>
                             <div class="team-navigation__submenu" aria-label="Secciones de análisis">
@@ -69,6 +71,7 @@
                                 <NavLink href="/monitoreo" class="team-navigation__link">Monitoreo de productividad</NavLink>
                             </div>
                         </div>
+                        }
                     }
                     else if (Session.CanManagePromises)
                     {
@@ -91,9 +94,12 @@
                     }
                     @if (Session.User?.CanUsePersonalDashboard == true)
                     {
-                        <NavLink href="/" Match="NavLinkMatch.All" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M4.5 19.5h15M6.75 17V11.5M11.5 17V6.5M16.25 17V9.25" /><path d="m6.5 8.75 4-3.25 3.25 2.1 4-3.35" /></svg></span>Recuperación</NavLink>
-                        <NavLink href="/promesas" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m12 3.75 8 4.25-8 4.25L4 8l8-4.25Z" /><path d="m4 12 8 4.25 8-4.25M4 16l8 4.25 8-4.25" /></svg></span>Promesas</NavLink>
+                        <NavLink href="/" Match="NavLinkMatch.All" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M4.5 19.5h15M6.75 17V11.5M11.5 17V6.5M16.25 17V9.25" /><path d="m6.5 8.75 4-3.25 3.25 2.1 4-3.35" /></svg></span>@(Session.IsSupportRole ? "Mi recuperación" : "Recuperación")</NavLink>
+                        <NavLink href="/promesas" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m12 3.75 8 4.25-8 4.25L4 8l8-4.25Z" /><path d="m4 12 8 4.25 8-4.25M4 16l8 4.25 8-4.25" /></svg></span>@(Session.IsSupportRole ? "Mis promesas" : "Promesas")</NavLink>
+                        @if (Session.User?.CanViewAssignment == true)
+                        {
                         <NavLink href="/asignacion" class="nav-tab"><span class="nav-tab__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><rect x="4.25" y="5" width="15.5" height="14" rx="2" /><path d="M8 9h8M8 12.5h8M8 16h4" /></svg></span>Asignación</NavLink>
+                        }
                     }
                 </nav>
 

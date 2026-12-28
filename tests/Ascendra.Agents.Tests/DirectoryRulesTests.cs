@@ -23,6 +23,7 @@ public sealed class DirectoryRulesTests
     [InlineData("Agente", false, false)]
     [InlineData("Supervisor", false, true)]
     [InlineData("Floor Support", false, true)]
+    [InlineData("Gestor Senior", false, true)]
     [InlineData("Gerente", true, true)]
     [InlineData("Director", true, false)]
     public void PermissionsPreserveRoleBoundaries(string role, bool canManage, bool fullAccess)
@@ -30,9 +31,10 @@ public sealed class DirectoryRulesTests
         var row = Person(role: role);
         Assert.Equal(canManage, AgentDirectoryRules.CanManage(row));
         Assert.Equal(fullAccess, row.ToUser().HasFullAccess);
-        var personal = role is "Agente" or "Floor Support";
+        var personal = role is "Agente" or "Floor Support" or "Gestor Senior";
         Assert.Equal(personal, row.ToUser().CanUsePersonalDashboard);
         Assert.Equal(personal, OperationalPermissions.PersonalDashboardRoles.Split(',').Contains(role));
+        Assert.Equal(role is "Agente" or "Gestor Senior", row.ToUser().CanViewAssignment);
         Assert.False(AgentDirectoryRules.CanManage(row with { IsActive = false }));
     }
 
@@ -46,7 +48,9 @@ public sealed class DirectoryRulesTests
     [Theory]
     [InlineData("Agente", true, true)]
     [InlineData("Floor Support", true, true)]
+    [InlineData("Gestor Senior", true, true)]
     [InlineData("Floor Support", false, false)]
+    [InlineData("Gestor Senior", false, false)]
     [InlineData("Agente", false, false)]
     [InlineData("Supervisor", true, false)]
     [InlineData("Gerente", true, false)]

@@ -26,7 +26,7 @@
     var paymentExportUrl = $"/exports/payments?week={_week}&client={Uri.EscapeDataString(ClientQuery)}";
 }
 
-@if (Session.HasFullAccess && !Session.IsFloorSupport)
+@if (Session.HasFullAccess && !Session.IsSupportRole)
 {
     <section class="empty-state glass-card">
         <p class="eyebrow">OPERACIÓN DE EQUIPO</p>

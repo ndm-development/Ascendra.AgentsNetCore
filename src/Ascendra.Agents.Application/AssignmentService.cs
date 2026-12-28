@@ -70,7 +70,7 @@ public sealed class AssignmentService(
         CancellationToken cancellationToken = default)
     {
         var user = await directory.RequireActiveAsync(agentId, cancellationToken);
-        if (!user.IsAgent) return new AssignmentOperationResult(0, 0, 0, 0);
+        if (!user.CanViewAssignment) return new AssignmentOperationResult(0, 0, 0, 0);
         var normalizedClient = NormalizeClientId(clientId);
         if (string.IsNullOrWhiteSpace(normalizedClient) || promiseId <= 0)
             return new AssignmentOperationResult(0, 0, 0, 0);
@@ -97,7 +97,7 @@ public sealed class AssignmentService(
         await Task.WhenAll(userTask, accountsTask);
 
         var user = await userTask;
-        if (!user.CanUsePersonalDashboard) throw new InvalidOperationException("Esta cuenta no tiene acceso a la asignación personal.");
+        if (!user.CanViewAssignment) throw new InvalidOperationException("Esta cuenta no tiene acceso a la asignación personal.");
         var accounts = await accountsTask;
         return (new AssignmentSummary(accounts.Count, accounts.Sum(item => item.Balance ?? 0m),
             accounts.Count(item => item.IsPromiseAnchored), accounts.Select(item => (DateTimeOffset?)item.UpdatedAt).Max()), accounts);
@@ -118,7 +118,7 @@ public sealed class AssignmentService(
         CancellationToken cancellationToken)
     {
         var snapshot = await directory.GetForManagementAsync(editorId, cancellationToken);
-        var agents = snapshot.Users.Where(user => user.IsAgent).Select(user => user.Id).ToArray();
+        var agents = snapshot.Users.Where(user => user.CanViewAssignment).Select(user => user.Id).ToArray();
         if (agents.Length == 0) throw new InvalidOperationException("No hay agentes activos para repartir la asignación.");
         return agents;
     }

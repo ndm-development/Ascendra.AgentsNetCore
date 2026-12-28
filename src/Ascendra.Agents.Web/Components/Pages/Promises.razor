@@ -142,7 +142,7 @@ else
 }
 
 @code {
-    private bool ShowTeamPromises => Session.HasFullAccess && !Session.IsFloorSupport;
+    private bool ShowTeamPromises => Session.HasFullAccess && !Session.IsSupportRole;
     private string ClientQuery { get; set; } = string.Empty;
     private const string ActiveStatusKey = "activa";
     private const string OpenStatusKey = "vigente";
