@@ -736,6 +736,11 @@
     private async Task SelectRequestedSectionAsync()
     {
         var requested = SectionFromRoute();
+        if (Session.IsGestorSenior && requested is (TeamSection.Payments or TeamSection.Validation))
+        {
+            Navigation.NavigateTo("/equipo/promesas", replace: true);
+            requested = TeamSection.Promises;
+        }
         if (requested == TeamSection.Validation && !CanReviewPaymentValidation)
         {
             Navigation.NavigateTo("/equipo/pagos", replace: true);

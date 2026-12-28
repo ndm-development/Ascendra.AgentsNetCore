@@ -377,7 +377,7 @@ app.MapGet("/exports/team/payments", (
     string? origin) =>
 {
     session.Apply(context.User);
-    if (!session.HasFullAccess) return Results.Forbid();
+    if (!session.HasFullAccess || session.IsGestorSenior) return Results.Forbid();
     if (start is not null && end is not null && start > end)
         return Results.BadRequest("La fecha inicial no puede ser posterior a la fecha final.");
 

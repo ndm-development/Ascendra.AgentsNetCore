@@ -14,6 +14,7 @@ public sealed class DashboardSession
     public bool IsManager => User?.IsManager == true;
     public bool IsSupervisor => User?.IsSupervisor == true;
     public bool IsFloorSupport => User?.IsFloorSupport == true;
+    public bool IsGestorSenior => User?.IsGestorSenior == true;
     public bool IsSupportRole => User?.IsSupportRole == true;
     public bool IsSupervisorView => User?.IsSupervisorView == true;
     public bool IsDirector => User?.IsDirector == true;
