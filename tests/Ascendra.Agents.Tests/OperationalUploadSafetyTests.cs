@@ -18,6 +18,46 @@ public sealed class OperationalUploadSafetyTests
     private static readonly DateOnly Cutoff = new(2026, 8, 10);
 
     [PostgresFact]
+    public async Task EarlyPaymentStillBlocksAnotherAgentAtLookupAndSave()
+    {
+        await using var test = await TestDatabase.CreateAsync();
+        await using var source = NpgsqlDataSource.Create(test.ConnectionString);
+        await SeedAsync(test, source);
+        await Execute(source, """
+            INSERT INTO promesas (cliente_unico, agente, numero_cliente, fecha_promesa, monto_inicial, monto_semanal,
+                tipo_promesa, numero_semanas, fecha_creacion, usu_alta, estatus)
+            VALUES ('002','Anterior','5522223333',(now() AT TIME ZONE 'America/Mexico_City')::date,42,42,'Parcial',1,'2026-08-01 15:00:00+00','I','Vigente');
+            """);
+        using var host = new DirectoryTestHost(test.Service, postgres: true);
+        var processing = new OperationalProcessingService(new PostgresOperationalProcessingRepository(test.Database));
+        var options = Options.Create(new OperationalProcessingOptions { UsePostgres = true });
+        var snapshots = new ExcelSnapshotStore(host.DataOptions, host.Environment, test.Service, host.DirectoryOptions,
+            options, processing, NullLogger<ExcelSnapshotStore>.Instance);
+        var service = new PromiseRegistrationService(snapshots, test.Database, test.Service, host.DirectoryOptions,
+            options, new PromiseOperationalRecalculationScheduler(options, NullLogger<PromiseOperationalRecalculationScheduler>.Instance),
+            NullLogger<PromiseRegistrationService>.Instance);
+
+        await processing.ProcessAsync(Cutoff);
+        await snapshots.RefreshAsync();
+        Assert.Equal("Activa", Assert.Single(snapshots.Current.Promises, p => p.ClientId == "002").Status);
+        var lookup = await service.LookupClientAsync("002", requestingAgentId: "A");
+        Assert.Equal("I", lookup.ActivePromise?.AgentId);
+        var today = OperationalClock.Date(DateTimeOffset.UtcNow);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.RegisterAsync("002", "5522223333", today, 0m, 500m, 1, "Recurrencia", "A"));
+        Assert.Contains("Otro agente", error.Message);
+    }
+
+    [Theory]
+    [InlineData("Activa", 23, true)]
+    [InlineData("Pagada", 27, true)]
+    [InlineData("Activa", 28, false)]
+    [InlineData("No validada", 23, false)]
+    [InlineData("Esperando Pago", 23, true)]
+    public void PaymentDoesNotReleasePromiseEarly(string status, int day, bool expected) =>
+        Assert.Equal(expected, PromiseRegistrationService.ProtectsPromise(status, new(2026, 12, 27), new(2026, 12, day)));
+
+    [PostgresFact]
     public async Task ReassignedPromiseReachesPersonalViewThenPaidRecoveryAndExportAfterProcessing()
     {
         await using var test = await TestDatabase.CreateAsync();

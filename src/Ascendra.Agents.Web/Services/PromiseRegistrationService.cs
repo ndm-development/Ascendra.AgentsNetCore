@@ -38,7 +38,8 @@ public sealed partial class PromiseRegistrationService(
 
     public async Task<PromiseClientLookup> LookupClientAsync(
         string? clientId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? requestingAgentId = null)
     {
         var normalizedClientId = NormalizeClientId(clientId);
         var client = FindClient(normalizedClientId);
@@ -47,8 +48,9 @@ public sealed partial class PromiseRegistrationService(
             return new PromiseClientLookup(normalizedClientId, string.Empty, false, null, [], [], []);
         }
 
-        var activePromise = FindLegacyActivePromise(normalizedClientId)
-            ?? await FindStoredActivePromiseAsync(normalizedClientId, cancellationToken);
+        await using var connection = await _database.OpenConnectionAsync(cancellationToken);
+        var activePromise = await FindProtectedPromiseAsync(normalizedClientId, requestingAgentId,
+            connection, null, cancellationToken);
         var snapshot = _snapshots.Current;
         var recentPromises = snapshot.PromisesByClientId.TryGetValue(normalizedClientId, out var promises)
             ? promises.OrderByDescending(promise => promise.SourceCreatedAt ?? promise.CreatedOn?.ToDateTime(TimeOnly.MinValue) ?? DateTime.MinValue)
@@ -108,12 +110,6 @@ public sealed partial class PromiseRegistrationService(
         var agent = await RequireActiveAgentAsync(agentId, cancellationToken);
         var normalizedAgentName = agent.DisplayName;
         var normalizedAgentId = agent.Id;
-        var legacyActivePromise = FindLegacyActivePromise(normalizedClientId);
-        if (IsAnotherAgentsActivePromise(legacyActivePromise, agent))
-        {
-            throw OtherAgentActivePromiseException(legacyActivePromise!);
-        }
-
         var createdAt = DateTimeOffset.UtcNow;
         await using var connection = await _database.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
@@ -122,14 +118,14 @@ public sealed partial class PromiseRegistrationService(
             // Evita que dos agentes registren simultáneamente promesas vigentes
             // para el mismo cliente aunque ninguna fila previa exista todavía.
             await using (var lockCommand = new NpgsqlCommand(
-                "SELECT pg_advisory_xact_lock(hashtext(@clientId));", connection, transaction))
+                "SELECT pg_advisory_xact_lock(hashtext(upper(@clientId)));", connection, transaction))
             {
                 lockCommand.Parameters.AddWithValue("clientId", normalizedClientId);
                 await lockCommand.ExecuteNonQueryAsync(cancellationToken);
             }
 
-            var activePromise = await FindStoredActivePromiseAsync(
-                normalizedClientId, connection, transaction, cancellationToken);
+            var activePromise = await FindProtectedPromiseAsync(
+                normalizedClientId, agent.Id, connection, transaction, cancellationToken);
             if (IsAnotherAgentsActivePromise(activePromise, agent))
             {
                 throw OtherAgentActivePromiseException(activePromise!);
@@ -690,66 +686,58 @@ public sealed partial class PromiseRegistrationService(
         return entries;
     }
 
-    private async Task<PromiseActiveLock?> FindStoredActivePromiseAsync(
-        string clientId,
-        CancellationToken cancellationToken)
+    // Consulta y guardado usan el mismo criterio. Una promesa propia nunca oculta una ajena.
+    private async Task<PromiseActiveLock?> FindProtectedPromiseAsync(
+        string clientId, string? requestingAgentId, NpgsqlConnection connection,
+        NpgsqlTransaction? transaction, CancellationToken cancellationToken)
     {
-        await using var connection = await _database.OpenConnectionAsync(cancellationToken);
-        return await FindStoredActivePromiseAsync(clientId, connection, null, cancellationToken);
-    }
+        var today = OperationalClock.Date(DateTimeOffset.UtcNow);
+        var candidates = new List<PromiseActiveLock>();
+        var postgresCut = _processingOptions.Value.UsePostgres;
+        if (!postgresCut && _snapshots.Current.PromisesByClientId.TryGetValue(clientId, out var entries))
+        {
+            foreach (var row in entries)
+                if (row.PromiseDate is { } date && ProtectsPromise(row.Status, date, today))
+                    candidates.Add(new(row.Id, date, "corte", row.AgentId));
+        }
 
-    private async Task<PromiseActiveLock?> FindStoredActivePromiseAsync(
-        string clientId,
-        NpgsqlConnection connection,
-        NpgsqlTransaction? transaction,
-        CancellationToken cancellationToken)
-    {
+        // Tomar el titular actual del registro, incluso después de un reparto sin nuevo corte.
         await using var command = new NpgsqlCommand("""
-            SELECT id_promesa, fecha_promesa, estatus, usu_alta
-            FROM promesas
-            WHERE origen = 'Ascendra' AND cliente_unico = @clientId
-            ORDER BY fecha_promesa ASC, id_promesa ASC;
+            SELECT p.id_promesa, p.fecha_promesa,
+                   CASE WHEN lower(btrim(p.estatus))='no validada' THEN p.estatus
+                        ELSE coalesce(c.estatus, p.estatus, '') END, p.usu_alta
+            FROM promesas p
+            LEFT JOIN crm_proceso_promesas_vigentes c ON @postgres AND c.id_promesa_base=p.id_promesa
+            WHERE upper(btrim(coalesce(p.cliente_unico,'')))=upper(@clientId)
+              AND p.fecha_promesa IS NOT NULL
+              AND (p.origen='Ascendra' OR c.id_promesa_base IS NOT NULL)
+            ORDER BY p.fecha_promesa, p.id_promesa
             """, connection, transaction);
         command.Parameters.AddWithValue("clientId", clientId);
+        command.Parameters.AddWithValue("postgres", postgresCut);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            var registrationId = reader.GetInt32(0);
-            var status = reader.IsDBNull(2) ? "Pendiente de pago" : reader.GetString(2);
-            // Si el corte ya trae esta promesa, el corte aporta su estatus y
-            // titular; esta consulta sólo resuelve capturas aún pendientes.
-            if (IsIncludedInCurrentCut(registrationId)) continue;
-            if (!IsCurrentPromiseStatus(status)) continue;
-
-            return new PromiseActiveLock(
-                registrationId.ToString("D2"),
-                reader.GetFieldValue<DateOnly>(1),
-                "Ascendra · revisar estatus",
-                reader.IsDBNull(3) ? string.Empty : reader.GetString(3));
+            var id = reader.GetInt32(0);
+            if (!postgresCut && IsIncludedInCurrentCut(id)) continue;
+            var date = reader.GetFieldValue<DateOnly>(1);
+            if (!ProtectsPromise(reader.GetString(2), date, today)) continue;
+            candidates.Add(new(id.ToString("D2"), date, "Ascendra",
+                reader.IsDBNull(3) ? string.Empty : reader.GetString(3)));
         }
-        return null;
+        return candidates.OrderBy(p => !string.IsNullOrWhiteSpace(requestingAgentId) &&
+                TextNormalization.AgentId(p.AgentId).Equals(requestingAgentId, StringComparison.OrdinalIgnoreCase))
+            .ThenBy(p => p.PromiseDate).FirstOrDefault();
     }
 
-    private PromiseActiveLock? FindLegacyActivePromise(string clientId)
-    {
-        var promises = _snapshots.Current.PromisesByClientId.TryGetValue(clientId, out var entries)
-            ? entries
-            : [];
-        var entry = promises
-            .Where(promise => promise.ClientId.Equals(clientId, StringComparison.OrdinalIgnoreCase)
-                && promise.PromiseDate is not null
-                && IsCurrentPromiseStatus(promise.Status))
-            .OrderBy(promise => promise.PromiseDate)
-            .ThenBy(promise => promise.Id, StringComparer.OrdinalIgnoreCase)
-            .FirstOrDefault();
-        return entry is null
-            ? null
-            : new PromiseActiveLock(entry.Id, entry.PromiseDate!.Value, "corte · revisar estatus", entry.AgentId);
-    }
-
-    private static bool IsCurrentPromiseStatus(string? status) =>
-        string.IsNullOrWhiteSpace(status)
-        || TextNormalization.Normalize(status) is "vigente" or "esperando pago" or "pendiente de pago";
+    // Un pago anticipado cuenta para recuperación sin liberar al cliente antes de la fecha pactada.
+    public static bool ProtectsPromise(string? status, DateOnly promised, DateOnly today) =>
+        TextNormalization.Normalize(status) switch
+        {
+            "" or "vigente" or "esperando pago" or "pendiente de pago" => true,
+            "activa" or "pagada" or "cumplida" or "cumplido" => today <= promised,
+            _ => false
+        };
 
     private static bool IsAnotherAgentsActivePromise(PromiseActiveLock? activePromise, AgentUser agent) =>
         activePromise is not null
@@ -1078,7 +1066,7 @@ public sealed partial class PromiseRegistrationService(
     private static string NormalizeRequired(string? value, string fallback) =>
         string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
     private static InvalidOperationException OtherAgentActivePromiseException(PromiseActiveLock activePromise) =>
-        new($"Este cliente ya tiene una promesa vigente ({activePromise.PromiseId}) para el {activePromise.PromiseDate:dd/MM/yyyy} registrada por otro agente. No puedes guardar una nueva promesa.");
+        new($"Otro agente tiene la promesa {activePromise.PromiseId} para el {activePromise.PromiseDate:dd/MM/yyyy}. No puedes registrar otra para este cliente.");
 
     /// <summary>
     /// Una alta, modificación o baja cambia las candidatas del cruce aunque

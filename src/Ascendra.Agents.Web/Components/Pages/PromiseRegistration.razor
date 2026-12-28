@@ -177,11 +177,11 @@ else
         }
         else if (HasActivePromiseFromAnotherAgent && Lookup?.ActivePromise is { } activePromise)
         {
-            <p class="lookup-notice lookup-notice--error" role="status">Este cliente ya tiene una promesa vigente (@activePromise.PromiseId) para el @activePromise.PromiseDate.ToString("dd/MM/yyyy") registrada por otro agente. No puedes guardar una nueva promesa.</p>
+            <p class="lookup-notice lookup-notice--error" role="status">Otro agente tiene la promesa @activePromise.PromiseId para el @activePromise.PromiseDate.ToString("dd/MM/yyyy"). No puedes registrar otra para este cliente.</p>
         }
         else if (Lookup?.ActivePromise is { } ownActivePromise)
         {
-            <p class="lookup-notice lookup-notice--attention" role="status">Este cliente ya tiene una promesa vigente (@ownActivePromise.PromiseId) para el @ownActivePromise.PromiseDate.ToString("dd/MM/yyyy").</p>
+            <p class="lookup-notice lookup-notice--attention" role="status">Este cliente ya tiene una promesa (@ownActivePromise.PromiseId) para el @ownActivePromise.PromiseDate.ToString("dd/MM/yyyy").</p>
         }
         else if (!string.IsNullOrWhiteSpace(Notice) && !Saved)
         {
@@ -339,7 +339,7 @@ else
         IsLookingUp = true;
         try
         {
-            Lookup = await PromiseRegistrations.LookupClientAsync(ClientId);
+            Lookup = await PromiseRegistrations.LookupClientAsync(ClientId, requestingAgentId: Session.User?.Id);
             if (!string.Equals(previousClientId, Lookup.ClientId, StringComparison.OrdinalIgnoreCase))
             {
                 ClientNumber = string.Empty;
@@ -395,7 +395,7 @@ else
         {
             // Se valida otra vez al guardar: la cartera o una promesa vigente
             // pueden haber cambiado mientras el formulario estaba abierto.
-            Lookup = await PromiseRegistrations.LookupClientAsync(ClientId);
+            Lookup = await PromiseRegistrations.LookupClientAsync(ClientId, requestingAgentId: Session.User?.Id);
             if (!HasValidPromiseData)
             {
                 Notice = "Revisa los datos requeridos antes de registrar la promesa.";
