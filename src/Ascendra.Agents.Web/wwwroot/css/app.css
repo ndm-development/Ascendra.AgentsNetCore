@@ -2836,3 +2836,20 @@ th, td { padding: 10px 12px; }
   .team-console__validation .result-heading { padding: 13px 17px 10px; }
   .team-console__validation-filters { gap: 6px; margin: 0 17px 11px; padding: 8px; }
 }
+
+/* Descargas compactas compartidas por los módulos. */
+.app-download { display:inline-flex; align-items:center; justify-content:center; flex:0 0 42px; width:42px; height:42px; padding:0; border:1px solid color-mix(in srgb,var(--accent) 28%,var(--line)); border-radius:12px; color:var(--ink); background:color-mix(in srgb,var(--glass-control) 80%,transparent); box-shadow:inset 0 1px rgba(255,255,255,.38),0 5px 14px rgba(15,39,63,.07); text-decoration:none; transition:transform .16s ease,border-color .16s ease,background .16s ease; }
+.app-download:hover { border-color:var(--accent); background:color-mix(in srgb,var(--accent-soft) 34%,var(--glass-control)); transform:translateY(-1px); }
+.app-download:focus-visible { outline:0; box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 18%,transparent),inset 0 1px rgba(255,255,255,.38); }
+.app-download__icon { display:grid; width:26px; height:26px; place-items:center; border-radius:8px; color:var(--accent-strong); background:color-mix(in srgb,var(--accent-soft) 70%,transparent); font-size:21px; line-height:1; }
+
+/* Mantiene los diez controles de codificación alineados en escritorio. */
+@media (min-width:1201px) {
+  .coding-console__filters { grid-template-columns:minmax(0,1.1fr) repeat(2,minmax(0,.8fr)) minmax(0,.65fr) minmax(0,1fr) minmax(0,1fr) minmax(0,.75fr) minmax(0,.95fr) minmax(0,.85fr) minmax(0,.8fr); gap:7px; }
+  .coding-console__filters .field { min-width:0; }
+  .coding-console__filters .field input,
+  .coding-console__filters .field select,
+  .coding-console__filters .analysis-multi-select__trigger { width:100%; min-width:0; padding-inline:8px; font-size:12px; }
+  .coding-console__client-filter { grid-column:auto; }
+  .coding-console__clear { width:100%; min-width:0; padding-inline:5px; font-size:11px; white-space:nowrap; }
+}

@@ -296,7 +296,6 @@ app.MapGet("/exports/assignment", async (
     string? query,
     string? client,
     string? name,
-    string? dique,
     string? product,
     string? type,
     string? managements,
@@ -329,7 +328,7 @@ app.MapGet("/exports/assignment", async (
         string.IsNullOrWhiteSpace(filter) || (value?.Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase) ?? false);
     accounts = accounts.Where(account =>
         Matches(account.ClientId, client) && Matches(account.ClientName, name)
-        && Matches(account.Dique, dique) && Matches(account.Product, product)
+        && Matches(account.Product, product)
         && (string.IsNullOrWhiteSpace(type) || (account.IsPromiseAnchored ? "promesa" : account.IsDrip ? "goteo" : "asignacion") == type)).ToArray();
     if (!string.IsNullOrWhiteSpace(managements))
     {
@@ -345,7 +344,7 @@ app.MapGet("/exports/assignment", async (
     return Results.File(exports.Assignment(accounts), ExcelExportService.ExcelContentType,
         string.IsNullOrWhiteSpace(term) && selectedDispositionTypes.Count == 0
             && string.IsNullOrWhiteSpace(client) && string.IsNullOrWhiteSpace(name)
-            && string.IsNullOrWhiteSpace(dique) && string.IsNullOrWhiteSpace(product)
+            && string.IsNullOrWhiteSpace(product)
             && string.IsNullOrWhiteSpace(type) && string.IsNullOrWhiteSpace(managements)
             ? "mi_asignacion.xlsx" : "mi_asignacion_filtrada.xlsx");
 }).RequireAuthorization();
@@ -592,7 +591,7 @@ app.MapGet("/exports/codificacion", async (
     string? phone) =>
 {
     session.Apply(context.User);
-    if (!session.HasFullAccess) return Results.Forbid();
+    if (!session.HasFullAccess || session.IsGestorSenior) return Results.Forbid();
 
     var summaries = await dispositions.GetHighestWeightSummariesAsync(context.RequestAborted);
     var exactClient = summaries.FirstOrDefault(summary =>

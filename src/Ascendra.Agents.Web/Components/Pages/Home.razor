@@ -111,7 +111,7 @@ else
     }
 
     <section class="chart-card glass-card personal-chart-card">
-        <div class="result-heading collection-chart-heading"><div><h1>Mi recuperación</h1></div><div class="collection-export-actions"><a class="secondary-button collection-export-button" href="@paymentExportUrl" download title="Descargar los pagos de la semana seleccionada en Excel"><span aria-hidden="true">↓</span> Descargar pagos</a><button type="button" class="secondary-button" @onclick="ClearFilters">Limpiar filtros</button></div></div>
+        <div class="result-heading collection-chart-heading"><div><h1>Mi recuperación</h1></div><div class="collection-export-actions"><a class="app-download" href="@paymentExportUrl" download title="Descargar los pagos de la semana seleccionada en Excel" aria-label="Descargar pagos"><span class="app-download__icon" aria-hidden="true">↓</span></a><button type="button" class="secondary-button" @onclick="ClearFilters">Limpiar filtros</button></div></div>
         <PlotlyChart Id="personal-recovery" Model="PersonalRecoveryChart(scope)" AccessibleLabel="Mi recuperación por día" OnPointSelected="SelectRecoveryDay" />
     </section>
     }
@@ -126,7 +126,7 @@ else
             {
                 <div class="collection-export-actions">
                     <p>@matchingPayments.Length pagos · Total recibido: @DashboardQueries.Currency(totalReceived)</p>
-                    <a class="secondary-button collection-export-button" href="@paymentExportUrl" download title="Descargar el historial de pagos en Excel"><span aria-hidden="true">↓</span> Descargar pagos</a>
+                    <a class="app-download" href="@paymentExportUrl" download title="Descargar el historial de pagos en Excel" aria-label="Descargar pagos"><span class="app-download__icon" aria-hidden="true">↓</span></a>
                     <button type="button" class="secondary-button" @onclick="ClearFilters">Limpiar filtros</button>
                 </div>
             }

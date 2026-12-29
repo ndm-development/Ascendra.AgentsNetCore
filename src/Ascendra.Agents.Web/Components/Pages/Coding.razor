@@ -1,5 +1,5 @@
 @page "/codificacion"
-@attribute [Authorize(Roles = "Gerente,Supervisor,Floor Support,Gestor Senior")]
+@attribute [Authorize(Roles = "Gerente,Supervisor,Floor Support")]
 @inject CallDispositionService Dispositions
 @implements IDisposable
 
@@ -10,9 +10,7 @@
             <h1>Codificación</h1>
             <p>Una vista consolidada de la gestión con mayor peso de cada cliente.</p>
         </div>
-        <a class="secondary-button coding-console__download" href="@CodingExportUrl" download>
-            <span aria-hidden="true">↓</span> Descargar Excel
-        </a>
+        <a class="app-download" href="@CodingExportUrl" download title="Descargar Excel" aria-label="Descargar Excel"><span class="app-download__icon" aria-hidden="true">↓</span></a>
     </header>
 
     @if (IsLoading)

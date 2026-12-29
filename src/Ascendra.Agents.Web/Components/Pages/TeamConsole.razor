@@ -301,7 +301,7 @@
             <section class="table-card glass-card team-console__validation" aria-label="Validaciones de pagos y promesas">
                 <div class="result-heading">
                     <div><p class="eyebrow">CONTROL ADMINISTRATIVO</p><h2>Validación de pagos</h2></div>
-                    <div class="collection-export-actions"><p>@FilteredPaymentValidationCases.Count pendientes</p><button type="button" class="secondary-button" @onclick="LoadPaymentValidationsAsync" disabled="@IsPaymentValidationsLoading">@(IsPaymentValidationsLoading ? "Actualizando…" : "Actualizar")</button><a class="secondary-button collection-export-button" href="@validationExportUrl" download title="Descargar las validaciones visibles en Excel"><span aria-hidden="true">↓</span> Descargar Excel</a></div>
+                    <div class="collection-export-actions"><p>@FilteredPaymentValidationCases.Count pendientes</p><button type="button" class="secondary-button" @onclick="LoadPaymentValidationsAsync" disabled="@IsPaymentValidationsLoading">@(IsPaymentValidationsLoading ? "Actualizando…" : "Actualizar")</button><a class="app-download" href="@validationExportUrl" download title="Descargar las validaciones visibles en Excel" aria-label="Descargar Excel"><span class="app-download__icon" aria-hidden="true">↓</span></a></div>
                 </div>
                 <div class="team-console__validation-filters" aria-label="Filtros de validación">
                     <div class="field">
@@ -419,7 +419,7 @@
             else
             {
                 <section class="table-card glass-card team-console__table">
-                    <div class="result-heading"><div><p class="eyebrow">PROMESAS EN POSTGRESQL</p><h2>Promesas · @PromisePeriodLabel</h2></div><div class="collection-export-actions"><p>@teamPromises.Length registros encontrados</p><a class="secondary-button collection-export-button" href="@promisesExportUrl" download><span aria-hidden="true">↓</span> Descargar promesas</a></div></div>
+                    <div class="result-heading"><div><p class="eyebrow">PROMESAS EN POSTGRESQL</p><h2>Promesas · @PromisePeriodLabel</h2></div><div class="collection-export-actions"><p>@teamPromises.Length registros encontrados</p><a class="app-download" href="@promisesExportUrl" download title="Descargar promesas" aria-label="Descargar promesas"><span class="app-download__icon" aria-hidden="true">↓</span></a></div></div>
                     @if (!string.IsNullOrWhiteSpace(PromiseEditNotice))
                     {
                         <p class="lookup-notice lookup-notice--success">@PromiseEditNotice</p>
@@ -444,7 +444,7 @@
         else if (ActiveSection == TeamSection.Payments)
         {
             <section class="table-card glass-card team-console__table">
-                <div class="result-heading"><div><p class="eyebrow">COBRANZA DEL EQUIPO</p><h2>Pagos · @PeriodLabel</h2></div><div class="collection-export-actions"><p>@teamPayments.Length pagos · @DashboardQueries.Currency(totalRecovery)</p><a class="secondary-button collection-export-button" href="@paymentsExportUrl" download><span aria-hidden="true">↓</span> Descargar pagos</a></div></div>
+                <div class="result-heading"><div><p class="eyebrow">COBRANZA DEL EQUIPO</p><h2>Pagos · @PeriodLabel</h2></div><div class="collection-export-actions"><p>@teamPayments.Length pagos · @DashboardQueries.Currency(totalRecovery)</p><a class="app-download" href="@paymentsExportUrl" download title="Descargar pagos" aria-label="Descargar pagos"><span class="app-download__icon" aria-hidden="true">↓</span></a></div></div>
                 <div class="table-wrap"><table><thead><tr><th>Agente</th><th>Fecha recepción</th><th>Cliente único</th><th>Cliente</th><th>Producto</th><th>Clasificación</th><th>Pago recibido</th></tr></thead><tbody>
                     @foreach (var row in pagedPayments)
                     { <tr><td>@row.Agent</td><td>@PaymentReceivedLabel(row)</td><td>@row.ClientId</td><td>@row.ClientName</td><td>@row.Product</td><td><span class="promise-status @(IsOrganicPayment(row) ? "promise-status--open" : "promise-status--neutral")">@(IsOrganicPayment(row) ? "Orgánico" : "Equipo")</span></td><td>@DashboardQueries.Currency(row.Recovery)</td></tr> }

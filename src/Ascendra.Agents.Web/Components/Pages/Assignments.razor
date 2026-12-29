@@ -34,10 +34,9 @@ else
             <div class="assignment-filter-bar">
                 <div class="assignment-search"><label for="assignment-client">Cliente único</label><input id="assignment-client" @bind="ClientQuery" @bind:event="oninput" placeholder="Cliente único" autocomplete="off" /></div>
                 <div class="assignment-search"><label for="assignment-name">Nombre</label><input id="assignment-name" @bind="NameQuery" @bind:event="oninput" placeholder="Nombre del cliente" autocomplete="off" /></div>
-                <div class="assignment-search"><label for="assignment-dique">Dique</label><input id="assignment-dique" @bind="DiqueQuery" @bind:event="oninput" placeholder="Dique" autocomplete="off" /></div>
                 <div class="assignment-search"><label for="assignment-product">Producto</label><input id="assignment-product" @bind="ProductQuery" @bind:event="oninput" placeholder="Producto" autocomplete="off" /></div>
                 <div class="assignment-search"><label for="assignment-type">Tipo</label><select id="assignment-type" @bind="SelectedType"><option value="">Todos</option><option value="promesa">Promesa</option><option value="goteo">Goteo</option><option value="asignacion">Asignación</option></select></div>
-                <div class="assignment-search"><label for="assignment-managements">Gestiones</label><select id="assignment-managements" @bind="SelectedManagementRange" disabled="@(!CountsLoaded)"><option value="">Todas</option><option value="0">0</option><option value="1-2">1-2</option><option value="3+">+3</option></select></div>
+                <div class="assignment-search"><label for="assignment-managements">Gestiones</label><select id="assignment-managements" @bind="SelectedManagementRange" disabled="@(!CountsLoaded)"><option value="">Todas</option><option value="0">0 gestiones</option><option value="1-2">1-2 gestiones</option><option value="3+">+3 gestiones</option></select></div>
                 <div class="assignment-disposition-filter">
                     <label for="assignment-disposition-filter">Tipo de tipificación</label>
                     <button id="assignment-disposition-filter" type="button" class="assignment-disposition-filter__trigger" @onclick="ToggleDispositionMenu" aria-expanded="@ShowDispositionMenu">
@@ -94,7 +93,6 @@ else
     private string? Error;
     private string ClientQuery = string.Empty;
     private string NameQuery = string.Empty;
-    private string DiqueQuery = string.Empty;
     private string ProductQuery = string.Empty;
     private string SelectedType = string.Empty;
     private string SelectedManagementRange = string.Empty;
@@ -133,7 +131,6 @@ else
     private IReadOnlyList<AgentAssignment> FilteredAccounts => Accounts.Where(account =>
         Matches(account.ClientId, ClientQuery)
         && Matches(account.ClientName, NameQuery)
-        && Matches(account.Dique, DiqueQuery)
         && Matches(account.Product, ProductQuery)
         && (SelectedType.Length == 0 || AssignmentType(account) == SelectedType)
         && (!CountsLoaded || SelectedManagementRange.Length == 0 || MatchesManagementRange(ManagementCount(account.ClientId), SelectedManagementRange))
@@ -158,7 +155,6 @@ else
             var query = new List<string>();
             if (!string.IsNullOrWhiteSpace(ClientQuery)) query.Add($"client={Uri.EscapeDataString(ClientQuery.Trim())}");
             if (!string.IsNullOrWhiteSpace(NameQuery)) query.Add($"name={Uri.EscapeDataString(NameQuery.Trim())}");
-            if (!string.IsNullOrWhiteSpace(DiqueQuery)) query.Add($"dique={Uri.EscapeDataString(DiqueQuery.Trim())}");
             if (!string.IsNullOrWhiteSpace(ProductQuery)) query.Add($"product={Uri.EscapeDataString(ProductQuery.Trim())}");
             if (SelectedType.Length > 0) query.Add($"type={SelectedType}");
             if (SelectedManagementRange.Length > 0 && CountsLoaded) query.Add($"managements={Uri.EscapeDataString(SelectedManagementRange)}");

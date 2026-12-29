@@ -35,7 +35,7 @@
         }
         <div class="collection-filter"><label for="collection-status">Estatus del agente</label><select id="collection-status" @bind="_status"><option value="all">Activos e inactivos</option><option value="active">Activos</option><option value="inactive">Inactivos</option></select></div>
         <AnalysisMultiSelect Id="collection-concepts" Label="Concepto" Options="@PaymentConceptOptions(baseScope)" @bind-Selected="_selectedConcepts" OpenMenuId="@_openFilterMenu" OpenMenuIdChanged="SetFilterMenu" Searchable="true" />
-        <a class="collection-download" href="@ExportUrl" download="@ExportFileName">↓ Descargar Excel</a>
+        <a class="app-download" href="@ExportUrl" download="@ExportFileName" title="Descargar Excel" aria-label="Descargar Excel"><span class="app-download__icon" aria-hidden="true">↓</span></a>
     </section>
 
     <section class="collection-card glass-card">
