@@ -34,9 +34,9 @@ else
             <div class="assignment-filter-bar">
                 <div class="assignment-search"><label for="assignment-client">Cliente único</label><input id="assignment-client" @bind="ClientQuery" @bind:event="oninput" placeholder="Cliente único" autocomplete="off" /></div>
                 <div class="assignment-search"><label for="assignment-name">Nombre</label><input id="assignment-name" @bind="NameQuery" @bind:event="oninput" placeholder="Nombre del cliente" autocomplete="off" /></div>
-                <div class="assignment-search"><label for="assignment-product">Producto</label><input id="assignment-product" @bind="ProductQuery" @bind:event="oninput" placeholder="Producto" autocomplete="off" /></div>
-                <div class="assignment-search"><label for="assignment-type">Tipo</label><select id="assignment-type" @bind="SelectedType"><option value="">Todos</option><option value="promesa">Promesa</option><option value="goteo">Goteo</option><option value="asignacion">Asignación</option></select></div>
-                <div class="assignment-search"><label for="assignment-managements">Gestiones</label><select id="assignment-managements" @bind="SelectedManagementRange" disabled="@(!CountsLoaded)"><option value="">Todas</option><option value="0">0 gestiones</option><option value="1-2">1-2 gestiones</option><option value="3+">+3 gestiones</option></select></div>
+                <div class="assignment-search"><AnalysisMultiSelect Id="assignment-product" Label="Producto" Options="@ProductOptions" @bind-Selected="SelectedProducts" OpenMenuId="@_openFilterId" OpenMenuIdChanged="SetOpenFilter" Searchable="true" /></div>
+                <div class="assignment-search"><AnalysisMultiSelect Id="assignment-type" Label="Tipo" Options="@TypeOptions" OptionLabels="@TypeLabels" @bind-Selected="SelectedTypes" OpenMenuId="@_openFilterId" OpenMenuIdChanged="SetOpenFilter" /></div>
+                <div class="assignment-search"><AnalysisMultiSelect Id="assignment-managements" Label="Gestiones" Options="@ManagementOptions" OptionLabels="@ManagementLabels" @bind-Selected="SelectedManagementRanges" OpenMenuId="@_openFilterId" OpenMenuIdChanged="SetOpenFilter" Disabled="@(!CountsLoaded)" /></div>
                 <div class="assignment-disposition-filter">
                     <label for="assignment-disposition-filter">Tipo de tipificación</label>
                     <button id="assignment-disposition-filter" type="button" class="assignment-disposition-filter__trigger" @onclick="ToggleDispositionMenu" aria-expanded="@ShowDispositionMenu">
@@ -93,9 +93,24 @@ else
     private string? Error;
     private string ClientQuery = string.Empty;
     private string NameQuery = string.Empty;
-    private string ProductQuery = string.Empty;
-    private string SelectedType = string.Empty;
-    private string SelectedManagementRange = string.Empty;
+    private string[] SelectedProducts = [];
+    private string[] SelectedTypes = [];
+    private string[] SelectedManagementRanges = [];
+    private string? _openFilterId;
+    private static readonly string[] TypeOptions = ["promesa", "goteo", "asignacion"];
+    private static readonly IReadOnlyDictionary<string, string> TypeLabels = new Dictionary<string, string>
+    {
+        ["promesa"] = "Promesa", ["goteo"] = "Goteo", ["asignacion"] = "Asignación"
+    };
+    private static readonly string[] ManagementOptions = ["0", "1-2", "3+"];
+    private static readonly IReadOnlyDictionary<string, string> ManagementLabels = new Dictionary<string, string>
+    {
+        ["0"] = "0 gestiones", ["1-2"] = "1-2 gestiones", ["3+"] = "+3 gestiones"
+    };
+    private IReadOnlyList<string> ProductOptions => Accounts.Select(account => ProductLabel(account.Product))
+        .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(value => value, StringComparer.OrdinalIgnoreCase).ToArray();
+    private static string ProductLabel(string? product) => string.IsNullOrWhiteSpace(product) ? "Sin producto" : product.Trim();
+    private Task SetOpenFilter(string? value) { ShowDispositionMenu = false; _openFilterId = value; return Task.CompletedTask; }
     private bool ShowDispositionMenu;
     private HashSet<string> SelectedDispositionTypes { get; } = new(StringComparer.OrdinalIgnoreCase);
     private AssignmentSummary Summary = new(0, 0m, 0, null);
@@ -131,9 +146,9 @@ else
     private IReadOnlyList<AgentAssignment> FilteredAccounts => Accounts.Where(account =>
         Matches(account.ClientId, ClientQuery)
         && Matches(account.ClientName, NameQuery)
-        && Matches(account.Product, ProductQuery)
-        && (SelectedType.Length == 0 || AssignmentType(account) == SelectedType)
-        && (!CountsLoaded || SelectedManagementRange.Length == 0 || MatchesManagementRange(ManagementCount(account.ClientId), SelectedManagementRange))
+        && (SelectedProducts.Length == 0 || SelectedProducts.Contains(ProductLabel(account.Product), StringComparer.OrdinalIgnoreCase))
+        && (SelectedTypes.Length == 0 || SelectedTypes.Contains(AssignmentType(account), StringComparer.OrdinalIgnoreCase))
+        && (!CountsLoaded || SelectedManagementRanges.Length == 0 || SelectedManagementRanges.Any(range => MatchesManagementRange(ManagementCount(account.ClientId), range)))
         && (!HasDispositionFilter || SelectedDispositionTypes.Contains(DispositionType(account.HighestDisposition)))).ToArray();
 
     private static bool Matches(string? value, string query) =>
@@ -155,15 +170,15 @@ else
             var query = new List<string>();
             if (!string.IsNullOrWhiteSpace(ClientQuery)) query.Add($"client={Uri.EscapeDataString(ClientQuery.Trim())}");
             if (!string.IsNullOrWhiteSpace(NameQuery)) query.Add($"name={Uri.EscapeDataString(NameQuery.Trim())}");
-            if (!string.IsNullOrWhiteSpace(ProductQuery)) query.Add($"product={Uri.EscapeDataString(ProductQuery.Trim())}");
-            if (SelectedType.Length > 0) query.Add($"type={SelectedType}");
-            if (SelectedManagementRange.Length > 0 && CountsLoaded) query.Add($"managements={Uri.EscapeDataString(SelectedManagementRange)}");
+            query.AddRange(SelectedProducts.Select(product => $"product={Uri.EscapeDataString(product)}"));
+            query.AddRange(SelectedTypes.Select(type => $"type={Uri.EscapeDataString(type)}"));
+            if (CountsLoaded) query.AddRange(SelectedManagementRanges.Select(range => $"managements={Uri.EscapeDataString(range)}"));
             query.AddRange(SelectedDispositionTypes.Select(type => $"tipificacion={Uri.EscapeDataString(type)}"));
             return query.Count == 0 ? "/exports/assignment" : $"/exports/assignment?{string.Join("&", query)}";
         }
     }
 
-    private void ToggleDispositionMenu() => ShowDispositionMenu = !ShowDispositionMenu;
+    private void ToggleDispositionMenu() { _openFilterId = null; ShowDispositionMenu = !ShowDispositionMenu; }
 
     private void ToggleDispositionType(string type)
     {

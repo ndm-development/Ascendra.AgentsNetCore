@@ -2853,3 +2853,6 @@ th, td { padding: 10px 12px; }
   .coding-console__client-filter { grid-column:auto; }
   .coding-console__clear { width:100%; min-width:0; padding-inline:5px; font-size:11px; white-space:nowrap; }
 }
+
+.assignment-filter-bar .analysis-multi-select__trigger { min-height:40px; border-radius:12px; }
+.assignment-filter-bar > .assignment-search:nth-child(5) .analysis-multi-select__menu { left:auto; right:0; }

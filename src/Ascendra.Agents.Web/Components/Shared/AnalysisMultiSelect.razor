@@ -1,6 +1,6 @@
 <div class="analysis-multi-select" @onclick:stopPropagation="true">
     <label for="@Id">@Label</label>
-    <button id="@Id" type="button" class="analysis-multi-select__trigger" aria-haspopup="listbox" aria-expanded="@IsOpen" @onclick="ToggleOpen">
+    <button id="@Id" type="button" class="analysis-multi-select__trigger" aria-haspopup="listbox" aria-expanded="@IsOpen" disabled="@Disabled" @onclick="ToggleOpen">
         <span class="analysis-multi-select__summary">@Summary</span>
         <span class="analysis-multi-select__chevron" aria-hidden="true">⌄</span>
     </button>
@@ -38,6 +38,7 @@
     [Parameter] public string[] Selected { get; set; } = [];
     [Parameter] public EventCallback<string[]> SelectedChanged { get; set; }
     [Parameter] public bool Searchable { get; set; }
+    [Parameter] public bool Disabled { get; set; }
     [Parameter] public string? OpenMenuId { get; set; }
     [Parameter] public EventCallback<string?> OpenMenuIdChanged { get; set; }
 
