@@ -34,3 +34,10 @@
 .assignment-count--zero { --management-tint:#e99999; }
 .assignment-count--low { --management-tint:#efce76; }
 .assignment-count--high { --management-tint:#8ad1a4; }
+
+.assignment-filter-bar { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.assignment-search { min-width:0; gap:6px; }
+.assignment-search label { color:var(--ink); font-size:12px; font-weight:750; }
+.assignment-search select { width:100%; min-height:43px; padding:9px 12px; border:1px solid var(--line); border-radius:12px; color:var(--ink); background:var(--glass-control); }
+@media (max-width:1000px) { .assignment-filter-bar { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:600px) { .assignment-filter-bar { grid-template-columns:1fr; } }

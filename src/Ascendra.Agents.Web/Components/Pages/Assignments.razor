@@ -32,7 +32,12 @@ else
         <section class="assignment-table glass-card">
             <div class="assignment-table__heading"><h2>Mis cuentas</h2><div class="assignment-table__actions"><a class="assignment-download" href="@AssignmentExportUrl" download title="Descargar tu asignación en Excel" aria-label="Descargar tu asignación en Excel"><span class="assignment-download__icon" aria-hidden="true">↓</span></a></div></div>
             <div class="assignment-filter-bar">
-                <div class="assignment-search"><label class="sr-only" for="assignment-search">Buscar en mi asignación</label><input id="assignment-search" @bind="SearchQuery" @bind:event="oninput" placeholder="CLIENTE_UNICO, nombre, dique o producto" autocomplete="off" aria-label="Buscar en mi asignación" /></div>
+                <div class="assignment-search"><label for="assignment-client">Cliente único</label><input id="assignment-client" @bind="ClientQuery" @bind:event="oninput" placeholder="Cliente único" autocomplete="off" /></div>
+                <div class="assignment-search"><label for="assignment-name">Nombre</label><input id="assignment-name" @bind="NameQuery" @bind:event="oninput" placeholder="Nombre del cliente" autocomplete="off" /></div>
+                <div class="assignment-search"><label for="assignment-dique">Dique</label><input id="assignment-dique" @bind="DiqueQuery" @bind:event="oninput" placeholder="Dique" autocomplete="off" /></div>
+                <div class="assignment-search"><label for="assignment-product">Producto</label><input id="assignment-product" @bind="ProductQuery" @bind:event="oninput" placeholder="Producto" autocomplete="off" /></div>
+                <div class="assignment-search"><label for="assignment-type">Tipo</label><select id="assignment-type" @bind="SelectedType"><option value="">Todos</option><option value="promesa">Promesa</option><option value="goteo">Goteo</option><option value="asignacion">Asignación</option></select></div>
+                <div class="assignment-search"><label for="assignment-managements">Gestiones</label><select id="assignment-managements" @bind="SelectedManagementRange" disabled="@(!CountsLoaded)"><option value="">Todas</option><option value="0">0</option><option value="1-2">1-2</option><option value="3+">+3</option></select></div>
                 <div class="assignment-disposition-filter">
                     <label for="assignment-disposition-filter">Tipo de tipificación</label>
                     <button id="assignment-disposition-filter" type="button" class="assignment-disposition-filter__trigger" @onclick="ToggleDispositionMenu" aria-expanded="@ShowDispositionMenu">
@@ -87,7 +92,12 @@ else
     private const string NoDispositionLabel = "Sin tipificación";
     private bool Loading = true;
     private string? Error;
-    private string SearchQuery = string.Empty;
+    private string ClientQuery = string.Empty;
+    private string NameQuery = string.Empty;
+    private string DiqueQuery = string.Empty;
+    private string ProductQuery = string.Empty;
+    private string SelectedType = string.Empty;
+    private string SelectedManagementRange = string.Empty;
     private bool ShowDispositionMenu;
     private HashSet<string> SelectedDispositionTypes { get; } = new(StringComparer.OrdinalIgnoreCase);
     private AssignmentSummary Summary = new(0, 0m, 0, null);
@@ -121,19 +131,37 @@ else
     };
 
     private IReadOnlyList<AgentAssignment> FilteredAccounts => Accounts.Where(account =>
-        (string.IsNullOrWhiteSpace(SearchQuery)
-            || account.ClientId.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase)
-            || (account.ClientName?.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase) ?? false)
-            || (account.Dique?.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase) ?? false)
-            || (account.Product?.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase) ?? false))
+        Matches(account.ClientId, ClientQuery)
+        && Matches(account.ClientName, NameQuery)
+        && Matches(account.Dique, DiqueQuery)
+        && Matches(account.Product, ProductQuery)
+        && (SelectedType.Length == 0 || AssignmentType(account) == SelectedType)
+        && (!CountsLoaded || SelectedManagementRange.Length == 0 || MatchesManagementRange(ManagementCount(account.ClientId), SelectedManagementRange))
         && (!HasDispositionFilter || SelectedDispositionTypes.Contains(DispositionType(account.HighestDisposition)))).ToArray();
+
+    private static bool Matches(string? value, string query) =>
+        string.IsNullOrWhiteSpace(query) || (value?.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase) ?? false);
+    private static string AssignmentType(AgentAssignment account) =>
+        account.IsPromiseAnchored ? "promesa" : account.IsDrip ? "goteo" : "asignacion";
+    private static bool MatchesManagementRange(int count, string range) => range switch
+    {
+        "0" => count == 0,
+        "1-2" => count is 1 or 2,
+        "3+" => count >= 3,
+        _ => true
+    };
 
     private string AssignmentExportUrl
     {
         get
         {
             var query = new List<string>();
-            if (!string.IsNullOrWhiteSpace(SearchQuery)) query.Add($"query={Uri.EscapeDataString(SearchQuery.Trim())}");
+            if (!string.IsNullOrWhiteSpace(ClientQuery)) query.Add($"client={Uri.EscapeDataString(ClientQuery.Trim())}");
+            if (!string.IsNullOrWhiteSpace(NameQuery)) query.Add($"name={Uri.EscapeDataString(NameQuery.Trim())}");
+            if (!string.IsNullOrWhiteSpace(DiqueQuery)) query.Add($"dique={Uri.EscapeDataString(DiqueQuery.Trim())}");
+            if (!string.IsNullOrWhiteSpace(ProductQuery)) query.Add($"product={Uri.EscapeDataString(ProductQuery.Trim())}");
+            if (SelectedType.Length > 0) query.Add($"type={SelectedType}");
+            if (SelectedManagementRange.Length > 0 && CountsLoaded) query.Add($"managements={Uri.EscapeDataString(SelectedManagementRange)}");
             query.AddRange(SelectedDispositionTypes.Select(type => $"tipificacion={Uri.EscapeDataString(type)}"));
             return query.Count == 0 ? "/exports/assignment" : $"/exports/assignment?{string.Join("&", query)}";
         }

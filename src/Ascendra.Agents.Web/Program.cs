@@ -291,8 +291,15 @@ app.MapGet("/health", (ExcelSnapshotStore store) => Results.Ok(store.Health));
 app.MapGet("/exports/assignment", async (
     HttpContext context,
     AssignmentService assignments,
+    CallDispositionService callDispositions,
     ExcelExportService exports,
     string? query,
+    string? client,
+    string? name,
+    string? dique,
+    string? product,
+    string? type,
+    string? managements,
     string[]? tipificacion) =>
 {
     if (!OperationalPermissions.AssignmentRoles.Split(',').Any(context.User.IsInRole)) return Results.Forbid();
@@ -318,9 +325,28 @@ app.MapGet("/exports/assignment", async (
     {
         accounts = accounts.Where(account => selectedDispositionTypes.Contains(AssignmentDispositionType(account.HighestDisposition))).ToArray();
     }
+    static bool Matches(string? value, string? filter) =>
+        string.IsNullOrWhiteSpace(filter) || (value?.Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase) ?? false);
+    accounts = accounts.Where(account =>
+        Matches(account.ClientId, client) && Matches(account.ClientName, name)
+        && Matches(account.Dique, dique) && Matches(account.Product, product)
+        && (string.IsNullOrWhiteSpace(type) || (account.IsPromiseAnchored ? "promesa" : account.IsDrip ? "goteo" : "asignacion") == type)).ToArray();
+    if (!string.IsNullOrWhiteSpace(managements))
+    {
+        var counts = await callDispositions.GetWeeklyCountsForAgentAsync(agentId,
+            OperationalClock.Date(DateTimeOffset.UtcNow), context.RequestAborted);
+        accounts = accounts.Where(account =>
+        {
+            var count = counts.TryGetValue(account.ClientId, out var value) ? value : 0;
+            return managements switch { "0" => count == 0, "1-2" => count is 1 or 2, "3+" => count >= 3, _ => true };
+        }).ToArray();
+    }
 
     return Results.File(exports.Assignment(accounts), ExcelExportService.ExcelContentType,
         string.IsNullOrWhiteSpace(term) && selectedDispositionTypes.Count == 0
+            && string.IsNullOrWhiteSpace(client) && string.IsNullOrWhiteSpace(name)
+            && string.IsNullOrWhiteSpace(dique) && string.IsNullOrWhiteSpace(product)
+            && string.IsNullOrWhiteSpace(type) && string.IsNullOrWhiteSpace(managements)
             ? "mi_asignacion.xlsx" : "mi_asignacion_filtrada.xlsx");
 }).RequireAuthorization();
 app.MapGet("/exports/payments", (
