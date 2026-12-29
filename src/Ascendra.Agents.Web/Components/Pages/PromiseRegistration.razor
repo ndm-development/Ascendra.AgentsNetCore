@@ -1,3 +1,4 @@
+@using System.Globalization
 @page "/registrar-promesa"
 @attribute [Authorize]
 @inject DashboardSession Session
@@ -207,13 +208,14 @@ else
             {
                 <div class="promise-registration__recent-table table-wrap">
                     <table>
-                        <thead><tr><th>Cliente único</th><th>ID</th><th>Nombre</th><th>Teléfono</th><th>Fecha promesa</th><th>Inicial</th><th>Semanal</th><th>Tipo</th><th>Creación</th><th>Estatus</th></tr></thead>
+                        <thead><tr><th>Cliente único</th><th>ID</th><th>Agente</th><th>Nombre</th><th>Teléfono</th><th>Fecha promesa</th><th>Inicial</th><th>Semanal</th><th>Tipo</th><th>Creación</th><th>Estatus</th></tr></thead>
                         <tbody>
                             @foreach (var promise in Lookup.RecentPromises ?? [])
                             {
                                 <tr>
                                     <td>@promise.ClientId</td>
                                     <td class="registered-promises__id">@(promise.DatabasePromiseId?.ToString() ?? promise.Id)</td>
+                                    <td>@(string.IsNullOrWhiteSpace(promise.Agent) ? "—" : promise.Agent)</td>
                                     <td>@promise.ClientName</td>
                                     <td>@promise.ClientNumber</td>
                                     <td>@(promise.PromiseDate?.ToString("dd/MM/yyyy") ?? "—")</td>
@@ -233,12 +235,13 @@ else
             {
                 <div class="promise-registration__recent-table table-wrap">
                     <table>
-                        <thead><tr><th>Fecha de pago</th><th>Cliente único</th><th>Nombre</th><th>Pago recibido</th><th>Plan semanal</th></tr></thead>
+                        <thead><tr><th>Fecha de pago</th><th>Día de la semana</th><th>Cliente único</th><th>Nombre</th><th>Pago recibido</th><th>Plan semanal</th></tr></thead>
                         <tbody>
                             @foreach (var payment in Lookup.RecentPayments ?? [])
                             {
                                 <tr>
                                     <td>@(payment.ReceivedOn?.ToString("dd/MM/yyyy") ?? "—")</td>
+                                    <td>@(payment.ReceivedOn?.ToDateTime(TimeOnly.MinValue).ToString("dddd", CultureInfo.GetCultureInfo("es-MX")) ?? "—")</td>
                                     <td>@payment.ClientId</td>
                                     <td>@payment.ClientName</td>
                                     <td>@DashboardQueries.Currency(payment.Recovery)</td>

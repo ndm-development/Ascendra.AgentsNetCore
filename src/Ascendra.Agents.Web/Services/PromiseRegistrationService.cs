@@ -57,7 +57,9 @@ public sealed partial class PromiseRegistrationService(
                 .ThenByDescending(promise => promise.DatabasePromiseId ?? 0).Take(4).ToArray()
             : [];
         var recentPayments = snapshot.Payments
-            .Where(payment => payment.ClientId.Equals(normalizedClientId, StringComparison.OrdinalIgnoreCase))
+            .Where(payment => !TextNormalization.IsOrganic(payment.Agent)
+                && !TextNormalization.IsOrganic(payment.AssignmentType)
+                && payment.ClientId.Equals(normalizedClientId, StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(payment => payment.ReceivedOn ?? DateOnly.MinValue)
             .Take(4)
             .ToArray();
