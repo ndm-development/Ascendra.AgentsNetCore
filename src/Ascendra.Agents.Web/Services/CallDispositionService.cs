@@ -184,6 +184,29 @@ public sealed class CallDispositionService : IHostedService
     /// Devuelve una fila por CLIENTE_UNICO que tenga tipificaciones, con la
     /// disposición de mayor peso.
     /// </summary>
+    public async Task<IReadOnlyDictionary<string, int>> GetWeeklyCountsForAgentAsync(
+        string agentId, DateOnly today, CancellationToken cancellationToken = default)
+    {
+        var monday = today.AddDays(-((int)today.DayOfWeek + 6) % 7);
+        var start = OperationalClock.FromMexicoCityLocal(monday.ToDateTime(TimeOnly.MinValue));
+        var end = OperationalClock.FromMexicoCityLocal(monday.AddDays(7).ToDateTime(TimeOnly.MinValue));
+        var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        await using var connection = await _database.OpenConnectionAsync(cancellationToken);
+        await using var command = new NpgsqlCommand("""
+            SELECT upper(btrim(client_id)), count(*)::integer
+            FROM call_dispositions
+            WHERE lower(btrim(agent_id)) = lower(@agentId)
+              AND recorded_at >= @start AND recorded_at < @end
+            GROUP BY upper(btrim(client_id));
+            """, connection);
+        command.Parameters.AddWithValue("agentId", agentId.Trim());
+        command.Parameters.AddWithValue("start", start);
+        command.Parameters.AddWithValue("end", end);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken)) counts[reader.GetString(0)] = reader.GetInt32(1);
+        return counts;
+    }
+
     public async Task<IReadOnlyList<ClientDispositionSummary>> GetHighestWeightSummariesAsync(
         CancellationToken cancellationToken = default)
     {

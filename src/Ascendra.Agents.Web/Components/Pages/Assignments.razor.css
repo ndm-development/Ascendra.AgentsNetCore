@@ -16,3 +16,18 @@
 @media (max-width:640px) { .assignment-heading { align-items:stretch; flex-direction:column; }.assignment-heading__summaries { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }.assignment-heading__summary { min-width:0; text-align:left; }.assignment-table { padding:15px; }.assignment-table__heading { align-items:stretch; flex-direction:column; }.assignment-table__actions { align-items:stretch; justify-content:space-between; flex-wrap:wrap; } }
 
 .assignment-redistributed { color: #fff; background: #164b87; }
+
+.assignment-count-cell { text-align:center; }
+.assignment-count {
+    display:inline-grid;
+    width:32px;
+    height:32px;
+    place-items:center;
+    border-radius:50%;
+    font-size:12px;
+    font-weight:800;
+    font-variant-numeric:tabular-nums;
+}
+.assignment-count--zero { color:#9e3232; background:#f7dada; }
+.assignment-count--low { color:#795400; background:#f7edbd; }
+.assignment-count--high { color:#186a49; background:#d5f1df; }

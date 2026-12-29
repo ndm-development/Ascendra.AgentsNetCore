@@ -2,6 +2,7 @@
 @attribute [Authorize(Roles = OperationalPermissions.AssignmentRoles)]
 @implements IDisposable
 @inject AssignmentService AssignmentService
+@inject CallDispositionService CallDispositions
 @inject DashboardSession Session
 
 @if (Loading)
@@ -57,7 +58,7 @@ else
             }
             else
             {
-            <div class="table-wrap"><table><thead><tr><th>CLIENTE_UNICO</th><th>NOMBRE_CTE</th><th>PRODUCTO</th><th>SALDO_TOTAL</th><th>TIPIFICACIÓN MAYOR PESO</th></tr></thead><tbody>
+            <div class="table-wrap"><table><thead><tr><th>CLIENTE_UNICO</th><th>NOMBRE_CTE</th><th>PRODUCTO</th><th>SALDO_TOTAL</th><th>TIPIFICACIÓN MAYOR PESO</th><th>Gestiones</th></tr></thead><tbody>
             @foreach (var account in FilteredAccounts)
             {
                 <tr><td><a class="assignment-client-link" href="@ClientLookupUrl(account.ClientId)" title="Ver cliente en Búsqueda clientes">@account.ClientId</a>@if (IsGoteoVisible(account)) { <small class="assignment-drip">Goteo</small> }@if (account.IsPromiseAnchored) { <small class="assignment-anchor">Promesa</small> }
@@ -65,7 +66,7 @@ else
                     {
                         <small class="assignment-redistributed">Reasignada</small>
                     }
-                </td><td>@(account.ClientName ?? "—")</td><td>@(account.Product ?? "—")</td><td class="assignment-balance">@(account.Balance is null ? "—" : DashboardQueries.Currency(account.Balance.Value))</td><td>@(account.HighestDisposition ?? "Sin tipificación")</td></tr>
+                </td><td>@(account.ClientName ?? "—")</td><td>@(account.Product ?? "—")</td><td class="assignment-balance">@(account.Balance is null ? "—" : DashboardQueries.Currency(account.Balance.Value))</td><td>@(account.HighestDisposition ?? "Sin tipificación")</td><td class="assignment-count-cell"><span class="assignment-count @ManagementCountClass(ManagementCount(account.ClientId))" title="@($"{ManagementCount(account.ClientId)} gestiones tuyas esta semana")">@ManagementCount(account.ClientId)</span></td></tr>
             }
             </tbody></table></div>
             }
@@ -82,6 +83,14 @@ else
     private HashSet<string> SelectedDispositionTypes { get; } = new(StringComparer.OrdinalIgnoreCase);
     private AssignmentSummary Summary = new(0, 0m, 0, null);
     private IReadOnlyList<AgentAssignment> Accounts = [];
+    private IReadOnlyDictionary<string, int> WeeklyManagementCounts = new Dictionary<string, int>();
+    private int ManagementCount(string clientId) => WeeklyManagementCounts.TryGetValue(clientId, out var count) ? count : 0;
+    private static string ManagementCountClass(int count) => count switch
+    {
+        0 => "assignment-count--zero",
+        <= 2 => "assignment-count--low",
+        _ => "assignment-count--high"
+    };
 
     private IReadOnlyList<string> DispositionOptions => Accounts
         .Select(account => DispositionType(account.HighestDisposition))
@@ -171,6 +180,8 @@ else
             var token = expiry.Token;
             var user = Session.User ?? throw new InvalidOperationException("No se identificó tu sesión.");
             (Summary, Accounts) = await AssignmentService.GetForAgentAsync(user.Id);
+            WeeklyManagementCounts = await CallDispositions.GetWeeklyCountsForAgentAsync(user.Id,
+                OperationalClock.Date(DateTimeOffset.UtcNow), token);
             if (!token.IsCancellationRequested) _ = ExpireBadgesAsync(token);
         }
         catch (Exception exception) when (exception is InvalidOperationException or Npgsql.NpgsqlException or TimeoutException)
