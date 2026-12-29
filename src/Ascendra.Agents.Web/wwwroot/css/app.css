@@ -1974,6 +1974,29 @@ th, td { padding: 10px 12px; }
 .monitoring-chart-card--wide { grid-column: 1 / -1; }
 .monitoring-chart-heading__metric { flex: 0 0 auto; align-self: end; color: var(--accent-strong); font-size: 12px; font-weight: 760; white-space: nowrap; }
 
+/* Monitoreo conserva los siete campos en una fila amplia y reserva una fila
+   completa para las acciones. Así los botones no reducen los selectores hasta
+   desbordarse del cristal. */
+@media (min-width: 1101px) {
+  .monitoring-filters { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+}
+.monitoring-filters__actions {
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.monitoring-filters__actions button { flex: 0 1 auto; min-width: 0; }
+@media (max-width: 1100px) and (min-width: 681px) {
+  .monitoring-filters { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 680px) {
+  .monitoring-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .monitoring-filters__actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .monitoring-filters__actions button { width: 100%; }
+  .monitoring-filters__actions button:last-child { grid-column: 1 / -1; }
+}
+
 /* Densidad CRM: un lienzo más eficiente para escritorio, sin reducir la talla
    base de lectura ni alterar el flujo responsive de pantallas pequeñas. */
 @media (min-width: 681px) {

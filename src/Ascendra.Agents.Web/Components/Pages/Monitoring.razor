@@ -108,23 +108,6 @@ else
         <article class="chart-card glass-card">
             <div class="chart-heading">
                 <div>
-                    <p class="eyebrow">VOLUMEN DE GESTIONES</p>
-                    <h2>Gestiones registradas por asesor</h2>
-                    <p>Número de gestiones del asesor sobre cuentas que tiene asignadas durante el periodo seleccionado.</p>
-                </div>
-            </div>
-            @if (Snapshot.DispositionsByAgent.Count == 0)
-            {
-                <p class="monitoring-empty">No hay gestiones con los filtros seleccionados.</p>
-            }
-            else
-            {
-                <PlotlyChart Id="monitoring-dispositions" Model='@(MonitorService.AgentCountChart(Snapshot.DispositionsByAgent, "Volumen de gestiones por asesor", "Gestiones", "#1f9b72"))' AccessibleLabel="Volumen de gestiones por asesor" />
-            }
-        </article>
-        <article class="chart-card glass-card">
-            <div class="chart-heading">
-                <div>
                     <p class="eyebrow">PROMESAS</p>
                     <h2>Promesas registradas por agente</h2>
                     <p>Altas almacenadas en la tabla de promesas de PostgreSQL.</p>
