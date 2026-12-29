@@ -336,10 +336,17 @@ app.MapGet("/exports/assignment", async (
         string.IsNullOrWhiteSpace(filter) || (value?.Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase) ?? false);
     var products = product?.ToHashSet(StringComparer.OrdinalIgnoreCase) ?? [];
     var types = type?.ToHashSet(StringComparer.OrdinalIgnoreCase) ?? [];
+    var operationalToday = OperationalClock.Date(DateTimeOffset.UtcNow);
+    string AssignmentType(AgentAssignment account) =>
+        account.IsPromiseAnchored ? "promesa"
+        : account.IsDrip && account.DripUploadedAt is { } uploadedAt
+            && OperationalClock.Date(uploadedAt) == operationalToday
+            ? "goteo"
+            : "asignacion";
     accounts = accounts.Where(account =>
         Matches(account.ClientId, client) && Matches(account.ClientName, name)
         && (products.Count == 0 || products.Contains(string.IsNullOrWhiteSpace(account.Product) ? "Sin producto" : account.Product.Trim()))
-        && (types.Count == 0 || types.Contains(account.IsPromiseAnchored ? "promesa" : account.IsDrip ? "goteo" : "asignacion"))).ToArray();
+        && (types.Count == 0 || types.Contains(AssignmentType(account)))).ToArray();
     if (managements is { Length: > 0 })
     {
         var counts = await callDispositions.GetWeeklyCountsForAgentAsync(agentId,

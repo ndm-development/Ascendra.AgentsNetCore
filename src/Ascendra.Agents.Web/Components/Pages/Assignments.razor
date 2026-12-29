@@ -154,7 +154,7 @@ else
     private static bool Matches(string? value, string query) =>
         string.IsNullOrWhiteSpace(query) || (value?.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase) ?? false);
     private static string AssignmentType(AgentAssignment account) =>
-        account.IsPromiseAnchored ? "promesa" : account.IsDrip ? "goteo" : "asignacion";
+        account.IsPromiseAnchored ? "promesa" : IsGoteoVisible(account) ? "goteo" : "asignacion";
     private static bool MatchesManagementRange(int count, string range) => range switch
     {
         "0" => count == 0,
