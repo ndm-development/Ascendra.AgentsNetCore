@@ -1,7 +1,5 @@
 .registration,
 .promise-registration__recent {
-    --sheet: color-mix(in srgb, var(--glass-top) 64%, var(--glass-control));
-    background: linear-gradient(125deg, var(--sheet), var(--glass-bottom)), var(--glass-control);
     padding: clamp(16px, 2vw, 30px);
     container-type: inline-size;
     color: var(--ink);
