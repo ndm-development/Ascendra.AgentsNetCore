@@ -66,7 +66,16 @@ else
                     {
                         <small class="assignment-redistributed">Reasignada</small>
                     }
-                </td><td>@(account.ClientName ?? "—")</td><td>@(account.Product ?? "—")</td><td class="assignment-balance">@(account.Balance is null ? "—" : DashboardQueries.Currency(account.Balance.Value))</td><td>@(account.HighestDisposition ?? "Sin tipificación")</td><td class="assignment-count-cell"><span class="assignment-count @ManagementCountClass(ManagementCount(account.ClientId))" title="@($"{ManagementCount(account.ClientId)} gestiones tuyas esta semana")">@ManagementCount(account.ClientId)</span></td></tr>
+                </td><td>@(account.ClientName ?? "—")</td><td>@(account.Product ?? "—")</td><td class="assignment-balance">@(account.Balance is null ? "—" : DashboardQueries.Currency(account.Balance.Value))</td><td>@(account.HighestDisposition ?? "Sin tipificación")</td><td class="assignment-count-cell">
+                    @if (CountsLoaded)
+                    {
+                        <span class="assignment-count @ManagementCountClass(ManagementCount(account.ClientId))" title="@($"{ManagementCount(account.ClientId)} gestiones tuyas esta semana")">@ManagementCount(account.ClientId)</span>
+                    }
+                    else
+                    {
+                        <span title="@(CountsUnavailable ? "No se pudo consultar el conteo" : "Consultando gestiones")">—</span>
+                    }
+                </td></tr>
             }
             </tbody></table></div>
             }
@@ -84,6 +93,8 @@ else
     private AssignmentSummary Summary = new(0, 0m, 0, null);
     private IReadOnlyList<AgentAssignment> Accounts = [];
     private IReadOnlyDictionary<string, int> WeeklyManagementCounts = new Dictionary<string, int>();
+    private bool CountsLoaded;
+    private bool CountsUnavailable;
     private int ManagementCount(string clientId) => WeeklyManagementCounts.TryGetValue(clientId, out var count) ? count : 0;
     private static string ManagementCountClass(int count) => count switch
     {
@@ -180,9 +191,19 @@ else
             var token = expiry.Token;
             var user = Session.User ?? throw new InvalidOperationException("No se identificó tu sesión.");
             (Summary, Accounts) = await AssignmentService.GetForAgentAsync(user.Id);
-            WeeklyManagementCounts = await CallDispositions.GetWeeklyCountsForAgentAsync(user.Id,
-                OperationalClock.Date(DateTimeOffset.UtcNow), token);
+            Loading = false;
+            await InvokeAsync(StateHasChanged);
             if (!token.IsCancellationRequested) _ = ExpireBadgesAsync(token);
+            try
+            {
+                WeeklyManagementCounts = await CallDispositions.GetWeeklyCountsForAgentAsync(user.Id,
+                    OperationalClock.Date(DateTimeOffset.UtcNow), token);
+                CountsLoaded = true;
+            }
+            catch (Exception exception) when (exception is Npgsql.NpgsqlException or TimeoutException or ArgumentException)
+            {
+                CountsUnavailable = true;
+            }
         }
         catch (Exception exception) when (exception is InvalidOperationException or Npgsql.NpgsqlException or TimeoutException)
         {

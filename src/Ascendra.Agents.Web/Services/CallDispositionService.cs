@@ -200,8 +200,8 @@ public sealed class CallDispositionService : IHostedService
             GROUP BY upper(btrim(client_id));
             """, connection);
         command.Parameters.AddWithValue("agentId", agentId.Trim());
-        command.Parameters.AddWithValue("start", start);
-        command.Parameters.AddWithValue("end", end);
+        command.Parameters.AddWithValue("start", start.ToUniversalTime());
+        command.Parameters.AddWithValue("end", end.ToUniversalTime());
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken)) counts[reader.GetString(0)] = reader.GetInt32(1);
         return counts;
