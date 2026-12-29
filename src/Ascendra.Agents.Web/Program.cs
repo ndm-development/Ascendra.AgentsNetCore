@@ -287,6 +287,14 @@ app.MapGet("/chat/attachments/{attachmentId:guid}", (Guid attachmentId, HttpCont
         : Results.File(attachment.Path, attachment.ContentType, enableRangeProcessing: true);
 }).RequireAuthorization();
 
+app.MapGet("/recursos/escalas-negociacion/descargar", (IWebHostEnvironment environment) =>
+{
+    var path = Path.Combine(environment.ContentRootPath, "Resources", "Escalas de negociacion.pdf");
+    return File.Exists(path)
+        ? Results.File(path, "application/pdf", "Escalas de negociación.pdf")
+        : Results.NotFound();
+}).RequireAuthorization();
+
 app.MapGet("/health", (ExcelSnapshotStore store) => Results.Ok(store.Health));
 app.MapGet("/exports/assignment", async (
     HttpContext context,

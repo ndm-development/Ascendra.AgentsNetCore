@@ -14,6 +14,10 @@
     <PackageReference Include="Norgerman.Cryptography.Scrypt" Version="2.5.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Content Include="Resources/Escalas de negociacion.pdf" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <!-- La carpeta raíz /assets es la única fuente publicada de fondos y marca.
        Estas copias históricas no deben competir con ella durante un despliegue. -->
   <ItemGroup>
