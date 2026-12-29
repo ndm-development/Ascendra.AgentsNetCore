@@ -20,6 +20,10 @@ else
         <div>
             <p class="eyebrow">MONITOREO DE PRODUCTIVIDAD</p>
             <h1>Monitoreo de productividad</h1>
+            <div class="monitoring-view-toggle" role="tablist" aria-label="Vista del monitoreo">
+                <button type="button" role="tab" aria-selected="@(!ShowPromises)" class="@(ShowPromises ? string.Empty : "is-selected")" @onclick="ShowGestiones">Ver gestiones</button>
+                <button type="button" role="tab" aria-selected="@ShowPromises" class="@(ShowPromises ? "is-selected" : string.Empty)" @onclick="ShowPromiseMonitoring">Ver promesas</button>
+            </div>
         </div>
         <div class="monitoring-hero__totals" aria-label="Totales de la selección">
             <span><strong>@Snapshot.DispositionCount</strong> gestiones</span>
@@ -84,50 +88,57 @@ else
     </section>
 
     <section class="monitoring-charts" aria-label="Gráficas de monitoreo">
-        <article class="chart-card glass-card monitoring-chart-card--wide">
-            <div class="chart-heading">
-                <div>
-                    <p class="eyebrow">COBERTURA DE CARTERA</p>
-                    <h2>Cuentas gestionadas por asesor</h2>
-                    <p>Cuentas asignadas con al menos una gestión de su asesor frente a cuentas pendientes en el periodo seleccionado.</p>
+        @if (!ShowPromises)
+        {
+            <article class="chart-card glass-card monitoring-chart-card--wide">
+                <div class="chart-heading">
+                    <div>
+                        <p class="eyebrow">COBERTURA DE CARTERA</p>
+                        <h2>Cuentas gestionadas por asesor</h2>
+                        <p>Cuentas asignadas con al menos una gestión de su asesor frente a cuentas pendientes en el periodo seleccionado.</p>
+                    </div>
+                    @if (AssignedAccountCount > 0)
+                    {
+                        <span class="monitoring-chart-heading__metric">@ManagedAssignedCount.ToString("N0") de @AssignedAccountCount.ToString("N0") cubiertas</span>
+                    }
                 </div>
-                @if (AssignedAccountCount > 0)
+                @if (AssignedAccountCount == 0)
                 {
-                    <span class="monitoring-chart-heading__metric">@ManagedAssignedCount.ToString("N0") de @AssignedAccountCount.ToString("N0") cubiertas</span>
+                    <p class="monitoring-empty">No hay cuentas asignadas a agentes activos.</p>
                 }
-            </div>
-            @if (AssignedAccountCount == 0)
-            {
-                <p class="monitoring-empty">No hay cuentas asignadas a agentes activos.</p>
-            }
-            else
-            {
-                <PlotlyChart Id="monitoring-assignment-progress" Model='@(MonitorService.AssignmentManagementChart(Snapshot.AssignmentProgress))' AccessibleLabel="Cobertura de cuentas asignadas por asesor" />
-            }
-        </article>
-        <article class="chart-card glass-card">
-            <div class="chart-heading">
-                <div>
-                    <p class="eyebrow">PROMESAS</p>
-                    <h2>Promesas registradas por agente</h2>
-                    <p>Altas almacenadas en la tabla de promesas de PostgreSQL.</p>
+                else
+                {
+                    <PlotlyChart Id="monitoring-assignment-progress" Model='@(MonitorService.AssignmentManagementChart(Snapshot.AssignmentProgress))' AccessibleLabel="Cobertura de cuentas asignadas por asesor" />
+                }
+            </article>
+        }
+        else
+        {
+            <article class="chart-card glass-card monitoring-chart-card--wide">
+                <div class="chart-heading">
+                    <div>
+                        <p class="eyebrow">PROMESAS</p>
+                        <h2>Promesas registradas por agente</h2>
+                        <p>Altas almacenadas en la tabla de promesas de PostgreSQL.</p>
+                    </div>
                 </div>
-            </div>
-            @if (Snapshot.PromisesByAgent.Count == 0)
-            {
-                <p class="monitoring-empty">No hay promesas con los filtros seleccionados.</p>
-            }
-            else
-            {
-                <PlotlyChart Id="monitoring-promises" Model='@(MonitorService.AgentCountChart(Snapshot.PromisesByAgent, "Promesas registradas por agente", "Promesas", "#c38d25"))' AccessibleLabel="Promesas registradas por agente" />
-            }
-        </article>
+                @if (Snapshot.PromisesByAgent.Count == 0)
+                {
+                    <p class="monitoring-empty">No hay promesas con los filtros seleccionados.</p>
+                }
+                else
+                {
+                    <PlotlyChart Id="monitoring-promises" Model='@(MonitorService.AgentCountChart(Snapshot.PromisesByAgent, "Promesas registradas por agente", "Promesas", "#c38d25"))' AccessibleLabel="Promesas registradas por agente" />
+                }
+            </article>
+        }
     </section>
 }
 
 @code {
     private MonitoringSnapshot? Snapshot { get; set; }
     private bool IsDisposed { get; set; }
+    private bool ShowPromises { get; set; }
     // El contenedor de Render usa UTC. Las fechas que ve Operación siempre
     // se calculan en Ciudad de México, igual que las demás pantallas.
     private DateOnly? StartDate { get; set; } = OperationalClock.Date(DateTimeOffset.UtcNow);
@@ -139,6 +150,10 @@ else
     private string SelectedDispositionChannel { get; set; } = string.Empty;
     private string? Notice { get; set; }
     private CancellationTokenSource? RefreshCancellation { get; set; }
+
+    private void ShowGestiones() => ShowPromises = false;
+
+    private void ShowPromiseMonitoring() => ShowPromises = true;
 
     private int ActiveAgents => Snapshot is null
         ? 0

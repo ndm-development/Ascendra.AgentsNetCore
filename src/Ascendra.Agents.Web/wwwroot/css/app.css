@@ -1973,6 +1973,14 @@ th, td { padding: 10px 12px; }
 
 .monitoring-chart-card--wide { grid-column: 1 / -1; }
 .monitoring-chart-heading__metric { flex: 0 0 auto; align-self: end; color: var(--accent-strong); font-size: 12px; font-weight: 760; white-space: nowrap; }
+.monitoring-view-toggle { display: inline-flex; gap: 4px; margin-top: 12px; padding: 4px; border: 1px solid color-mix(in srgb,var(--line) 82%,transparent); border-radius: 12px; background: color-mix(in srgb,var(--glass-control) 48%,transparent); }
+.monitoring-view-toggle button { min-height: 34px; padding: 0 13px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--ink-muted); font: inherit; font-size: 12px; font-weight: 760; cursor: pointer; }
+.monitoring-view-toggle button:hover { color: var(--ink); }
+.monitoring-view-toggle button.is-selected { border-color: color-mix(in srgb,var(--accent) 34%,var(--line)); background: color-mix(in srgb,var(--glass-control) 88%,transparent); color: var(--ink); box-shadow: inset 0 1px rgba(255,255,255,.42), 0 3px 9px rgba(15,39,63,.08); }
+@media (max-width: 560px) {
+  .monitoring-view-toggle { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .monitoring-view-toggle button { width: 100%; padding: 0 9px; }
+}
 
 /* Monitoreo conserva los siete campos en una fila amplia y reserva una fila
    completa para las acciones. Así los botones no reducen los selectores hasta
