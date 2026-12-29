@@ -32,7 +32,7 @@ button { cursor: pointer; }
 
 .theme-dark {
   --background-image: var(--ascendra-night-background, url("/assets/galaxy-bg.jpg"));
-  --background-wash: radial-gradient(circle at 13% 7%, rgba(68, 112, 183, .13), transparent 26%), radial-gradient(circle at 88% 16%, rgba(31, 91, 156, .10), transparent 29%), linear-gradient(125deg, rgba(7, 17, 34, .52), rgba(15, 35, 63, .30) 55%, rgba(5, 14, 29, .62));
+  --background-wash: radial-gradient(circle at 13% 7%, rgba(68, 112, 183, .06), transparent 26%), radial-gradient(circle at 88% 16%, rgba(31, 91, 156, .04), transparent 29%), linear-gradient(125deg, rgba(7, 17, 34, .24), rgba(15, 35, 63, .10) 55%, rgba(5, 14, 29, .30));
   --ink: #edf4ff;
   --ink-muted: #a9bdd6;
   --accent: #76a9e8;
