@@ -69,7 +69,7 @@ else
                 </td><td>@(account.ClientName ?? "—")</td><td>@(account.Product ?? "—")</td><td class="assignment-balance">@(account.Balance is null ? "—" : DashboardQueries.Currency(account.Balance.Value))</td><td>@(account.HighestDisposition ?? "Sin tipificación")</td><td class="assignment-count-cell">
                     @if (CountsLoaded)
                     {
-                        <span class="assignment-count @ManagementCountClass(ManagementCount(account.ClientId))" title="@($"{ManagementCount(account.ClientId)} gestiones tuyas esta semana")">@ManagementCount(account.ClientId)</span>
+                        <span class="assignment-count @ManagementCountClass(ManagementCount(account.ClientId))" title="@ManagementCountTooltip(ManagementCount(account.ClientId))" aria-label="@ManagementCountTooltip(ManagementCount(account.ClientId))">@ManagementCount(account.ClientId)</span>
                     }
                     else
                     {
@@ -96,6 +96,9 @@ else
     private bool CountsLoaded;
     private bool CountsUnavailable;
     private int ManagementCount(string clientId) => WeeklyManagementCounts.TryGetValue(clientId, out var count) ? count : 0;
+    private static string ManagementCountTooltip(int count) => count == 1
+        ? "1 gestión registrada esta semana"
+        : $"{count} gestiones registradas esta semana";
     private static string ManagementCountClass(int count) => count switch
     {
         0 => "assignment-count--zero",

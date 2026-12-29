@@ -27,7 +27,10 @@
     font-size:12px;
     font-weight:800;
     font-variant-numeric:tabular-nums;
+    color:var(--ink);
+    background:color-mix(in srgb,var(--glass-control) 65%,var(--management-tint) 35%);
+    border:1px solid color-mix(in srgb,var(--line) 45%,var(--management-tint) 55%);
 }
-.assignment-count--zero { color:#9e3232; background:#f7dada; }
-.assignment-count--low { color:#795400; background:#f7edbd; }
-.assignment-count--high { color:#186a49; background:#d5f1df; }
+.assignment-count--zero { --management-tint:#e99999; }
+.assignment-count--low { --management-tint:#efce76; }
+.assignment-count--high { --management-tint:#8ad1a4; }
