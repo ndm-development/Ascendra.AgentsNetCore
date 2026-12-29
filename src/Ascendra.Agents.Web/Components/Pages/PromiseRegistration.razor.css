@@ -1,0 +1,142 @@
+.registration,
+.promise-registration__recent {
+    --sheet: color-mix(in srgb, var(--glass-top) 64%, var(--glass-control));
+    background: linear-gradient(125deg, var(--sheet), var(--glass-bottom)), var(--glass-control);
+    padding: clamp(16px, 2vw, 30px);
+    container-type: inline-size;
+    color: var(--ink);
+}
+.registration-header, .registration-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+.registration-header h1 {
+    margin: 0;
+    font-size: clamp(24px, 2vw, 30px);
+    letter-spacing: -.045em;
+}
+.registration-agent, .registration-section h2, .search-client {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+.registration-agent {
+    color: var(--ink-muted);
+    font-size: 12px;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+}
+.registration svg {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.registration-section { margin: 24px 0; }
+.registration-section h2 {
+    font-size: 17px;
+    letter-spacing: -.02em;
+    margin: 0 0 14px;
+}
+.registration-section h2 svg { color: var(--accent-strong); width: 20px; height: 20px; }
+.registration-fields { display: grid; gap: 16px; align-items: start; }
+.contact-fields { grid-template-columns: minmax(0,1.15fr) minmax(0,1.1fr) minmax(0,.9fr); }
+.payment-fields { grid-template-columns: 1.05fr 1.3fr 1fr 1fr .62fr; }
+.registration-fields .field label, .registration-fields .promise-registration__field-label {
+    margin: 0 0 7px;
+    color: var(--ink);
+    letter-spacing: normal;
+    text-transform: none;
+    font-size: 13px;
+    line-height: 1.3;
+    font-weight: 650;
+}
+.registration-fields .field input, .registration-fields .field select,
+.registration-fields .promise-registration__client-name, .registration .search-client {
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 12px;
+    font-size: 14px;
+    border-radius: 10px;
+}
+.registration-fields .field input, .registration-fields .field select {
+    background: color-mix(in srgb, var(--glass-top) 80%, var(--glass-control));
+    font-variant-numeric: tabular-nums;
+}
+.registration-fields .promise-registration__client-name, .registration-fields .field input:disabled {
+    background: color-mix(in srgb, var(--ink) 4%, transparent);
+    box-shadow: none;
+}
+.registration-fields .promise-registration__client-name--confirmed {
+    background: color-mix(in srgb, var(--accent) 7%, transparent);
+    padding-block: 6px;
+}
+.registration-fields .promise-registration__client-name strong { overflow-wrap: anywhere; white-space: normal; }
+.registration-fields .promise-registration__client-name-copy { display:flex; align-items:center; flex-wrap:wrap; gap: 4px 8px; }
+.registration .search-client { flex: none; gap: 6px; color: var(--accent-strong); }
+:is(.theme-dark, .theme-aurora, .theme-oceano, .theme-ambar) .registration input[type="date"] { color-scheme: dark; }
+.registration .amount { position: relative; }
+.registration .amount span { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--ink-muted); pointer-events: none; }
+.registration .amount input { padding-left: 29px; }
+.registration-footer {
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+    color: var(--ink-muted);
+    font-size: 13px;
+    font-weight: 550;
+}
+.registration-footer .primary-button { min-width: 185px; min-height: 44px; font-size: 14px; }
+.registration-footer .primary-button:disabled {
+    color: var(--ink-muted);
+    opacity: 1;
+    background: color-mix(in srgb, var(--ink) 9%, transparent);
+    box-shadow: none;
+    cursor: not-allowed;
+}
+.registration-note {
+    margin: 14px 0 0;
+    padding: 10px 14px;
+    font-size: 13px;
+    font-weight: 580;
+    line-height: 1.5;
+    border-radius: 8px;
+    border-left: 3px solid var(--tone);
+    background: color-mix(in srgb, var(--tone) 11%, transparent);
+    color: var(--ink);
+    overflow-wrap: anywhere;
+}
+.registration-note.error { --tone: #db4960; }
+.registration-note.warning { --tone: #d7921e; }
+.registration-note.success { --tone: #19956a; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.registration-footer .registration-note { margin: 0; }
+.promise-registration__recent { margin-top: 14px; }
+.promise-registration__recent-heading { align-items: center; margin-bottom: 14px; }
+.promise-registration__recent-heading h2 { margin: 0; font-size: 18px; letter-spacing: -.025em; }
+@container (max-width: 840px) {
+    .contact-fields { grid-template-columns: 1.1fr 1fr; }
+    .phone-field { grid-column: 1 / -1; }
+    .payment-fields { grid-template-columns: repeat(6, minmax(0,1fr)); }
+    .payment-fields .field { grid-column: span 2; }
+    .payment-fields .field:first-child, .payment-fields .type-field { grid-column: span 3; }
+}
+@container (max-width: 570px) {
+    .registration-header { gap: 6px; flex-direction: column; align-items: start; }
+    .registration-section { margin: 18px 0; }
+    .registration-fields { gap: 12px; }
+    .contact-fields { grid-template-columns: 1fr; }
+    .payment-fields { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    .payment-fields .field, .payment-fields .field:first-child, .payment-fields .type-field { grid-column: auto; }
+    .payment-fields .field:last-child { grid-column: 1 / -1; }
+    .registration-footer .primary-button { width: 100%; }
+    .promise-registration__recent-heading { align-items: start; flex-direction: column; gap: 10px; }
+}
+@container (max-width: 345px) {
+    .payment-fields .field:first-child, .payment-fields .type-field { grid-column: 1 / -1; }
+}

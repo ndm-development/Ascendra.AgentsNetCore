@@ -15,179 +15,157 @@
 }
 else
 {
-    <section class="promise-registration glass-card" aria-label="Registrar promesa">
-        <div class="promise-registration__heading">
-            <div>
-                <h1>Registrar promesa</h1>
-            </div>
-            <span class="promise-registration__agent">@Session.User?.DisplayName</span>
-        </div>
+    <section class="registration glass-card" aria-labelledby="registration-title">
+        <header class="registration-header">
+            <h1 id="registration-title">Registrar promesa</h1>
+            <span class="registration-agent">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
+                @Session.User?.DisplayName
+            </span>
+        </header>
 
         @if (Saved && SavedPromise is { } savedPromise)
         {
-            <div class="promise-registration__success" role="status" aria-live="polite">
-                <span class="promise-registration__success-icon" aria-hidden="true">✓</span>
-                <div>
-                    <p>PROMESA GUARDADA</p>
-                    <strong>Folio @savedPromise.IdPromise:D2 · @savedPromise.ClientName</strong>
-                    <span>@savedPromise.ClientId · @savedPromise.PromiseDate.ToString("dd/MM/yyyy") · @savedPromise.ClientNumber</span>
-                </div>
-                <span class="promise-registration__success-state">Registro confirmado</span>
+            <div class="registration-note success" role="status">
+                <strong>✓ Promesa guardada · Folio @savedPromise.IdPromise.ToString("D2")</strong>
+                <span>@savedPromise.ClientName · @savedPromise.ClientId · @savedPromise.PromiseDate.ToString("dd/MM/yyyy") · @savedPromise.ClientNumber</span>
             </div>
         }
 
-        <div class="promise-registration__flow">
-            <aside class="promise-registration__journey" aria-label="Pasos del registro">
-                <ol>
-                    <li class="promise-registration__journey-step promise-registration__journey-step--active">
-                        <span>01</span>
-                        <div><strong>Cliente</strong></div>
-                    </li>
-                    <li class="promise-registration__journey-step @(Lookup is { Exists: true } ? "promise-registration__journey-step--active" : string.Empty)">
-                        <span>02</span>
-                        <div><strong>Teléfono</strong></div>
-                    </li>
-                    <li class="promise-registration__journey-step @(HasValidPhoneNumber ? "promise-registration__journey-step--active" : string.Empty)">
-                        <span>03</span>
-                        <div><strong>Promesa</strong></div>
-                    </li>
-                </ol>
-            </aside>
-
-            <div class="promise-registration__workbench" role="group" aria-label="Datos de la promesa">
-                <section class="promise-stage">
-                    <div class="promise-stage__heading">
-                        <span>01</span>
-                        <h2>Cliente</h2>
+        <section class="registration-section" aria-labelledby="contact-title">
+            <h2 id="contact-title">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="15" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M5.5 16a3.5 3.5 0 0 1 7 0M15 10h3.5M15 14h2.5"/></svg>
+                Cliente y contacto
+            </h2>
+            <div class="registration-fields contact-fields">
+                <div class="field">
+                    <label for="promise-client-id">Cliente único</label>
+                    <div class="promise-registration__client-input">
+                        <input id="promise-client-id" @ref="ClientIdInput" @bind="ClientId" @bind:event="oninput" @bind:after="ClearClientLookupWhenChanged" @onkeydown="LookupOnEnterAsync" maxlength="100" autocomplete="off" placeholder="Ej. 1-2-3456-7890" />
+                        <button type="button" class="search-client secondary-button" @onclick="LookupClientAsync" disabled="@(IsLookingUp || string.IsNullOrWhiteSpace(ClientId))" aria-label="Buscar cliente único" title="Buscar cliente">
+                            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" /></svg>
+                            Buscar
+                        </button>
                     </div>
-                    <div class="promise-stage__fields promise-stage__fields--client">
-                        <div class="field">
-                            <label for="promise-client-id">Cliente único</label>
-                            <div class="promise-registration__client-input">
-                                <input id="promise-client-id" @ref="ClientIdInput" @bind="ClientId" @bind:event="oninput" @bind:after="ClearClientLookupWhenChanged" @onkeydown="LookupOnEnterAsync" maxlength="100" autocomplete="off" placeholder="CLIENTE_UNICO" />
-                                <button type="button" class="promise-registration__client-search" @onclick="LookupClientAsync" disabled="@(IsLookingUp || string.IsNullOrWhiteSpace(ClientId))" aria-label="Buscar cliente único" title="Buscar cliente">
-                                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" /></svg>
-                                </button>
-                            </div>
-                        </div>
-                        <div class="field">
-                            <span class="promise-registration__field-label">Nombre del cliente</span>
-                            <div class="promise-registration__client-name @(Lookup is { Exists: true } ? "promise-registration__client-name--confirmed" : string.Empty)" aria-label="Nombre del cliente" aria-live="polite">
-                                @if (IsLookingUp)
-                                {
-                                    <span class="promise-registration__client-name-loading">Validando cliente…</span>
-                                }
-                                else if (Lookup is { Exists: true })
-                                {
-                                    <span class="promise-registration__client-name-check" aria-hidden="true">✓</span>
-                                    <span class="promise-registration__client-name-copy">
-                                        <strong>@ClientName</strong>
-                                        <small class="promise-registration__account-type">@(string.IsNullOrWhiteSpace(Lookup.AccountType) ? "Cuenta" : Lookup.AccountType)</small>
-                                    </span>
-                                }
-                                else
-                                {
-                                    <span>Se completa al validar el cliente</span>
-                                }
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
-                <section class="promise-stage promise-stage--phone @(Lookup is { Exists: true } && !HasValidPhoneNumber ? "promise-stage--required" : string.Empty)">
-                    <div class="promise-stage__heading">
-                        <span>02</span>
-                        <h2>Teléfono</h2>
-                    </div>
-                    <div class="field promise-stage__phone-field">
-                        <label for="promise-contact-number">Número contactado <em>Obligatorio</em></label>
-                        @if (Lookup is { Exists: true } && Lookup.ContactNumbers.Count > 0 && !IsUsingCustomPhoneNumber)
+                </div>
+                <div class="field">
+                    <span class="promise-registration__field-label">Nombre del cliente</span>
+                    <div class="promise-registration__client-name @(Lookup is { Exists: true } ? "promise-registration__client-name--confirmed" : string.Empty)" aria-label="Nombre del cliente" aria-live="polite">
+                        @if (IsLookingUp)
                         {
-                            <select id="promise-contact-number" @ref="ClientNumberSelect" @bind="SelectedPhoneNumber" autocomplete="tel">
-                                <option value="">Selecciona un número</option>
-                                @foreach (var phone in Lookup.ContactNumbers)
-                                {
-                                    <option value="@phone.Number">@phone.Number · @phone.Source</option>
-                                }
-                                <option value="@CustomPhoneOption">Otro número…</option>
-                            </select>
+                            <span class="promise-registration__client-name-loading">Buscando…</span>
+                        }
+                        else if (Lookup is { Exists: true })
+                        {
+                            <span class="promise-registration__client-name-check" aria-hidden="true">✓</span>
+                            <span class="promise-registration__client-name-copy">
+                                <strong>@ClientName</strong>
+                                <small class="promise-registration__account-type">@(string.IsNullOrWhiteSpace(Lookup.AccountType) ? "Cuenta" : Lookup.AccountType)</small>
+                            </span>
                         }
                         else
                         {
-                            <div class="promise-registration__phone-input">
-                                <input id="promise-contact-number" @ref="ClientNumberInput" @bind="ClientNumber" @bind:event="oninput" inputmode="numeric" maxlength="20" autocomplete="tel" disabled="@(Lookup is not { Exists: true })" placeholder="@(Lookup is { Exists: true } ? "Escribe 10 dígitos" : "Valida primero el cliente")" />
-                                @if (Lookup is { Exists: true } && Lookup.ContactNumbers.Count > 0)
-                                {
-                                    <button type="button" class="promise-registration__phone-picker" @onclick="ShowKnownPhoneNumbers" aria-label="Ver números asociados" title="Ver números asociados">
-                                        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7 9 5 5 5-5" /></svg>
-                                    </button>
-                                }
-                            </div>
+                            <span>—</span>
                         }
                     </div>
-                </section>
-
-                <section class="promise-stage">
-                    <div class="promise-stage__heading">
-                        <span>03</span>
-                        <h2>Promesa</h2>
-                    </div>
-                    <div class="promise-stage__fields promise-stage__fields--details">
-                        <div class="field">
-                            <label for="promise-date">Fecha de promesa</label>
-                            <input id="promise-date" type="date" @bind="PromiseDate" />
+                </div>
+                <div class="field phone-field">
+                    <label for="promise-contact-number">Número contactado</label>
+                    @if (Lookup is { Exists: true } && Lookup.ContactNumbers.Count > 0 && !IsUsingCustomPhoneNumber)
+                    {
+                        <select id="promise-contact-number" @ref="ClientNumberSelect" @bind="SelectedPhoneNumber" autocomplete="tel">
+                            <option value="">Selecciona un número</option>
+                            @foreach (var phone in Lookup.ContactNumbers)
+                            {
+                                <option value="@phone.Number">@phone.Number · @phone.Source</option>
+                            }
+                            <option value="@CustomPhoneOption">Otro número…</option>
+                        </select>
+                    }
+                    else
+                    {
+                        <div class="promise-registration__phone-input">
+                            <input id="promise-contact-number" @ref="ClientNumberInput" @bind="ClientNumber" @bind:event="oninput" inputmode="numeric" maxlength="20" autocomplete="tel" disabled="@(Lookup is not { Exists: true })" placeholder="@(Lookup is { Exists: true } ? "Escribe 10 dígitos" : "10 dígitos")" />
+                            @if (Lookup is { Exists: true } && Lookup.ContactNumbers.Count > 0)
+                            {
+                                <button type="button" class="promise-registration__phone-picker" @onclick="ShowKnownPhoneNumbers" aria-label="Ver números asociados" title="Ver números asociados">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7 9 5 5 5-5" /></svg>
+                                </button>
+                            }
                         </div>
-                        <div class="field">
-                            <label for="promise-initial-amount">Monto inicial</label>
-                            <input id="promise-initial-amount" type="number" @bind="InitialAmount" min="0" step="0.01" inputmode="decimal" placeholder="$0.00" />
-                        </div>
-                        <div class="field">
-                            <label for="promise-weekly-amount">Monto semanal</label>
-                            <input id="promise-weekly-amount" type="number" @bind="WeeklyAmount" min="0" step="0.01" inputmode="decimal" placeholder="$0.00" />
-                        </div>
-                        <div class="field">
-                            <label for="promise-weeks">Número de semanas</label>
-                            <input id="promise-weeks" type="number" @bind="NumberOfWeeks" min="0" max="255" step="1" inputmode="numeric" />
-                        </div>
-                        <div class="field promise-stage__type-field">
-                            <label for="promise-type">Tipo de promesa</label>
-                            <select id="promise-type" @bind="PromiseType">
-                                <option value="">Selecciona un tipo</option>
-                                @foreach (var type in PromiseRegistrations.Types)
-                                {
-                                    <option value="@type">@type</option>
-                                }
-                            </select>
-                        </div>
-                    </div>
-                    <div class="promise-registration__submit-panel">
-                        <div>
-                            <strong>@SaveHint</strong>
-                        </div>
-                        <button type="button" class="primary-button" @onclick="SaveAsync" disabled="@(!CanSave)">
-                            @SaveButtonLabel
-                        </button>
-                    </div>
-                </section>
+                    }
+                </div>
             </div>
-        </div>
+            @if (Lookup is { Exists: false } && !string.IsNullOrWhiteSpace(ClientId))
+            {
+                <p class="registration-note error" role="status">No encontramos este cliente en la cartera vigente.</p>
+            }
+            else if (HasActivePromiseFromAnotherAgent && Lookup?.ActivePromise is { } activePromise)
+            {
+                <p class="registration-note error" role="status">Otro agente tiene la promesa @activePromise.PromiseId para el @activePromise.PromiseDate.ToString("dd/MM/yyyy"). No puedes registrar otra para este cliente.</p>
+            }
+            else if (Lookup?.ActivePromise is { } ownActivePromise)
+            {
+                <p class="registration-note warning" role="status">Este cliente ya tiene una promesa (@ownActivePromise.PromiseId) para el @ownActivePromise.PromiseDate.ToString("dd/MM/yyyy").</p>
+            }
+        </section>
 
-        @if (Lookup is { Exists: false } && !string.IsNullOrWhiteSpace(ClientId))
-        {
-            <p class="lookup-notice lookup-notice--error" role="status">No encontramos ese CLIENTE_UNICO en la cartera vigente.</p>
-        }
-        else if (HasActivePromiseFromAnotherAgent && Lookup?.ActivePromise is { } activePromise)
-        {
-            <p class="lookup-notice lookup-notice--error" role="status">Otro agente tiene la promesa @activePromise.PromiseId para el @activePromise.PromiseDate.ToString("dd/MM/yyyy"). No puedes registrar otra para este cliente.</p>
-        }
-        else if (Lookup?.ActivePromise is { } ownActivePromise)
-        {
-            <p class="lookup-notice lookup-notice--attention" role="status">Este cliente ya tiene una promesa (@ownActivePromise.PromiseId) para el @ownActivePromise.PromiseDate.ToString("dd/MM/yyyy").</p>
-        }
-        else if (!string.IsNullOrWhiteSpace(Notice) && !Saved)
-        {
-            <p class="lookup-notice @(Saved ? "lookup-notice--success" : "lookup-notice--error")" role="status">@Notice</p>
-        }
+        <section class="registration-section" aria-labelledby="payment-title">
+            <h2 id="payment-title">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-12 5 2 2 4-4"/></svg>
+                Condiciones de pago
+            </h2>
+            <div class="registration-fields payment-fields">
+                <div class="field">
+                    <label for="promise-date">Fecha de promesa</label>
+                    <input id="promise-date" type="date" @bind="PromiseDate" />
+                </div>
+                <div class="field type-field">
+                    <label for="promise-type">Tipo de promesa</label>
+                    <select id="promise-type" @bind="PromiseType">
+                        <option value="">Selecciona un tipo</option>
+                        @foreach (var type in PromiseRegistrations.Types)
+                        {
+                            <option value="@type">@type</option>
+                        }
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="promise-initial-amount">Monto inicial</label>
+                    <div class="amount">
+                        <span aria-hidden="true">$</span>
+                        <input id="promise-initial-amount" type="number" @bind="InitialAmount" min="0" step="0.01" inputmode="decimal" placeholder="0.00" />
+                    </div>
+                </div>
+                <div class="field">
+                    <label for="promise-weekly-amount">Monto semanal</label>
+                    <div class="amount">
+                        <span aria-hidden="true">$</span>
+                        <input id="promise-weekly-amount" type="number" @bind="WeeklyAmount" min="0" step="0.01" inputmode="decimal" placeholder="0.00" />
+                    </div>
+                </div>
+                <div class="field">
+                    <label for="promise-weeks">Semanas</label>
+                    <input id="promise-weeks" type="number" @bind="NumberOfWeeks" min="0" max="255" step="1" inputmode="numeric" />
+                </div>
+            </div>
+        </section>
+
+        <footer class="registration-footer">
+            <div role="status" id="registration-hint">
+                @if (!string.IsNullOrWhiteSpace(Notice) && !Saved)
+                {
+                    <p class="registration-note error">@Notice</p>
+                }
+                else if (!HasActivePromiseFromAnotherAgent && !IsSaving && !IsLookingUp && Lookup is not { Exists: false })
+                {
+                    <span>@SaveHint</span>
+                }
+            </div>
+            <button type="button" class="primary-button" @onclick="SaveAsync" disabled="@(!CanSave)" aria-describedby="registration-hint">
+                @(IsSaving ? "Guardando…" : "Guardar promesa")
+            </button>
+        </footer>
     </section>
 
     @if (Lookup is { Exists: true })
@@ -195,8 +173,7 @@ else
         <section class="promise-registration__recent glass-card" aria-label="@(RecentTab == RecentActivityTab.Payments ? "Pagos recientes del cliente" : "Promesas recientes del cliente")">
             <div class="promise-registration__recent-heading">
                 <div>
-                    <p class="eyebrow">CLIENTE @Lookup.ClientId</p>
-                    <h2>@(RecentTab == RecentActivityTab.Payments ? "Pagos recientes" : "Promesas recientes")</h2>
+                    <h2>Actividad reciente</h2>
                 </div>
                 <div class="promise-registration__recent-tabs" role="tablist" aria-label="Actividad del cliente">
                     <button type="button" class="@(RecentTab == RecentActivityTab.Promises ? "is-selected" : string.Empty)" role="tab" aria-selected="@(RecentTab == RecentActivityTab.Promises)" @onclick="() => RecentTab = RecentActivityTab.Promises">Promesas</button>
@@ -290,21 +267,15 @@ else
     private bool HasActivePromiseFromAnotherAgent => Session.User?.IsAgent == true
         && Lookup?.ActivePromise is { } activePromise
         && !TextNormalization.AgentId(activePromise.AgentId).Equals(Session.User.Id, StringComparison.OrdinalIgnoreCase);
-    private string SaveButtonLabel => IsSaving ? "Guardando…"
-        : Lookup is not { Exists: true } ? "Valida el cliente"
-        : HasActivePromiseFromAnotherAgent ? "Promesa de otro agente"
-        : !HasValidPhoneNumber ? "Selecciona el teléfono"
-        : !HasValidPromiseData ? "Completa los datos"
-        : "Registrar promesa";
-    private string SaveHint => Lookup is not { Exists: true }
-        ? "Valida el cliente"
-        : HasActivePromiseFromAnotherAgent
-            ? "Promesa registrada por otro agente"
-            : !HasValidPhoneNumber
-                ? "Selecciona el teléfono"
-                : !HasValidPromiseData
-                    ? "Completa los datos"
-                    : "Listo para guardar";
+    private string SaveHint => Lookup is not { Exists: true } ? "Busca al cliente para elegir el teléfono."
+        : !HasValidPhoneNumber ? (IsUsingCustomPhoneNumber || Lookup.ContactNumbers.Count == 0
+            ? "Escribe los 10 dígitos del teléfono." : "Selecciona el número contactado.")
+        : PromiseDate is null ? "Elige la fecha de promesa."
+        : string.IsNullOrEmpty(PromiseType) ? "Selecciona el tipo de promesa."
+        : InitialAmount is null || WeeklyAmount is null ? "Completa ambos montos. Usa 0 si alguno no aplica."
+        : InitialAmount < 0 || WeeklyAmount < 0 ? "Los montos deben ser positivos o cero."
+        : NumberOfWeeks is < 0 or > 255 ? "Indica entre 0 y 255 semanas."
+        : string.Empty;
     private bool HasValidPromiseData => Lookup is { Exists: true }
         && HasValidPhoneNumber
         && PromiseDate is not null
