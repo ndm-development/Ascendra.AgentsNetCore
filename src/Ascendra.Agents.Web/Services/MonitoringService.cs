@@ -103,15 +103,30 @@ public sealed class MonitoringService(
         MonitoringFilters filters,
         CancellationToken cancellationToken)
     {
-        await using var connection = await database.OpenConnectionAsync(cancellationToken);
-        var catalog = await ReadCatalogAsync(connection, cancellationToken);
+        MonitoringCatalog catalog;
+        await using (var catalogConnection = await database.OpenConnectionAsync(cancellationToken))
+        {
+            catalog = await ReadCatalogAsync(catalogConnection, cancellationToken);
+        }
+
         var agentCatalog = new MonitoringAgentCatalog(snapshots.Current, catalog.RawAgents);
+        // Las tres lecturas son independientes. Cada una usa su propia
+        // conexión para ejecutarse en paralelo y reducir el tiempo de espera
+        // inicial de la pantalla sin mezclar comandos en la misma conexión.
+        var dispositionsTask = ReadWithConnectionAsync(
+            (connection, token) => ReadDispositionCountsAsync(connection, filters, token), cancellationToken);
+        var promisesTask = ReadWithConnectionAsync(
+            (connection, token) => ReadPromiseCountsAsync(connection, filters, token), cancellationToken);
+        var assignmentTask = ReadWithConnectionAsync(
+            (connection, token) => ReadAssignmentProgressAsync(connection, filters, token), cancellationToken);
+        await Task.WhenAll(dispositionsTask, promisesTask, assignmentTask);
+
         var dispositionsByAgent = agentCatalog.Aggregate(
-            await ReadDispositionCountsAsync(connection, filters, cancellationToken), filters.AgentKey);
+            await dispositionsTask, filters.AgentKey);
         var promisesByAgent = agentCatalog.Aggregate(
-            await ReadPromiseCountsAsync(connection, filters, cancellationToken), filters.AgentKey);
+            await promisesTask, filters.AgentKey);
         var assignmentProgress = agentCatalog.AggregateAssignmentProgress(
-            await ReadAssignmentProgressAsync(connection, filters, cancellationToken), filters.AgentKey);
+            await assignmentTask, filters.AgentKey);
         return new MonitoringSnapshot(
             agentCatalog.ListAgents(),
             catalog.PromiseTypes,
@@ -121,6 +136,14 @@ public sealed class MonitoringService(
             dispositionsByAgent,
             promisesByAgent,
             assignmentProgress);
+    }
+
+    private async Task<IReadOnlyList<T>> ReadWithConnectionAsync<T>(
+        Func<NpgsqlConnection, CancellationToken, Task<IReadOnlyList<T>>> reader,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenConnectionAsync(cancellationToken);
+        return await reader(connection, cancellationToken);
     }
 
     private async Task<MonitoringCatalog> ReadCatalogAsync(
@@ -260,7 +283,7 @@ public sealed class MonitoringService(
             ],
             new
             {
-                title = new { text = "Gestión de cuentas asignadas", x = .01, font = new { size = 17 } },
+                title = new { text = "Cobertura de cuentas asignadas", x = .01, font = new { size = 17 } },
                 height = Math.Max(330, visible.Length * 38 + 130),
                 margin = new { l = 175, r = 30, t = 64, b = 48 },
                 barmode = "stack",
@@ -313,14 +336,18 @@ public sealed class MonitoringService(
         CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand("""
-            SELECT COALESCE(NULLIF(BTRIM(agent_id), ''), ''),
-                   COALESCE(NULLIF(BTRIM(agent_name), ''), 'Sin agente'),
+            SELECT COALESCE(NULLIF(BTRIM(disposition.agent_id), ''), ''),
+                   COALESCE(NULLIF(BTRIM(disposition.agent_name), ''), 'Sin agente'),
                    COUNT(*)
-            FROM call_dispositions
-            WHERE (@start_instant IS NULL OR recorded_at >= @start_instant)
-              AND (@end_exclusive IS NULL OR recorded_at < @end_exclusive)
-              AND (@category IS NULL OR LOWER(category) = LOWER(@category))
-              AND (@channel IS NULL OR LOWER(channel) = LOWER(@channel))
+            FROM call_dispositions disposition
+            INNER JOIN crm_assignment_accounts assignment
+                ON assignment.cliente_unico = disposition.client_id
+               AND assignment.agente_id = BTRIM(disposition.agent_id)
+               AND assignment.activo IS TRUE
+            WHERE (@start_instant IS NULL OR disposition.recorded_at >= @start_instant)
+              AND (@end_exclusive IS NULL OR disposition.recorded_at < @end_exclusive)
+              AND (@category IS NULL OR LOWER(disposition.category) = LOWER(@category))
+              AND (@channel IS NULL OR LOWER(disposition.channel) = LOWER(@channel))
             GROUP BY 1, 2
             ORDER BY COUNT(*) DESC, 2;
             """, connection);
@@ -359,13 +386,14 @@ public sealed class MonitoringService(
         CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand("""
-            WITH managed_clients AS (
-                SELECT DISTINCT client_id
-                FROM call_dispositions
-                WHERE (@start_instant IS NULL OR recorded_at >= @start_instant)
-                  AND (@end_exclusive IS NULL OR recorded_at < @end_exclusive)
-                  AND (@category IS NULL OR LOWER(category) = LOWER(@category))
-                  AND (@channel IS NULL OR LOWER(channel) = LOWER(@channel))
+            WITH managed_accounts AS (
+                SELECT DISTINCT BTRIM(disposition.agent_id) AS agent_id,
+                                disposition.client_id
+                FROM call_dispositions disposition
+                WHERE (@start_instant IS NULL OR disposition.recorded_at >= @start_instant)
+                  AND (@end_exclusive IS NULL OR disposition.recorded_at < @end_exclusive)
+                  AND (@category IS NULL OR LOWER(disposition.category) = LOWER(@category))
+                  AND (@channel IS NULL OR LOWER(disposition.channel) = LOWER(@channel))
             )
             SELECT directory.id,
                    COUNT(account.cliente_unico),
@@ -373,7 +401,9 @@ public sealed class MonitoringService(
             FROM crm_agent_directory directory
             LEFT JOIN crm_assignment_accounts account
                 ON account.agente_id = directory.id AND account.activo IS TRUE
-            LEFT JOIN managed_clients managed ON managed.client_id = account.cliente_unico
+            LEFT JOIN managed_accounts managed
+                ON managed.agent_id = account.agente_id
+               AND managed.client_id = account.cliente_unico
             WHERE directory.is_active IS TRUE AND directory.role = 'Agente'
             GROUP BY directory.id
             ORDER BY COUNT(account.cliente_unico) DESC, directory.id;

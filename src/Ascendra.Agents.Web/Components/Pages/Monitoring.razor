@@ -87,13 +87,13 @@ else
         <article class="chart-card glass-card monitoring-chart-card--wide">
             <div class="chart-heading">
                 <div>
-                    <p class="eyebrow">CARTERA ASIGNADA</p>
-                    <h2>Gestión por agente</h2>
-                    <p>Cuentas asignadas con tipificación frente a cuentas pendientes en el periodo seleccionado.</p>
+                    <p class="eyebrow">COBERTURA DE CARTERA</p>
+                    <h2>Cuentas gestionadas por asesor</h2>
+                    <p>Cuentas asignadas con al menos una gestión de su asesor frente a cuentas pendientes en el periodo seleccionado.</p>
                 </div>
                 @if (AssignedAccountCount > 0)
                 {
-                    <span class="monitoring-chart-heading__metric">@ManagedAssignedCount.ToString("N0") de @AssignedAccountCount.ToString("N0") gestionadas</span>
+                    <span class="monitoring-chart-heading__metric">@ManagedAssignedCount.ToString("N0") de @AssignedAccountCount.ToString("N0") cubiertas</span>
                 }
             </div>
             @if (AssignedAccountCount == 0)
@@ -102,15 +102,15 @@ else
             }
             else
             {
-                <PlotlyChart Id="monitoring-assignment-progress" Model='@(MonitorService.AssignmentManagementChart(Snapshot.AssignmentProgress))' AccessibleLabel="Gestión de cuentas asignadas por agente" />
+                <PlotlyChart Id="monitoring-assignment-progress" Model='@(MonitorService.AssignmentManagementChart(Snapshot.AssignmentProgress))' AccessibleLabel="Cobertura de cuentas asignadas por asesor" />
             }
         </article>
         <article class="chart-card glass-card">
             <div class="chart-heading">
                 <div>
-                    <p class="eyebrow">GESTIONES</p>
-                    <h2>Gestiones realizadas por agente</h2>
-                    <p>Tipificaciones registradas durante el periodo seleccionado.</p>
+                    <p class="eyebrow">VOLUMEN DE GESTIONES</p>
+                    <h2>Gestiones registradas por asesor</h2>
+                    <p>Número de gestiones del asesor sobre cuentas que tiene asignadas durante el periodo seleccionado.</p>
                 </div>
             </div>
             @if (Snapshot.DispositionsByAgent.Count == 0)
@@ -119,7 +119,7 @@ else
             }
             else
             {
-                <PlotlyChart Id="monitoring-dispositions" Model='@(MonitorService.AgentCountChart(Snapshot.DispositionsByAgent, "Gestiones realizadas por agente", "Gestiones", "#1f9b72"))' AccessibleLabel="Gestiones realizadas por agente" />
+                <PlotlyChart Id="monitoring-dispositions" Model='@(MonitorService.AgentCountChart(Snapshot.DispositionsByAgent, "Volumen de gestiones por asesor", "Gestiones", "#1f9b72"))' AccessibleLabel="Volumen de gestiones por asesor" />
             }
         </article>
         <article class="chart-card glass-card">
