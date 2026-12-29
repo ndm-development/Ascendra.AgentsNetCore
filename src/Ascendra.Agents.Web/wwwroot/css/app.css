@@ -32,7 +32,7 @@ button { cursor: pointer; }
 
 .theme-dark {
   --background-image: var(--ascendra-night-background, url("/assets/galaxy-bg.jpg"));
-  --background-wash: radial-gradient(circle at 13% 7%, rgba(68, 112, 183, .06), transparent 26%), radial-gradient(circle at 88% 16%, rgba(31, 91, 156, .04), transparent 29%), linear-gradient(125deg, rgba(7, 17, 34, .24), rgba(15, 35, 63, .10) 55%, rgba(5, 14, 29, .30));
+  --background-wash: none;
   --ink: #edf4ff;
   --ink-muted: #a9bdd6;
   --accent: #76a9e8;
@@ -185,6 +185,7 @@ button { cursor: pointer; }
   content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
   background: radial-gradient(circle at 84% 8%, rgba(145, 202, 255, .18), transparent 26%), radial-gradient(circle at 14% 90%, rgba(127, 234, 199, .1), transparent 24%);
 }
+.theme-dark::before { background: none; }
 .theme-pink::before { background: none; }
 .theme-sierra::before { background: radial-gradient(circle at 85% 8%, rgba(210, 165, 75, .13), transparent 26%), radial-gradient(circle at 14% 90%, rgba(81, 137, 112, .10), transparent 24%); }
 .theme-aurora::before { background: radial-gradient(circle at 82% 10%, rgba(119, 232, 208, .18), transparent 27%), radial-gradient(circle at 12% 88%, rgba(128, 137, 255, .16), transparent 27%); }
