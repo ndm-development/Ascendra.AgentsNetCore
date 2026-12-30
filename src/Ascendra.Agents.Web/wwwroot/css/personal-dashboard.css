@@ -157,7 +157,7 @@
   column-gap: 5px;
   padding: 8px clamp(8px, 1.5cqi, 13px);
   border-color: color-mix(in srgb, var(--tone) 26%, var(--line));
-  background: radial-gradient(ellipse at right top, color-mix(in srgb, var(--tone) 16%, transparent), transparent 72%),
+  background: radial-gradient(ellipse at right top, color-mix(in srgb, var(--tone) 3%, transparent), transparent 72%),
     linear-gradient(128deg, color-mix(in srgb, var(--glass-control) 60%, transparent), color-mix(in srgb, var(--glass-control) 28%, transparent));
   box-shadow: inset 0 1px 1px #ffffff45, 0 3px 8px #071e3e08;
 }
@@ -182,7 +182,7 @@
 }
 .compliance-metrics .compliance-metric:is(:hover, .is-selected) {
   border-color: var(--tone);
-  box-shadow: inset 0 1px 1px #ffffff66, 0 3px 12px color-mix(in srgb, var(--tone) 21%, transparent);
+  box-shadow: inset 0 1px 1px #ffffff66, 0 3px 12px color-mix(in srgb, var(--tone) 4%, transparent);
 }
 .compliance-metrics .compliance-metric.is-selected {
   background-color: color-mix(in srgb, var(--tone) 24%, transparent);
