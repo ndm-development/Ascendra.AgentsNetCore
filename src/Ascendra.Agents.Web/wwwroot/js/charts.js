@@ -112,7 +112,13 @@ window.ascendraCharts = {
       return { ink: '#edf4ff', axis: '#edf4ff', muted: '#a9bad0', grid: 'rgba(157,180,214,.16)', hoverBackground: 'rgba(14, 27, 45, .94)', hoverBorder: 'rgba(210, 228, 250, .38)', hoverInk: '#f7fbff' };
     }
     if (shell?.classList.contains('theme-pink')) {
-      return { ink: '#281735', axis: '#281735', muted: '#765b79', grid: 'rgba(125, 73, 137, .17)', hoverBackground: 'rgba(54, 27, 61, .94)', hoverBorder: 'rgba(255, 213, 239, .55)', hoverInk: '#fff8fd' };
+      const styles = getComputedStyle(shell);
+      const ink = styles.getPropertyValue('--ink').trim();
+      return {
+        ink, axis: ink, muted: styles.getPropertyValue('--ink-muted').trim(),
+        grid: styles.getPropertyValue('--line').trim(),
+        hoverBackground: 'rgba(48, 41, 56, .95)', hoverBorder: 'rgba(249, 220, 225, .56)', hoverInk: '#fffbfc'
+      };
     }
     if (shell?.classList.contains('theme-sierra')) {
       return { ink: '#20362f', axis: '#20362f', muted: '#5b7168', grid: 'rgba(47, 78, 67, .18)', hoverBackground: 'rgba(26, 53, 47, .95)', hoverBorder: 'rgba(233, 211, 157, .56)', hoverInk: '#fffdf7' };
@@ -165,7 +171,7 @@ window.ascendraCharts = {
     } : isPink ? {
       recovery: { '#1f9b72': '#8ecba7', '#c38d25': '#e2bd47', '#c74857': '#ae90dc', 'rgba(124,145,169,.48)': 'rgba(161, 151, 180, .45)' },
       line: 'rgba(255,255,255,.72)',
-      externalText: '#281735'
+      externalText: styles.getPropertyValue('--ink').trim()
     } : isAurora ? {
       recovery: { '#1f9b72': '#65d9c1', '#c38d25': '#8da8f5', '#c74857': '#bf8bd7', 'rgba(124,145,169,.48)': 'rgba(130, 160, 198, .42)' },
       line: 'rgba(218,253,252,.64)',
