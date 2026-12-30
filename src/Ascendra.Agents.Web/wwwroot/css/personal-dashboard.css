@@ -92,6 +92,10 @@
   box-shadow: 0 0 8px 2px #ffffffb3;
 }
 .agent-ranking__row { --rank-color: var(--accent); container-type: inline-size; }
+.theme-dark .agent-ranking__row:not(.agent-ranking__row--current) {
+  background: #0b0f192e;
+  border-color: #deecff22;
+}
 .agent-ranking__row[data-position="1"] { --rank-color: color-mix(in srgb, #e5aa30 91%, var(--accent)); }
 .agent-ranking__row[data-position="2"] { --rank-color: color-mix(in srgb, #a3afbe 84%, var(--accent)); }
 .agent-ranking__row[data-position="3"] { --rank-color: color-mix(in srgb, #c87949 89%, var(--accent)); }
@@ -180,6 +184,12 @@
   color: color-mix(in srgb, var(--tone) 63%, var(--ink));
   box-shadow: inset 0 1px 1px #ffffff5e, 0 2px 12px color-mix(in srgb, var(--tone) 17%, transparent);
 }
+.theme-dark .compliance-metric {
+  background: linear-gradient(135deg, rgba(190, 211, 245, .06), rgba(15, 19, 28, .12));
+  border-color: rgba(204, 219, 240, .18);
+  box-shadow: inset 0 1px #ffffff0a;
+}
+.theme-dark .compliance-metric svg { box-shadow: inset 0 1px #ffffff21; }
 .compliance-metrics .compliance-metric:is(:hover, .is-selected) {
   border-color: var(--tone);
   box-shadow: inset 0 1px 1px #ffffff66, 0 3px 12px color-mix(in srgb, var(--tone) 4%, transparent);
@@ -219,12 +229,25 @@
   font-size: 11px;
   font-weight: 720;
 }
+.theme-dark .personal-chart-title span,
+.theme-dark .weekly-pulse .tier-badge {
+  border-color: #d9e6f833;
+  background: #c3d5e912;
+  color: #cbd7e8;
+}
 .personal-chart-card .collection-export-actions { margin-left: auto; }
 .personal-chart-card .collection-export-actions :is(a,button) { min-height: 36px; height: 36px; font-size: 13px; }
 .personal-chart-card .collection-export-actions a { width: 36px; }
 .personal-chart-card .plotly-chart { min-width: 0; }
 .personal-chart-card .plot-container { height: 100%; }
 .personal-chart-card .ygrid { stroke-opacity: .72; }
+/* Más contraste bajo las gráficas. Plotly aplica los colores de ejes y leyendas en línea. */
+.theme-dark .personal-chart-card {
+  background: linear-gradient(146deg, rgba(37, 45, 60, .84), rgba(15, 20, 31, .84));
+}
+.theme-dark .personal-chart-card .legend .legendtext { fill: #d1d9e8 !important; }
+.theme-dark .personal-chart-card .ygrid { stroke: rgba(195, 212, 237, .11) !important; }
+.theme-dark .personal-chart-card .ytick text { fill: var(--ink-muted) !important; }
 .personal-chart-card .barlayer { transform-box: fill-box; transform-origin: bottom; }
 .personal-chart-card .point .glass-bar {
   fill: var(--bar-fill) !important;
