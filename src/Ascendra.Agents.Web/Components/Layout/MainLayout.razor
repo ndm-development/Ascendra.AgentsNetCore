@@ -8,6 +8,7 @@
 @inject EphemeralChatService Chat
 @inject FollowUpReminderService Reminders
 @inject AgentRestDayService RestDays
+@inject AssignmentService Assignments
 @inject Microsoft.Extensions.Options.IOptions<AgentDirectoryOptions> DirectoryOptions
 
 <AuthorizeView Context="auth">
@@ -1210,14 +1211,14 @@
             {
                 // El menú inicia expandido si el navegador se desconecta durante el arranque.
             }
-            // El chat es común a todos los roles. La restricción de WhatsApp
-            // para Supervisión y Gerencia no debe impedirles participar aquí.
-            await StartChatAsync();
             StartReminderPolling();
             // Recordatorios y descanso son datos auxiliares: no deben bloquear
             // la primera pintura de la aplicación. Se hidratan después de que
             // la pantalla ya está disponible para el usuario.
             _ = WarmAuxiliaryPanelsAsync();
+            // El chat es común a todos los roles. La restricción de WhatsApp
+            // para Supervisión y Gerencia no debe impedirles participar aquí.
+            await StartChatAsync();
         }
 
         if (ScrollChatThreadToBottom && IsChatOpen)
@@ -1242,8 +1243,12 @@
     {
         try
         {
-            await CheckDueRemindersAsync();
-            await LoadRestDayAsync();
+            var tasks = new List<Task> { CheckDueRemindersAsync(), LoadRestDayAsync() };
+            if (Session.User?.CanViewAssignment == true && !string.IsNullOrWhiteSpace(Session.User.Id))
+            {
+                tasks.Add(WarmAssignmentAsync(Session.User.Id));
+            }
+            await Task.WhenAll(tasks);
         }
         catch (OperationCanceledException)
         {
@@ -1253,6 +1258,30 @@
         {
             // Estos datos son accesorios; la navegación principal no depende de
             // que una consulta puntual responda durante el arranque.
+        }
+    }
+
+    private async Task WarmAssignmentAsync(string agentId)
+    {
+        try
+        {
+            await Assignments.GetForAgentAsync(agentId, ReminderPollingCancellation?.Token ?? CancellationToken.None);
+        }
+        catch (OperationCanceledException)
+        {
+            // La sesión se cerró mientras la cartera se precalentaba.
+        }
+        catch (InvalidOperationException)
+        {
+            // La validación de permisos se repetirá al abrir la pantalla.
+        }
+        catch (Npgsql.NpgsqlException)
+        {
+            // La pantalla reintentará la lectura si la base no responde.
+        }
+        catch (TimeoutException)
+        {
+            // La pantalla reintentará la lectura si la consulta excede el límite.
         }
     }
 

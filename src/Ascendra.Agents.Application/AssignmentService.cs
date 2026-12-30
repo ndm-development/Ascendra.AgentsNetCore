@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Ascendra.Agents.Domain;
 
 namespace Ascendra.Agents.Application;
@@ -41,34 +42,48 @@ public sealed class AssignmentService(
     IAssignmentRepository repository,
     AgentDirectoryService directory)
 {
+    private static readonly TimeSpan AssignmentCacheLifetime = TimeSpan.FromSeconds(30);
+    private readonly ConcurrentDictionary<string, CachedAssignment> assignmentCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> assignmentGates = new(StringComparer.OrdinalIgnoreCase);
+
     public async Task<AssignmentOperationResult> PublishAsync(AssignmentUploadRequest request,
         string editorId, CancellationToken cancellationToken = default)
     {
+        assignmentCache.Clear();
         var agents = await ActiveAgentsForManagementAsync(editorId, cancellationToken);
         Validate(request);
-        return await repository.PublishAsync(request, agents, IdentityNormalization.AgentId(editorId),
+        var result = await repository.PublishAsync(request, agents, IdentityNormalization.AgentId(editorId),
             TodayInMexico(), cancellationToken);
+        assignmentCache.Clear();
+        return result;
     }
 
     public async Task<AssignmentOperationResult> RecalculateAsync(string editorId,
         CancellationToken cancellationToken = default)
     {
+        assignmentCache.Clear();
         var agents = await ActiveAgentsForManagementAsync(editorId, cancellationToken);
-        return await repository.RecalculateAsync(agents, IdentityNormalization.AgentId(editorId),
+        var result = await repository.RecalculateAsync(agents, IdentityNormalization.AgentId(editorId),
             TodayInMexico(), cancellationToken);
+        assignmentCache.Clear();
+        return result;
     }
 
     public async Task<AssignmentOperationResult> MixAsync(string editorId,
         CancellationToken cancellationToken = default)
     {
+        assignmentCache.Clear();
         var agents = await ActiveAgentsForManagementAsync(editorId, cancellationToken);
-        return await repository.MixAsync(agents, IdentityNormalization.AgentId(editorId),
+        var result = await repository.MixAsync(agents, IdentityNormalization.AgentId(editorId),
             TodayInMexico(), cancellationToken);
+        assignmentCache.Clear();
+        return result;
     }
 
     public async Task<AssignmentOperationResult> AnchorPromiseAsync(string clientId, string agentId, int promiseId,
         CancellationToken cancellationToken = default)
     {
+        assignmentCache.Clear();
         var user = await directory.RequireActiveAsync(agentId, cancellationToken);
         if (!user.CanViewAssignment) return new AssignmentOperationResult(0, 0, 0, 0);
         var normalizedClient = NormalizeClientId(clientId);
@@ -81,26 +96,47 @@ public sealed class AssignmentService(
     public async Task<int> ReconcileWithActivePortfolioAsync(string actorId,
         CancellationToken cancellationToken = default)
     {
+        assignmentCache.Clear();
         await directory.GetForManagementAsync(actorId, cancellationToken);
-        return await repository.ReconcileWithActivePortfolioAsync(IdentityNormalization.AgentId(actorId), cancellationToken);
+        var result = await repository.ReconcileWithActivePortfolioAsync(IdentityNormalization.AgentId(actorId), cancellationToken);
+        assignmentCache.Clear();
+        return result;
     }
 
     public async Task<(AssignmentSummary Summary, IReadOnlyList<AgentAssignment> Accounts)> GetForAgentAsync(
         string agentId, CancellationToken cancellationToken = default)
     {
-        // Ambas lecturas son independientes y antes ocurrían una después de la
-        // otra. En PostgreSQL cada una implica al menos un viaje de red; hacerlas
-        // en paralelo reduce el tiempo de entrada sin relajar la validación.
         var normalizedAgentId = IdentityNormalization.AgentId(agentId);
-        var userTask = directory.RequireActiveAsync(normalizedAgentId, cancellationToken);
-        var accountsTask = repository.ReadForAgentAsync(normalizedAgentId, cancellationToken);
-        await Task.WhenAll(userTask, accountsTask);
+        var gate = assignmentGates.GetOrAdd(normalizedAgentId, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            var userTask = directory.RequireActiveAsync(normalizedAgentId, cancellationToken);
+            if (assignmentCache.TryGetValue(normalizedAgentId, out var cached)
+                && cached.ExpiresAt > DateTimeOffset.UtcNow)
+            {
+                var cachedUser = await userTask;
+                if (!cachedUser.CanViewAssignment) throw new InvalidOperationException("Esta cuenta no tiene acceso a la asignación personal.");
+                return cached.Value;
+            }
 
-        var user = await userTask;
-        if (!user.CanViewAssignment) throw new InvalidOperationException("Esta cuenta no tiene acceso a la asignación personal.");
-        var accounts = await accountsTask;
-        return (new AssignmentSummary(accounts.Count, accounts.Sum(item => item.Balance ?? 0m),
-            accounts.Count(item => item.IsPromiseAnchored), accounts.Select(item => (DateTimeOffset?)item.UpdatedAt).Max()), accounts);
+            // Ambas lecturas son independientes. Se mantienen en paralelo para
+            // que una validación de sesión no retrase la cartera persistida.
+            var accountsTask = repository.ReadForAgentAsync(normalizedAgentId, cancellationToken);
+            await Task.WhenAll(userTask, accountsTask);
+
+            var user = await userTask;
+            if (!user.CanViewAssignment) throw new InvalidOperationException("Esta cuenta no tiene acceso a la asignación personal.");
+            var accounts = await accountsTask;
+            var value = (new AssignmentSummary(accounts.Count, accounts.Sum(item => item.Balance ?? 0m),
+                accounts.Count(item => item.IsPromiseAnchored), accounts.Select(item => (DateTimeOffset?)item.UpdatedAt).Max()), accounts);
+            assignmentCache[normalizedAgentId] = new CachedAssignment(value, DateTimeOffset.UtcNow.Add(AssignmentCacheLifetime));
+            return value;
+        }
+        finally
+        {
+            gate.Release();
+        }
     }
 
     public Task<IReadOnlyDictionary<string, AssignmentOwner>> GetOwnersForClientsAsync(
@@ -141,4 +177,8 @@ public sealed class AssignmentService(
         var mexico = TimeZoneInfo.FindSystemTimeZoneById("America/Mexico_City");
         return DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, mexico).DateTime);
     }
+
+    private sealed record CachedAssignment(
+        (AssignmentSummary Summary, IReadOnlyList<AgentAssignment> Accounts) Value,
+        DateTimeOffset ExpiresAt);
 }
