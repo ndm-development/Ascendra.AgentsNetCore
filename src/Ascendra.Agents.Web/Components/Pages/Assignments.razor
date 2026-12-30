@@ -228,18 +228,22 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        Task<IReadOnlyDictionary<string, int>>? countsTask = null;
         try
         {
             var token = expiry.Token;
             var user = Session.User ?? throw new InvalidOperationException("No se identificó tu sesión.");
-            (Summary, Accounts) = await AssignmentService.GetForAgentAsync(user.Id);
+            // El conteo semanal y la cartera no dependen entre sí. Arrancar
+            // ambas consultas juntas evita que la tabla espere al conteo.
+            countsTask = CallDispositions.GetWeeklyCountsForAgentAsync(user.Id,
+                OperationalClock.Date(DateTimeOffset.UtcNow), token);
+            (Summary, Accounts) = await AssignmentService.GetForAgentAsync(user.Id, token);
             Loading = false;
             await InvokeAsync(StateHasChanged);
             if (!token.IsCancellationRequested) _ = ExpireBadgesAsync(token);
             try
             {
-                WeeklyManagementCounts = await CallDispositions.GetWeeklyCountsForAgentAsync(user.Id,
-                    OperationalClock.Date(DateTimeOffset.UtcNow), token);
+                WeeklyManagementCounts = await countsTask;
                 CountsLoaded = true;
             }
             catch (Exception exception) when (exception is Npgsql.NpgsqlException or TimeoutException or ArgumentException)
@@ -249,9 +253,15 @@ else
         }
         catch (Exception exception) when (exception is InvalidOperationException or Npgsql.NpgsqlException or TimeoutException)
         {
+            if (countsTask is not null)
+            {
+                try { await countsTask; }
+                catch (Exception countsException) when (countsException is Npgsql.NpgsqlException or TimeoutException or ArgumentException) { }
+            }
             Error = exception is Npgsql.NpgsqlException or TimeoutException
                 ? "Intenta nuevamente en un momento." : exception.Message;
         }
+        catch (OperationCanceledException) when (expiry.IsCancellationRequested) { }
         finally { Loading = false; }
     }
 }

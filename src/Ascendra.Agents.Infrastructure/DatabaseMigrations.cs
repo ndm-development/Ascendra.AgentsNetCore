@@ -943,5 +943,23 @@ public static class DatabaseMigrations
             WHERE a.id AND c.id_ejecucion=a.id_ejecucion AND c.origen='Referencia'
               AND c.cliente_unico=r.cliente_unico AND c.telefono=r.telefono;
             """),
+        new("2026-12-30-01-assignment-read-acceleration", """
+            -- Índices específicos para la pantalla personal de asignación.
+            -- El historial de promesas se filtra por los campos JSON que
+            -- identifican al agente y al cliente.
+            CREATE INDEX IF NOT EXISTS ix_promesas_historial_assignment_agent_client
+                ON promesas_historial
+                    ((datos_nuevos->>'usu_alta'), (datos_nuevos->>'cliente_unico'),
+                     registrado_en DESC, id DESC)
+                WHERE accion='Reparto de promesas';
+            CREATE INDEX IF NOT EXISTS ix_promesas_agent_client
+                ON promesas (usu_alta, cliente_unico, id_promesa);
+
+            -- El conteo semanal por agente puede acotar primero por identidad
+            -- y fecha, sin transformar cada fila durante el escaneo.
+            CREATE INDEX IF NOT EXISTS ix_call_dispositions_agent_recorded_client
+                ON call_dispositions
+                    (lower(btrim(agent_id)), recorded_at, upper(btrim(client_id)));
+            """),
     ];
 }
