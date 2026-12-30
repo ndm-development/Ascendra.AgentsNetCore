@@ -515,9 +515,10 @@ public sealed class DashboardQueries(ExcelSnapshotStore snapshots, DashboardSess
         var stolen = records.Count(x => IsStatus(x.Status, "robada"));
         var duplicate = records.Count(x => IsStatus(x.Status, "duplicada"));
         var eligible = active + open + failed;
-        var focus = failed > 0
-            ? $"Tienes {failed:N0} promesa(s) sin pago que requieren atención."
-            : open > 0 ? $"Tienes {open:N0} promesa(s) esperando pago en seguimiento."
+        var focus = failed == 1 ? "Tienes una promesa sin pago que requiere atención."
+            : failed > 1 ? $"Tienes {failed:N0} promesas sin pago que requieren atención."
+            : open == 1 ? "Tienes una promesa en espera de pago."
+            : open > 1 ? $"Tienes {open:N0} promesas en espera de pago."
             : active > 0 ? "Todas tus promesas elegibles están pagadas."
             : "Aún no hay promesas elegibles en este corte.";
         return new PromiseComplianceSummary(eligible == 0 ? null : (decimal)active / eligible, active, open, failed, stolen, duplicate, eligible, focus);
@@ -583,7 +584,7 @@ public sealed class DashboardQueries(ExcelSnapshotStore snapshots, DashboardSess
         [new
         {
             type = "bar", x = Days, y = values, text = values.Select(value => value == 0 ? "" : MoneyLabel(value)).ToArray(),
-            textposition = "outside", cliponaxis = false, textfont = new { color = "#111827", size = 12 },
+            textposition = "outside", textangle = 0, cliponaxis = false, textfont = new { color = "#111827", size = 12 },
             marker = new { color = colors, line = new { color = "rgba(255,255,255,.62)", width = 1 }, cornerradius = 8 },
             customdata = counts.Select(x => new[] { x }).ToArray(),
             hovertemplate = "<b>%{x}</b><br><b>Recuperación:</b> $%{y:,.2f}<br><b>Pagos:</b> %{customdata[0]}<extra></extra>",
@@ -613,7 +614,7 @@ public sealed class DashboardQueries(ExcelSnapshotStore snapshots, DashboardSess
             type = "bar", name = status.Label, x = Days,
             y = Days.Select(day => records.Count(x => PromiseWeek(x) == week && DayName(x.PromiseDate) == day && IsChartStatus(x.Status, status.Key))).ToArray(),
             text = Days.Select(day => records.Count(x => PromiseWeek(x) == week && DayName(x.PromiseDate) == day && IsChartStatus(x.Status, status.Key))).Select(x => x == 0 ? "" : x.ToString(CultureInfo.InvariantCulture)).ToArray(),
-            texttemplate = "%{text}", textposition = "inside", insidetextanchor = "middle", textfont = new { color = "#ffffff", size = 12 },
+            texttemplate = "%{text}", textangle = 0, textposition = "inside", insidetextanchor = "middle", textfont = new { color = "#ffffff", size = 12 },
             marker = new { color = status.Color, line = new { color = status.Border, width = 1 }, cornerradius = 6 },
             hovertemplate = $"<b>%{{x}}</b><br><b>{status.Label}:</b> %{{y}}<extra></extra>",
         }).ToArray();

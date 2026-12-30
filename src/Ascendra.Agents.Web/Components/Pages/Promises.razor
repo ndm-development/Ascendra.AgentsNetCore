@@ -110,21 +110,61 @@ else
 {
     @if (!isClientHistoryView)
     {
-    <section class="compliance-summary glass-card">
-        <div class="compliance-summary__intro"><p class="eyebrow">TU CUMPLIMIENTO</p><h1>Mis promesas</h1><p>@summary.Focus</p></div>
-        <div class="compliance-score @(ComplianceTone(summary.Rate))" style="--compliance-rate:@CompliancePercentage(summary.Rate)%" role="img" aria-label="@(summary.Rate?.ToString("P0") ?? "Sin datos") de cumplimiento"><div class="compliance-score__inner"><strong>@(summary.Rate?.ToString("P0") ?? "—")</strong><span>cumplimiento</span></div></div>
+    var percentage = CompliancePercentage(summary.Rate);
+    <section class="compliance-summary glass-card" @key="_week">
+        <div class="compliance-summary__intro">
+            <p class="eyebrow">TU CUMPLIMIENTO</p>
+            <h1>Mis promesas</h1>
+            <p>@summary.Focus</p>
+        </div>
+        <div class="compliance-score @ComplianceTone(summary.Rate)" role="img" aria-label="@(summary.Rate?.ToString("P0") ?? "Sin datos") de cumplimiento">
+            <svg class="compliance-ring" viewBox="0 0 120 120" aria-hidden="true" fill="none" stroke-width="8">
+                <defs>
+                    <linearGradient id="compliance-gradient" x1="0" y1="0" x2="1" y2="1">
+                        <stop stop-color="var(--accent)" />
+                        <stop offset=".65" stop-color="var(--compliance-ring)" />
+                        <stop offset="1" stop-color="var(--compliance-light)" />
+                    </linearGradient>
+                </defs>
+                <circle cx="60" cy="60" r="53" stroke="var(--compliance-track)" />
+                @if (percentage > 0)
+                {
+                    <circle class="compliance-ring__arc" cx="60" cy="60" r="53" pathLength="100" transform="rotate(-90 60 60)"
+                            stroke="url(#compliance-gradient)" stroke-linecap="round" stroke-dasharray="100" stroke-dashoffset="@(100 - percentage)" />
+                    <circle class="compliance-ring__tip" cx="60" cy="7" r="2.5" fill="white" style="transform:rotate(calc(@percentage * 3.6deg))" />
+                }
+            </svg>
+            <div class="compliance-score__inner">
+                <strong>@(summary.Rate?.ToString("P0") ?? "—")</strong><span>cumplimiento</span>
+            </div>
+        </div>
         <div class="compliance-metrics">
-            <button type="button" class="compliance-metric compliance-metric--active @(MetricSelected(ActiveStatusKey) ? "is-selected" : "")" aria-pressed="@MetricSelected(ActiveStatusKey)" title="Filtrar promesas pagadas" @onclick="() => ToggleMetric(ActiveStatusKey)"><strong>@summary.Active</strong><span>Pagada</span></button>
-            <button type="button" class="compliance-metric compliance-metric--open @(MetricSelected(OpenStatusKey) ? "is-selected" : "")" aria-pressed="@MetricSelected(OpenStatusKey)" title="Filtrar promesas esperando pago" @onclick="() => ToggleMetric(OpenStatusKey)"><strong>@summary.Open</strong><span>Esperando pago</span></button>
-            <button type="button" class="compliance-metric compliance-metric--failed @(MetricSelected(FailedStatusKey) ? "is-selected" : "")" aria-pressed="@MetricSelected(FailedStatusKey)" title="Filtrar promesas sin pago" @onclick="() => ToggleMetric(FailedStatusKey)"><strong>@summary.Failed</strong><span>No pagó</span></button>
-            <button type="button" class="compliance-metric compliance-metric--stolen @(MetricSelected(StolenStatusKey) ? "is-selected" : "")" aria-pressed="@MetricSelected(StolenStatusKey)" title="Filtrar por Robada" @onclick="() => ToggleMetric(StolenStatusKey)"><strong>@summary.Stolen</strong><span>Robada</span></button>
-            <button type="button" class="compliance-metric compliance-metric--duplicate @(MetricSelected(DuplicateStatusKey) ? "is-selected" : "")" aria-pressed="@MetricSelected(DuplicateStatusKey)" title="Filtrar por Duplicada" @onclick="() => ToggleMetric(DuplicateStatusKey)"><strong>@summary.Duplicate</strong><span>Duplicada</span></button>
-            <button type="button" class="compliance-metric @(MetricSelected(EligibleStatusKey) ? "is-selected" : "")" aria-pressed="@MetricSelected(EligibleStatusKey)" title="Filtrar promesas elegibles" @onclick="() => ToggleMetric(EligibleStatusKey)"><strong>@summary.Eligible</strong><span>Elegibles</span></button>
+            @foreach (var metric in new (string Key, string Tone, string Label, int Count, string Icon)[]
+            {
+                (ActiveStatusKey, "active", "Pagada", summary.Active, "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7.5 12l3 3 6-6"),
+                (OpenStatusKey, "open", "Esperando pago", summary.Open, "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6.5V12l4 2"),
+                (FailedStatusKey, "failed", "No pagó", summary.Failed, "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9l6 6m0-6-6 6"),
+                (StolenStatusKey, "stolen", "Robada", summary.Stolen, "M3 7h17m-4-4 4 4-4 4M21 17H4m4 4-4-4 4-4"),
+                (DuplicateStatusKey, "duplicate", "Duplicada", summary.Duplicate, "M10 8h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2ZM16 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2"),
+                (EligibleStatusKey, "eligible", "Elegibles", summary.Eligible, "M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5")
+            })
+            {
+                <button type="button" class="compliance-metric compliance-metric--@metric.Tone @(MetricSelected(metric.Key) ? "is-selected" : "")"
+                        aria-pressed="@MetricSelected(metric.Key)" title="Filtrar por @metric.Label" @onclick="() => ToggleMetric(metric.Key)">
+                    <strong><ascendra-counter>@metric.Count</ascendra-counter></strong>
+                    <span>@metric.Label</span>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="@metric.Icon" />
+                    </svg>
+                </button>
+            }
         </div>
     </section>
 
     <section class="chart-card glass-card personal-chart-card">
-        <div class="result-heading collection-chart-heading"><div><h2>Mis promesas por día</h2></div></div>
+        <div class="result-heading collection-chart-heading">
+            <div class="personal-chart-title"><h2>Mis promesas por día</h2><span>Semana @_week</span></div>
+        </div>
         <PlotlyChart Id="personal-promises" Model="PersonalPromiseChart(allPromiseRows)" AccessibleLabel="Mis promesas por día" OnPointSelected="SelectPromiseSegment" />
     </section>
     }

@@ -64,6 +64,7 @@ window.ascendraCharts = {
     const attachInteractions = () => {
       attachClick();
       attachHover();
+      if (target.closest('.personal-chart-card')) personalCharts.decorate(target);
     };
     target.__ascendraClearHover = clearHover;
     target.__ascendraRebindInteractions = attachInteractions;
@@ -85,7 +86,7 @@ window.ascendraCharts = {
   },
   layoutForTheme: (layout, target) => {
     const theme = window.ascendraCharts.themeFor(target);
-    return {
+    const themed = {
       ...(layout || {}),
       autosize: true,
       // Nunca dejamos que Plotly interpole un lienzo blanco entre cambios de tema:
@@ -103,6 +104,7 @@ window.ascendraCharts = {
         font: { color: theme.hoverInk, family: '-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif' }
       }
     };
+    return target.closest('.personal-chart-card') ? personalCharts.layout(themed, target) : themed;
   },
   themeFor: target => {
     const shell = target.closest('.app-shell');
@@ -137,52 +139,47 @@ window.ascendraCharts = {
     const isOceano = Boolean(target.closest('.theme-oceano'));
     const isAmbar = Boolean(target.closest('.theme-ambar'));
     const isKintsugi = Boolean(target.closest('.theme-kintsugi'));
-    // Esta gráfica fija las etiquetas de sus barras en tinta oscura desde el
-    // servidor. En Oscuro sólo sus importes externos requieren tinta blanca;
-    // no cambiamos ejes, títulos, tooltips ni ninguna otra gráfica.
-    const isPersonalDailyRecovery = String(target.__ascendraBaseLayout?.title?.text || '')
-      .startsWith('Mi recuperación por día');
-    const useWhiteRecoveryAmounts = isDark && isPersonalDailyRecovery;
+    const personal = target.closest('.personal-chart-card');
+    const styles = getComputedStyle(target);
+    const status = {
+      'Esperando pago': styles.getPropertyValue('--promise-open').trim(),
+      Pagada: styles.getPropertyValue('--promise-paid').trim(),
+      'No pagó': styles.getPropertyValue('--promise-failed').trim(),
+      Robada: styles.getPropertyValue('--promise-stolen').trim(),
+      Duplicada: styles.getPropertyValue('--promise-duplicate').trim()
+    };
     const palette = isKintsugi ? {
-      status: { 'Esperando pago': '#d2a650', Pagada: '#6c96c3', 'No pagó': '#c77a69', Robada: '#998ec1', Duplicada: '#bea16a' },
       recovery: { '#1f9b72': '#6c96c3', '#c38d25': '#d2a650', '#c74857': '#c77a69', 'rgba(124,145,169,.48)': 'rgba(166, 167, 161, .42)' },
       recoveryFallback: ['#6c96c3', '#d2a650', '#b5b4ad', '#bea16a'],
       line: 'rgba(242, 232, 209, .62)',
       externalText: '#f1ede5',
       heatmap: [[0, '#202221'], [.26, '#4d4f4d'], [.55, '#668eb8'], [.77, '#c6a158'], [1, '#ecd187']]
     } : isAmbar ? {
-      status: { 'Esperando pago': '#dca45d', Pagada: '#d1a264', 'No pagó': '#c8776b', Robada: '#e1b360', Duplicada: '#b796c8' },
       recovery: { '#1f9b72': '#d1a264', '#c38d25': '#e1b360', '#c74857': '#c8776b', 'rgba(124,145,169,.48)': 'rgba(185, 139, 105, .43)' },
       line: 'rgba(255, 239, 214, .68)',
       externalText: '#fff3e2'
     } : isSierra ? {
-      status: { 'Esperando pago': '#6d9ed4', Pagada: '#67ad8d', 'No pagó': '#b97878', Robada: '#d2a449', Duplicada: '#9981be' },
       recovery: { '#1f9b72': '#67ad8d', '#c38d25': '#d2a449', '#c74857': '#b97878', 'rgba(124,145,169,.48)': 'rgba(119, 143, 132, .46)' },
       line: 'rgba(255,250,239,.70)',
       externalText: '#20362f'
     } : isPink ? {
-      status: { 'Esperando pago': '#99bbed', Pagada: '#8ecba7', 'No pagó': '#ae90dc', Robada: '#e2bd47', Duplicada: '#9c86cf' },
       recovery: { '#1f9b72': '#8ecba7', '#c38d25': '#e2bd47', '#c74857': '#ae90dc', 'rgba(124,145,169,.48)': 'rgba(161, 151, 180, .45)' },
       line: 'rgba(255,255,255,.72)',
       externalText: '#281735'
     } : isAurora ? {
-      status: { 'Esperando pago': '#7bbdf4', Pagada: '#65d9c1', 'No pagó': '#bf8bd7', Robada: '#9e97e5', Duplicada: '#89a5e2' },
       recovery: { '#1f9b72': '#65d9c1', '#c38d25': '#8da8f5', '#c74857': '#bf8bd7', 'rgba(124,145,169,.48)': 'rgba(130, 160, 198, .42)' },
       line: 'rgba(218,253,252,.64)',
       externalText: '#effdff'
     } : isOceano ? {
-      status: { 'Esperando pago': '#62bddd', Pagada: '#55c9b7', 'No pagó': '#6b93c5', Robada: '#78a8d1', Duplicada: '#789dd4' },
       recovery: { '#1f9b72': '#55c9b7', '#c38d25': '#4fa6cf', '#c74857': '#678bc3', 'rgba(124,145,169,.48)': 'rgba(120, 176, 195, .38)' },
       line: 'rgba(220,253,255,.62)',
       externalText: '#f0fdff'
+    } : personal ? {
+      recovery: { '#1f9b72': status.Pagada, '#c38d25': status.Robada, '#c74857': status['No pagó'] },
+      line: 'rgba(255,255,255,.62)',
+      externalText: isDark ? '#ffffff' : '#122138'
     } : null;
-    if (!palette) {
-      return useWhiteRecoveryAmounts
-        ? data.map(trace => trace?.type === 'bar' && trace.textposition === 'outside'
-          ? { ...trace, textfont: { ...(trace.textfont || {}), color: '#ffffff' } }
-          : trace)
-        : data;
-    }
+    if (!palette) return data;
     const normalizeColorKey = value => String(value ?? '').replace(/\s+/g, '').toLowerCase();
     const metallicRecoveryColor = (value, largest) => {
       const amount = Math.max(0, Number(value) || 0);
@@ -192,7 +189,7 @@ window.ascendraCharts = {
       if (ratio > .2) return '#b5b4ad';
       return amount > 0 ? '#bea16a' : 'rgba(166, 167, 161, .42)';
     };
-    return data.map(trace => {
+    return data.map((trace, index) => {
       if (trace?.type === 'heatmap' && palette.heatmap) {
         return {
           ...trace,
@@ -201,7 +198,7 @@ window.ascendraCharts = {
         };
       }
       if (trace?.type !== 'bar' || !trace.marker) return trace;
-      const statusColor = palette.status[trace.name];
+      const statusColor = status[trace.name];
       const recoveryValues = Array.isArray(trace.y) ? trace.y.map(value => Number(value) || 0) : [];
       const recoveryMaximum = Math.max(0, ...recoveryValues);
       const color = statusColor
@@ -213,6 +210,10 @@ window.ascendraCharts = {
             : trace.marker.color;
       return {
         ...trace,
+        ...(personal ? { constraintext: 'none' } : {}),
+        // Un grupo por estado deja que Plotly distribuya las cápsulas en
+        // varias filas sin alterar el orden de lectura de la barra apilada.
+        ...(personal && statusColor ? { legendgroup: trace.name, legendrank: -index } : {}),
         ...(trace.textposition === 'outside' ? { textfont: { ...(trace.textfont || {}), color: palette.externalText } } : {}),
         marker: { ...trace.marker, color, line: { ...(trace.marker.line || {}), color: palette.line } }
       };
@@ -240,6 +241,10 @@ window.ascendraCharts = {
   },
   dispose: id => {
     const target = document.getElementById(id);
+    if (target?.__personalRedraw) {
+      target.removeListener('plotly_afterplot', target.__personalRedraw);
+      target.__personalRedraw = null;
+    }
     target?.__ascendraClearHover?.();
     if (target?.__ascendraPlotlyClick && typeof target.removeListener === 'function') {
       target.removeListener('plotly_click', target.__ascendraPlotlyClick);
@@ -260,6 +265,132 @@ window.ascendraCharts = {
     if (target && window.Plotly) window.Plotly.purge(target);
   }
 };
+
+// Conserva el SVG y los eventos de Plotly. Los adornos se reconstruyen al
+// redimensionar el gráfico, cambiar de tema o alternar series en la leyenda.
+const personalCharts = {
+  layout(layout, target) {
+    const stacked = layout.barmode === 'stack';
+    const { xaxis, yaxis, legend, hoverlabel } = layout;
+    // Tras redimensionar, Plotly usa altura porcentual en sus contenedores.
+    target.style.height = layout.height + 'px';
+    return {
+      ...layout,
+      title: { text: '' },
+      font: { ...layout.font, family: getComputedStyle(target).fontFamily },
+      margin: { l: 30, r: 16, t: stacked ? 12 : 30, b: 38 },
+      bargap: .29,
+      barcornerradius: 10,
+      xaxis: { ...xaxis, showgrid: false, automargin: true, ticklen: 7, ticks: 'outside', tickcolor: 'transparent' },
+      yaxis: {
+        ...yaxis, automargin: true, title: { text: '' }, zerolinecolor: yaxis.gridcolor,
+        nticks: 6
+      },
+      legend: {
+        ...legend, y: 1.05, x: .5, xanchor: 'center', bgcolor: 'rgba(0,0,0,0)',
+        traceorder: 'grouped', tracegroupgap: 12,
+        font: { ...legend.font, size: 12 }
+      },
+      hoverlabel: { ...hoverlabel, align: 'left', font: { ...hoverlabel.font, size: 13 } }
+    };
+  },
+
+  decorate(target) {
+    if (!target.__personalRedraw) {
+      target.__personalRedraw = () => personalCharts.paint(target);
+      target.on('plotly_afterplot', target.__personalRedraw);
+    }
+    personalCharts.paint(target);
+
+    const week = target.__ascendraBaseLayout.title.text;
+    if (week !== target.__personalWeek && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      target.querySelector('.barlayer')?.animate(
+        [{ transform: 'scaleY(0)', opacity: .3 }, { transform: 'scaleY(1)', opacity: 1 }],
+        { duration: 420, easing: 'cubic-bezier(.22,.72,.3,1)' }
+      );
+    }
+    target.__personalWeek = week;
+  },
+
+  paint(target) {
+    const svg = target.querySelector('svg.main-svg');
+    if (!svg) return;
+    const create = name => document.createElementNS('http://www.w3.org/2000/svg', name);
+    const defs = create('defs');
+    defs.classList.add('personal-gradients');
+    const gradients = new Map();
+    const bars = Array.from(svg.querySelectorAll('.barlayer .point > path'), path => ({
+      path, box: path.getBBox(), label: path.parentNode.querySelector('.bartext')
+    }));
+    for (const { path, box, label } of bars) {
+      // Los segmentos vacíos no deben dejar rayas en el eje ni sobre otras barras.
+      const empty = box.height === 0;
+      path.style.visibility = empty ? 'hidden' : '';
+      if (empty) continue;
+      // Aprovecha el espacio entre columnas para los importes. Dentro de la
+      // barra, reserva sólo un píxel por lado para cifras de una sola promesa.
+      if (label?.textContent) {
+        const inside = label.classList.contains('bartext-inside');
+        const available = inside ? box.height - 2 : box.width * 1.32 / (label.textContent.length * .55);
+        label.style.fontSize = Math.min(12, Math.max(7, available)) + 'px';
+      }
+      const color = path.style.fill;
+      if (!color || color === 'none') continue;
+      let id = gradients.get(color);
+      if (!id) {
+        id = target.id + '-glass-' + gradients.size;
+        gradients.set(color, id);
+        const gradient = create('linearGradient');
+        gradient.id = id;
+        gradient.setAttribute('x2', '0');
+        gradient.setAttribute('y2', '1');
+        gradient.style.color = color;
+        for (const [offset, tint, amount] of [[0, 'white', 40], [.035, 'white', 14], [.38, '#0c2342', 8], [1, '#081a35', 28]]) {
+          const stop = create('stop');
+          stop.setAttribute('offset', offset);
+          stop.style.stopColor = `color-mix(in srgb, currentColor, ${tint} ${amount}%)`;
+          stop.setAttribute('stop-opacity', '.91');
+          gradient.append(stop);
+        }
+        defs.append(gradient);
+      }
+      path.classList.add('glass-bar');
+      path.style.setProperty('--bar-color', color);
+      path.style.setProperty('--bar-fill', `url("#${id}") ${color}`);
+    }
+    svg.querySelector('.personal-gradients')?.remove();
+    svg.append(defs);
+  }
+};
+
+// El importe definitivo permanece en el DOM para Blazor y para copiarlo.
+customElements.define('ascendra-counter', class extends HTMLElement {
+  connectedCallback() {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    this.frame = requestAnimationFrame(start => {
+      const label = this.textContent.trim();
+      const currency = label.startsWith('$');
+      const value = Number(label.replace(/[$,]/g, ''));
+      if (!Number.isFinite(value) || value <= 0) return;
+      const format = new Intl.NumberFormat('es-MX', currency ? { style: 'currency', currency: 'MXN' } : {});
+      const update = now => {
+        const t = (now - start) / 380;
+        if (t >= 1 || label !== this.textContent.trim()) {
+          delete this.dataset.frame;
+          return;
+        }
+        const amount = value * (1 - (1 - t) ** 3);
+        this.dataset.frame = format.format(currency ? amount : Math.floor(amount));
+        this.frame = requestAnimationFrame(update);
+      };
+      update(start);
+    });
+  }
+  disconnectedCallback() {
+    cancelAnimationFrame(this.frame);
+    delete this.dataset.frame;
+  }
+});
 
 window.ascendraClipboard = {
   copy: async text => {

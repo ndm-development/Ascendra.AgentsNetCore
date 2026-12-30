@@ -58,17 +58,20 @@ else
 {
     @if (!isClientHistoryView)
     {
-    <section class="weekly-pulse glass-card">
+    var progressPercent = (pulse.Progress * 100).ToString("0.##", CultureInfo.InvariantCulture);
+    <section class="weekly-pulse glass-card" @key="_week">
         <div class="weekly-pulse__recovery">
             <p class="eyebrow">MI AVANCE SEMANAL</p>
-            <div class="weekly-pulse__amount">@DashboardQueries.Currency(pulse.Recovery)<span>recuperados</span></div>
+            <div class="weekly-pulse__amount"><ascendra-counter>@DashboardQueries.Currency(pulse.Recovery)</ascendra-counter><span>recuperados</span></div>
         </div>
         <div class="weekly-pulse__bonus">
-        <div class="weekly-pulse__bonus-heading">
-                <div><p class="eyebrow">BONO ESTIMADO</p><strong>@DashboardQueries.Currency(pulse.EstimatedBonus)</strong></div>
+            <div class="weekly-pulse__bonus-heading">
+                <div><p class="eyebrow">BONO ESTIMADO</p><strong><ascendra-counter>@DashboardQueries.Currency(pulse.EstimatedBonus)</ascendra-counter></strong></div>
                 <span class="tier-badge">@pulse.TierLabel</span>
             </div>
-            <div class="progress-track" aria-label="Avance al siguiente nivel de bono" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@Math.Round(pulse.Progress * 100)" role="progressbar"><span style="@($"width: {pulse.Progress:P0}")"></span></div>
+            <div class="progress-track" aria-label="Avance al siguiente nivel de bono" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@progressPercent" role="progressbar">
+                <span style="width:@(progressPercent)%"></span>
+            </div>
             @if (pulse.RemainingToNextTier is null)
             {
                 <p class="weekly-pulse__note">Alcanzaste el nivel máximo de la escala vigente.</p>
@@ -97,7 +100,7 @@ else
                     var relativePulse = rankingLeader > 0m
                         ? Math.Max(8d, Math.Round((double)(rank.Recovery / rankingLeader * 100m)))
                         : 0d;
-                    <li class="agent-ranking__row @(rank.IsCurrentUser ? "agent-ranking__row--current" : null)" style="@($"--rank-pulse: {relativePulse:F0}%")" aria-label="Posición @rank.Position: @rank.Agent, @DashboardQueries.Currency(rank.Recovery). Pulso de cobro: {relativePulse:F0}% respecto al primer lugar.">
+                    <li class="agent-ranking__row @(rank.IsCurrentUser ? "agent-ranking__row--current" : null)" data-position="@rank.Position" style="@($"--rank-pulse: {relativePulse:F0}%")" aria-label="Posición @rank.Position: @rank.Agent, @DashboardQueries.Currency(rank.Recovery). Pulso de cobro: @(relativePulse.ToString("F0"))% respecto al primer lugar.">
                         <span class="agent-ranking__position">@rank.Position</span>
                         <div class="agent-ranking__detail">
                             <span class="agent-ranking__name">@rank.Agent @if (rank.IsCurrentUser) { <small>Tú</small> }</span>
@@ -111,7 +114,13 @@ else
     }
 
     <section class="chart-card glass-card personal-chart-card">
-        <div class="result-heading collection-chart-heading"><div><h1>Mi recuperación</h1></div><div class="collection-export-actions"><a class="app-download" href="@paymentExportUrl" download title="Descargar los pagos de la semana seleccionada en Excel" aria-label="Descargar pagos"><span class="app-download__icon" aria-hidden="true">↓</span></a><button type="button" class="secondary-button" @onclick="ClearFilters">Limpiar filtros</button></div></div>
+        <div class="result-heading collection-chart-heading">
+            <div class="personal-chart-title"><h1>Mi recuperación por día</h1><span>Semana @_week</span></div>
+            <div class="collection-export-actions">
+                <a class="app-download" href="@paymentExportUrl" download title="Descargar los pagos de la semana seleccionada en Excel" aria-label="Descargar pagos"><span class="app-download__icon" aria-hidden="true">↓</span></a>
+                <button type="button" class="secondary-button" @onclick="ClearFilters">Limpiar filtros</button>
+            </div>
+        </div>
         <PlotlyChart Id="personal-recovery" Model="PersonalRecoveryChart(scope)" AccessibleLabel="Mi recuperación por día" OnPointSelected="SelectRecoveryDay" />
     </section>
     }

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Ascendra.Agents.Web.Domain;
 using Ascendra.Agents.Web.Services;
 
@@ -41,6 +42,47 @@ public sealed class DashboardQueriesTests
                 Assert.Equal(49, payment.Week);
                 Assert.Equal(200m, payment.Recovery);
             });
+    }
+
+    [Fact]
+    public void PersonalRecovery_UsesWeeklyAmountsForProgressAndHorizontalLabels()
+    {
+        var queries = new DashboardQueries(null!, new DashboardSession());
+        var scope = new ScopedOperations(
+        [
+            Payment("a", new DateOnly(2026, 12, 28), 53, 7378m),
+            Payment("b", new DateOnly(2026, 12, 29), 53, 2502m),
+            Payment("c", new DateOnly(2026, 12, 22), 52, 12000m)
+        ], [], [], [52, 53]);
+
+        var pulse = queries.WeeklyPulse(scope, 53);
+        var series = JsonSerializer.SerializeToElement(queries.DailyRecoveryChart(scope, 53, true).Data)[0];
+
+        Assert.Equal(.494, pulse.Progress, 4);
+        Assert.Equal(0, series.GetProperty("textangle").GetInt32());
+        Assert.Equal(pulse.Recovery, series.GetProperty("y").EnumerateArray().Sum(value => value.GetDecimal()));
+    }
+
+    [Fact]
+    public void PersonalPromises_KeepSingleCountsHorizontalAndUseOnlyEligibleRecordsForCompliance()
+    {
+        var queries = new DashboardQueries(null!, new DashboardSession());
+        var date = new DateOnly(2026, 12, 28);
+        PromiseRecord[] promises = [
+            Promise("a", date, 100m, "Activa"),
+            Promise("b", date, 100m, "Incumplida"),
+            Promise("c", date, 100m, "Duplicada")
+        ];
+
+        var summary = queries.PersonalPromiseSummary(promises, 53);
+        var series = JsonSerializer.SerializeToElement(queries.PromiseStatusChart(promises, 53).Data);
+
+        Assert.Equal(.5m, summary.Rate);
+        Assert.Contains("una promesa sin pago", summary.Focus);
+        Assert.All(series.EnumerateArray(), trace => Assert.Equal(0, trace.GetProperty("textangle").GetInt32()));
+        var paid = series.EnumerateArray().Single(trace => trace.GetProperty("name").GetString() == "Pagada");
+        Assert.Equal("1", paid.GetProperty("text")[0].GetString());
+        Assert.Equal("", paid.GetProperty("text")[1].GetString());
     }
 
     [Fact]
