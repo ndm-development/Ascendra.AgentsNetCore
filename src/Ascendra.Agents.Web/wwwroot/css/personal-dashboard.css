@@ -58,21 +58,10 @@
 
 .weekly-pulse__recovery {
   align-self: center;
-  position: relative;
-  isolation: isolate;
-}
-.weekly-pulse__recovery::before {
-  content: "";
-  position: absolute;
-  inset: -40px 0 -40px -55px;
-  z-index: -1;
-  pointer-events: none;
-  background: radial-gradient(ellipse at 30% 50%, color-mix(in srgb, var(--accent) 15%, transparent), transparent 68%);
 }
 .weekly-pulse__amount {
   flex-wrap: wrap;
   font-variant-numeric: tabular-nums;
-  text-shadow: 0 4px 16px color-mix(in srgb, var(--accent) 21%, transparent);
 }
 .weekly-pulse__bonus-heading { align-items: center; flex-wrap: wrap; gap: 8px; }
 .weekly-pulse .tier-badge {
