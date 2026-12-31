@@ -1,6 +1,9 @@
 @page "/usuarios"
 @attribute [Authorize(Roles = OperationalPermissions.DirectoryManagementRoles)]
+@implements IDisposable
 @inject AgentDirectoryService DirectoryService
+@inject IAgentAppearanceRepository Appearances
+@inject AppearancePreferences Preferences
 @inject AgentCredentialService CredentialService
 @inject AgentRestDayService RestDayService
 @inject Microsoft.Extensions.Options.IOptions<AgentDirectoryOptions> DirectoryOptions
@@ -49,6 +52,22 @@
                         <div class="field"><label for="person-alias">Nombre visible o alias</label><input id="person-alias" @bind="Editor.DisplayAlias" @bind:event="oninput" disabled="@Busy" /></div>
                         <div class="field"><label for="person-role">Rol</label><select id="person-role" @bind="Editor.Role" disabled="@Busy">@foreach (var role in AgentDirectoryRules.Roles) { <option value="@role">@role</option> }</select></div>
                         <div class="field"><label for="person-active">Estado</label><select id="person-active" @bind="Editor.State" disabled="@Busy"><option value="Activo">Activo</option><option value="Inactivo">Inactivo</option></select></div>
+                        <div class="field">
+                            <label for="person-appearance">Apariencia</label>
+                            <div class="directory-appearance">
+                                <span class="appearance-swatch appearance-swatch--@(AppearanceOption.For(Editor.Appearance ?? AppearanceMode.Light).Key)" aria-hidden="true"></span>
+                                <select id="person-appearance" @bind="Editor.Appearance" disabled="@Busy">
+                                    @if (Editor.OriginalAppearance is null)
+                                    {
+                                        <option value="" disabled>Claro (predeterminado)</option>
+                                    }
+                                    @foreach (var option in AppearanceOption.All)
+                                    {
+                                        <option value="@option.Mode">@option.Label</option>
+                                    }
+                                </select>
+                            </div>
+                        </div>
                     </div>
                     <p>Las personas inactivas conservan su historial. La contraseña existente nunca se muestra; captura una nueva sólo si necesitas reemplazarla.</p>
                     <div class="directory-actions">
@@ -64,10 +83,16 @@
                 </div>
                 <div class="field"><label for="directory-search">Buscar por ID, nombre o usuario</label><input id="directory-search" @bind="Search" @bind:event="oninput" /></div>
                 <div class="directory-table"><table>
-                    <thead><tr><th>ID</th><th>Nombre completo</th><th>Usuario</th><th>Rol</th><th>Estado</th><th>Acción</th></tr></thead>
+                    <thead><tr><th>ID</th><th>Nombre completo</th><th>Usuario</th><th>Rol</th><th>Estado</th><th>Apariencia</th><th>Acción</th></tr></thead>
                     <tbody>@foreach (var person in VisibleRows)
                     {
+                        var preference = AppearanceById.GetValueOrDefault(person.Id);
+                        var option = AppearanceOption.For(preference?.Mode ?? AppearanceMode.Light);
                         <tr><td>@person.Id</td><td>@person.DisplayName</td><td>@person.Username</td><td>@person.Role</td><td>@(person.IsActive ? "Activo" : "Inactivo")</td>
+                            <td><div class="directory-appearance">
+                                <span class="appearance-swatch appearance-swatch--@option.Key" aria-hidden="true"></span>
+                                <span>@option.Label@if (preference is null) { <small>Predeterminado</small> }</span>
+                            </div></td>
                             <td><button type="button" class="secondary-button" @onclick="() => Edit(person)" disabled="@Busy" aria-label="@($"Editar {person.DisplayName}")">Editar</button></td></tr>
                     }</tbody>
                 </table></div>
@@ -134,6 +159,7 @@
 
 @code {
     private IReadOnlyList<AgentDirectoryRecord> Rows = [];
+    private Dictionary<string, AgentAppearance> AppearanceById = new(StringComparer.OrdinalIgnoreCase);
     private IReadOnlyList<AgentRestDayAssignment> RestDays = [];
     private PersonEditor? Editor;
     private string ActorId = string.Empty;
@@ -169,8 +195,18 @@
         if (!DirectoryOptions.Value.UsePostgres) return;
         var state = await Authentication.GetAuthenticationStateAsync();
         ActorId = state.User.FindFirst(Ascendra.Agents.Web.Auth.AgentClaimTypes.AgentId)?.Value ?? string.Empty;
+        Preferences.Changed += UpdateOwnAppearance;
         await ReloadAsync();
     }
+
+    private void UpdateOwnAppearance()
+    {
+        if (Preferences.Saved is not { } saved) return;
+        AppearanceById[ActorId] = saved;
+        StateHasChanged();
+    }
+
+    public void Dispose() => Preferences.Changed -= UpdateOwnAppearance;
 
     private async Task ReloadAsync()
     {
@@ -179,7 +215,9 @@
         Error = null;
         try
         {
-            Rows = (await DirectoryService.GetForManagementAsync(ActorId)).Directory;
+            var directory = await DirectoryService.GetForManagementAsync(ActorId);
+            AppearanceById = new(await Appearances.ReadForManagementAsync(ActorId), StringComparer.OrdinalIgnoreCase);
+            Rows = directory.Directory;
             RestDays = await RestDayService.GetForManagementAsync(ActorId);
         }
         catch (InvalidOperationException exception) { Rows = []; RestDays = []; Error = exception.Message; }
@@ -188,7 +226,11 @@
         finally { Busy = false; }
     }
 
-    private void Edit(AgentDirectoryRecord person) { Editor = PersonEditor.From(person); Error = Success = null; }
+    private void Edit(AgentDirectoryRecord person)
+    {
+        Editor = PersonEditor.From(person, AppearanceById.GetValueOrDefault(person.Id));
+        Error = Success = null;
+    }
     private void NewPerson() { Editor = new(); Error = Success = null; }
     private void CancelEdit() { Editor = null; ConfirmSave = false; Error = null; }
     private void CancelConfirmation() { ConfirmSave = false; Error = null; }
@@ -232,15 +274,24 @@
         Error = null;
         try
         {
-            var password = Editor.Password;
-            var saved = await DirectoryService.SaveAsync(Editor.ToRecord(), ActorId, Editor.Revision);
+            var editor = Editor;
+            var password = editor.Password;
+            var change = editor.AppearanceChange;
+            var saved = await DirectoryService.SaveAsync(editor.ToRecord(), ActorId, editor.Revision, change);
+            if (change is not null)
+            {
+                var preference = change with { Revision = change.Revision + 1 };
+                AppearanceById[saved.Id] = preference;
+                await Preferences.ApplyManagementChangeAsync(saved.Id, preference);
+            }
             if (!string.IsNullOrWhiteSpace(password))
                 await CredentialService.SetPasswordAsync(saved.Id, password, ActorId);
             Rows = Rows.Where(person => person.Id != saved.Id).Append(saved).OrderBy(person => person.DisplayName).ToArray();
             Editor = null;
             ConfirmSave = false;
-            Success = "Los cambios quedaron guardados con su historial.";
-            await Snapshots.RefreshAsync();
+            Success = change is null ? "Los cambios quedaron guardados con su historial."
+                : "Apariencia guardada. Se aplicará al iniciar sesión o recargar la página.";
+            if (saved.Revision != editor.Revision) await Snapshots.RefreshAsync();
             if (saved.Id == ActorId && (!saved.IsActive || !OperationalPermissions.CanManageDirectory(saved.Role))) Navigation.NavigateTo("/login", forceLoad: true);
         }
         catch (InvalidOperationException exception) { Error = exception.Message; }
@@ -303,12 +354,17 @@
         public string DisplayAlias { get; set; } = string.Empty;
         public string Username { get; set; } = string.Empty;
         public string Password { get; set; } = string.Empty;
+        public AppearanceMode? Appearance { get; set; }
+        public AgentAppearance? OriginalAppearance { get; init; }
+        public AgentAppearance? AppearanceChange => Appearance is { } mode && mode != OriginalAppearance?.Mode
+            ? new AgentAppearance(mode, OriginalAppearance?.Revision ?? 0) : null;
         public string Role { get; set; } = "Agente";
         public bool IsActive { get; set; } = true;
         public string State { get => IsActive ? "Activo" : "Inactivo"; set => IsActive = value == "Activo"; }
         public long Revision { get; set; }
         public AgentDirectoryRecord ToRecord() => new(Id, FirstName, PaternalSurname, MaternalSurname, DisplayAlias, Username, Role, IsActive, Revision);
-        public static PersonEditor From(AgentDirectoryRecord person) => new() { Id = person.Id, FirstName = person.FirstName,
+        public static PersonEditor From(AgentDirectoryRecord person, AgentAppearance? preference) => new() {
+            OriginalAppearance = preference, Appearance = preference?.Mode, Id = person.Id, FirstName = person.FirstName,
             PaternalSurname = person.PaternalSurname, MaternalSurname = person.MaternalSurname, DisplayAlias = person.DisplayAlias,
             Username = person.Username, Role = person.Role, IsActive = person.IsActive, Revision = person.Revision };
     }

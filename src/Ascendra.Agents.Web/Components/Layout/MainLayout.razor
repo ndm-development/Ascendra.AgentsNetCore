@@ -1,6 +1,8 @@
 @inherits LayoutComponentBase
 @implements IAsyncDisposable
 @inject DashboardSession Session
+@inject AuthenticationStateProvider Authentication
+@inject AppearancePreferences Preferences
 @inject ExcelSnapshotStore SnapshotStore
 @inject NavigationManager Navigation
 @inject OperationalAssetUrls AssetUrls
@@ -140,7 +142,7 @@
                         }
                     </div>
                     <div class="appearance-control" @onclick:stopPropagation="true">
-                        <button type="button" class="theme-button appearance-trigger" @onclick="ToggleAppearanceMenu" @onclick:stopPropagation="true" aria-haspopup="menu" aria-expanded="@IsAppearanceMenuOpen">
+                        <button type="button" class="theme-button appearance-trigger" disabled="@(!AppearanceReady || Preferences.Busy)" @onclick="ToggleAppearanceMenu" @onclick:stopPropagation="true" aria-haspopup="menu" aria-expanded="@IsAppearanceMenuOpen">
                             <span class="appearance-trigger__glow" aria-hidden="true"></span>
                             Apariencia
                             <span class="appearance-trigger__chevron" aria-hidden="true">⌄</span>
@@ -148,30 +150,15 @@
                         @if (IsAppearanceMenuOpen)
                         {
                             <div class="appearance-menu glass-card" role="menu" aria-label="Selecciona una apariencia">
-                                <button type="button" class="@AppearanceOptionClass(AppearanceMode.Light)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Light)" @onclick="() => SelectAppearanceAsync(AppearanceMode.Light)">
-                                    <span class="appearance-swatch appearance-swatch--light" aria-hidden="true"></span><span><strong>Claro</strong><small>Vidrio luminoso</small></span><span class="appearance-check" aria-hidden="true">✓</span>
-                                </button>
-                                <button type="button" class="@AppearanceOptionClass(AppearanceMode.Dark)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Dark)" @onclick="() => SelectAppearanceAsync(AppearanceMode.Dark)">
-                                    <span class="appearance-swatch appearance-swatch--dark" aria-hidden="true"></span><span><strong>Oscuro</strong><small>Vidrio nocturno</small></span><span class="appearance-check" aria-hidden="true">✓</span>
-                                </button>
-                                <button type="button" class="@AppearanceOptionClass(AppearanceMode.Pink)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Pink)" @onclick="() => SelectAppearanceAsync(AppearanceMode.Pink)">
-                                    <span class="appearance-swatch appearance-swatch--pink" aria-hidden="true"></span><span><strong>Pink</strong><small>Vidrio editorial</small></span><span class="appearance-check" aria-hidden="true">✓</span>
-                                </button>
-                                <button type="button" class="@AppearanceOptionClass(AppearanceMode.Sierra)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Sierra)" @onclick="() => SelectAppearanceAsync(AppearanceMode.Sierra)">
-                                    <span class="appearance-swatch appearance-swatch--sierra" aria-hidden="true"></span><span><strong>Sierra</strong><small>Vidrio mineral</small></span><span class="appearance-check" aria-hidden="true">✓</span>
-                                </button>
-                                <button type="button" class="@AppearanceOptionClass(AppearanceMode.Aurora)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Aurora)" @onclick="() => SelectAppearanceAsync(AppearanceMode.Aurora)">
-                                    <span class="appearance-swatch appearance-swatch--aurora" aria-hidden="true"></span><span><strong>Aurora</strong><small>Vidrio polar</small></span><span class="appearance-check" aria-hidden="true">✓</span>
-                                </button>
-                                <button type="button" class="@AppearanceOptionClass(AppearanceMode.Oceano)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Oceano)" @onclick="() => SelectAppearanceAsync(AppearanceMode.Oceano)">
-                                    <span class="appearance-swatch appearance-swatch--oceano" aria-hidden="true"></span><span><strong>Océano</strong><small>Vidrio abisal</small></span><span class="appearance-check" aria-hidden="true">✓</span>
-                                </button>
-                                <button type="button" class="@AppearanceOptionClass(AppearanceMode.Ambar)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Ambar)" @onclick="() => SelectAppearanceAsync(AppearanceMode.Ambar)">
-                                    <span class="appearance-swatch appearance-swatch--ambar" aria-hidden="true"></span><span><strong>Ámbar</strong><small>Vidrio dorado</small></span><span class="appearance-check" aria-hidden="true">✓</span>
-                                </button>
-                                <button type="button" class="@AppearanceOptionClass(AppearanceMode.Kintsugi)" role="menuitemradio" aria-checked="@(Appearance == AppearanceMode.Kintsugi)" @onclick="() => SelectAppearanceAsync(AppearanceMode.Kintsugi)">
-                                    <span class="appearance-swatch appearance-swatch--kintsugi" aria-hidden="true"></span><span><strong>Kintsugi</strong><small>Oro reparado</small></span><span class="appearance-check" aria-hidden="true">✓</span>
-                                </button>
+                                @foreach (var option in AppearanceOption.All)
+                                {
+                                    <button type="button" class="@AppearanceOptionClass(option.Mode)" role="menuitemradio"
+                                            aria-checked="@(Appearance == option.Mode)" @onclick="() => SelectAppearanceAsync(option.Mode)">
+                                        <span class="appearance-swatch appearance-swatch--@option.Key" aria-hidden="true"></span>
+                                        <span><strong>@option.Label</strong><small>@option.Description</small></span>
+                                        <span class="appearance-check" aria-hidden="true">✓</span>
+                                    </button>
+                                }
                             </div>
                         }
                     </div>
@@ -465,6 +452,13 @@
                     </aside>
                 }
 
+                @if (Preferences.Warning is not null)
+                {
+                    <aside class="data-warning glass-card" role="status">
+                        <strong>Apariencia</strong>
+                        <span>@Preferences.Warning</span>
+                    </aside>
+                }
                 @Body
             </main>
         </div>
@@ -472,7 +466,9 @@
 </AuthorizeView>
 
 @code {
-    private AppearanceMode Appearance { get; set; } = AppearanceMode.Light;
+    private AppearanceMode Appearance => Preferences.Mode;
+    private bool AppearanceReady;
+    private Task AppearanceLoad = Task.CompletedTask;
     private bool IsSideNavigationCollapsed { get; set; }
     private bool IsStatisticsSection
     {
@@ -545,24 +541,31 @@
     // cliente interactivo.
     private bool SessionTrackingStarted { get; set; }
 
-    protected override void OnInitialized() => SnapshotStore.Changed += HandleSnapshotChanged;
+    protected override Task OnInitializedAsync()
+    {
+        SnapshotStore.Changed += HandleSnapshotChanged;
+        Preferences.Changed += HandleAppearanceChanged;
+        return AppearanceLoad = LoadAppearanceAsync();
+    }
+
+    private async Task LoadAppearanceAsync()
+    {
+        var state = await Authentication.GetAuthenticationStateAsync();
+        await Preferences.LoadAsync(state.User);
+    }
+
+    private void HandleAppearanceChanged()
+    {
+        RefreshChartsAfterRender = true;
+        _ = InvokeAsync(StateHasChanged);
+    }
 
     private void HandleSnapshotChanged() => _ = InvokeAsync(() =>
     {
         if (!IsDisposed) StateHasChanged();
     });
 
-    private string ThemeClass => Appearance switch
-    {
-        AppearanceMode.Dark => "theme-dark",
-        AppearanceMode.Pink => "theme-pink",
-        AppearanceMode.Sierra => "theme-sierra",
-        AppearanceMode.Aurora => "theme-aurora",
-        AppearanceMode.Oceano => "theme-oceano",
-        AppearanceMode.Ambar => "theme-ambar",
-        AppearanceMode.Kintsugi => "theme-kintsugi",
-        _ => "theme-light",
-    };
+    private string ThemeClass => $"theme-{AppearanceOption.For(Appearance).Key}";
     private string BackgroundAssetVariables => $"--ascendra-day-background: url('{AssetUrls.Url("leaves-day-bg.jpg")}'); --ascendra-night-background: url('{AssetUrls.Url("galaxy-bg.jpg")}'); --ascendra-pink-background: url('{AssetUrls.Url("pink-bg.jpg")}'); --ascendra-rock-background: url('{AssetUrls.Url("rock-bg.jpg")}'); --ascendra-aurora-background: url('{AssetUrls.Url("aurora-bg.jpg")}'); --ascendra-oceano-background: url('{AssetUrls.Url("oceano-bg.jpg")}'); --ascendra-ambar-background: url('{AssetUrls.Url("ambar.jpg")}'); --ascendra-kintsugi-background: url('{AssetUrls.Url("kintsugi.jpg")}');";
     private string NavigationPreferenceUser => Session.User?.Username ?? string.Empty;
 
@@ -590,18 +593,8 @@
     }
     private async Task SelectAppearanceAsync(AppearanceMode appearance)
     {
-        var changed = Appearance != appearance;
-        Appearance = appearance;
         IsAppearanceMenuOpen = false;
-        try
-        {
-            await JS.InvokeVoidAsync("ascendraAppearance.save", NavigationPreferenceUser, appearance.ToString());
-        }
-        catch (JSDisconnectedException)
-        {
-            // La apariencia actual se conserva aunque el circuito se cierre.
-        }
-        if (changed) RefreshChartsAfterRender = true;
+        await Preferences.SelectAsync(appearance);
     }
     private string AppearanceOptionClass(AppearanceMode appearance) =>
         Appearance == appearance ? "appearance-option appearance-option--selected" : "appearance-option";
@@ -1200,17 +1193,15 @@
             try
             {
                 IsSideNavigationCollapsed = await JS.InvokeAsync<bool>("ascendraNavigation.loadCollapsed", NavigationPreferenceUser);
-                var storedAppearance = await JS.InvokeAsync<string?>("ascendraAppearance.load", NavigationPreferenceUser);
-                if (Enum.TryParse<AppearanceMode>(storedAppearance, true, out var savedAppearance))
-                {
-                    Appearance = savedAppearance;
-                    RefreshChartsAfterRender = true;
-                }
+                await AppearanceLoad;
+                await Preferences.RestoreBrowserAsync();
             }
             catch (JSDisconnectedException)
             {
                 // El menú inicia expandido si el navegador se desconecta durante el arranque.
             }
+            AppearanceReady = true;
+            if (!IsDisposed) StateHasChanged();
             StartReminderPolling();
             // Recordatorios y descanso son datos auxiliares: no deben bloquear
             // la primera pintura de la aplicación. Se hidratan después de que
@@ -1289,6 +1280,7 @@
     {
         IsDisposed = true;
         SnapshotStore.Changed -= HandleSnapshotChanged;
+        Preferences.Changed -= HandleAppearanceChanged;
         if (ReminderPollingCancellation is not null)
         {
             ReminderPollingCancellation.Cancel();
@@ -1321,6 +1313,5 @@
 
     private sealed record PersistedChatReadState(bool HasState, string[] Ids);
 
-    private enum AppearanceMode { Light, Dark, Pink, Sierra, Aurora, Oceano, Ambar, Kintsugi }
     private enum ChatMode { General, Private, Monitor }
 }
