@@ -20,7 +20,8 @@ public sealed class DirectoryAccessTests
     {
         await using var test = await TestDatabase.CreateAsync();
         using var host = new DirectoryTestHost(test.Service, postgres: true);
-        var source = new StaticHeadcountDirectorySource(new HeadcountImport(TestDatabase.Roster, "headcount-current", []));
+        var roster = TestDatabase.Roster.Where(person => person.Id is "M" or "I").ToArray();
+        var source = new StaticHeadcountDirectorySource(new HeadcountImport(roster, "headcount-current", []));
         var bootstrap = new AgentDirectoryBootstrapService(test.Repository, test.Service, source,
             host.DirectoryOptions, NullLogger<AgentDirectoryBootstrapService>.Instance);
         await bootstrap.StartAsync(default);
@@ -67,12 +68,15 @@ public sealed class DirectoryAccessTests
     {
         await using var test = await TestDatabase.CreateAsync();
         await test.Service.SeedIfEmptyAsync(TestDatabase.Roster, "source");
-        using var host = new DirectoryTestHost(test.Service, postgres: true);
+        using var host = new DirectoryTestHost(test.Service, postgres: true, database: test.Database);
         await host.Snapshots.RefreshAsync();
-        Assert.NotNull(await host.Authenticator.AuthenticateAsync(" M ", "test-only"));
+        var user = await host.Authenticator.AuthenticateAsync(" M ", "test-only");
+        Assert.NotNull(user);
         Assert.Null(await host.Authenticator.AuthenticateAsync("m", "incorrect"));
         Assert.Null(await host.Authenticator.AuthenticateAsync("i", "test-only"));
         var session = Principal("M", "m", "Gerente");
+        ((ClaimsIdentity)session.Identity!).AddClaim(new Claim(AgentClaimTypes.SessionId,
+            await host.Authenticator.StartSessionAsync(user)));
         Assert.True(await host.Authenticator.IsSessionCurrentAsync(session));
         Assert.False(await host.Authenticator.IsSessionCurrentAsync(Principal("A", "m", "Gerente")));
         var manager = (await test.Service.GetAsync()).Directory.Single(row => row.Id == "M");
@@ -145,7 +149,7 @@ public sealed class DirectoryAccessTests
             return Task.FromResult(TestDatabase.Roster);
         }
         public Task<bool> SeedIfEmptyAsync(IReadOnlyList<AgentDirectoryRecord> directory, string fingerprint, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<AgentDirectoryRecord> SaveAsync(AgentDirectoryRecord agent, string editorId, long expectedRevision, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<AgentDirectoryRecord> SaveAsync(AgentDirectoryRecord agent, string editorId, long expectedRevision, AgentAppearance? appearance = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class StaticHeadcountDirectorySource(HeadcountImport import) : IHeadcountDirectorySource
@@ -170,7 +174,7 @@ internal sealed class DirectoryTestHost : IDisposable
     public ExcelSnapshotStore Snapshots { get; }
     public AgentAuthenticator Authenticator { get; }
 
-    public DirectoryTestHost(AgentDirectoryService service, bool postgres)
+    public DirectoryTestHost(AgentDirectoryService service, bool postgres, PostgresDatabase? database = null)
     {
         Environment = new TestEnvironment { ContentRootPath = Path.Combine(Path.GetTempPath(), $"ascendra-directory-{Guid.NewGuid():N}") };
         Directory.CreateDirectory(Environment.ContentRootPath);
@@ -182,7 +186,7 @@ internal sealed class DirectoryTestHost : IDisposable
         System.Environment.SetEnvironmentVariable(_credentialsVariable, "{\"m\":\"test-only\",\"i\":\"test-only\"}");
         Authenticator = new(Snapshots, service, DirectoryOptions,
             new StaticOptions<SecurityOptions>(new() { CredentialsEnvironmentVariable = _credentialsVariable }),
-            Environment, NullLogger<AgentAuthenticator>.Instance);
+            Environment, NullLogger<AgentAuthenticator>.Instance, database: database);
     }
 
     public void Dispose()

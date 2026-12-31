@@ -61,7 +61,7 @@ public sealed class PostgresAgentDirectoryRepository(PostgresDatabase database) 
     }
 
     public async Task<AgentDirectoryRecord> SaveAsync(AgentDirectoryRecord agent, string editorId,
-        long expectedRevision, CancellationToken cancellationToken = default)
+        long expectedRevision, AgentAppearance? appearance = null, CancellationToken cancellationToken = default)
     {
         await using var connection = await database.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
@@ -89,12 +89,26 @@ public sealed class PostgresAgentDirectoryRepository(PostgresDatabase database) 
             AddParameters(insert.Parameters, created);
             insert.Parameters.AddWithValue("editor", actor!.Id);
             await insert.ExecuteNonQueryAsync(cancellationToken);
+            if (appearance is not null)
+                await PostgresAgentAppearanceRepository.SaveForManagementAsync(
+                    connection, transaction, created.Id, actor.Id, appearance, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return created;
         }
         if (previous is null) throw new InvalidOperationException("La persona ya no existe en el padrón.");
         if (previous.Revision != expectedRevision)
             throw new InvalidOperationException("La persona cambió mientras la editabas. Recarga el padrón.");
+        if (appearance is not null)
+        {
+            await PostgresAgentAppearanceRepository.SaveForManagementAsync(
+                connection, transaction, previous.Id, actor!.Id, appearance, cancellationToken);
+            // Cambiar solo el tema no modifica el padrón ni invalida el corte operativo.
+            if (previous == agent)
+            {
+                await transaction.CommitAsync(cancellationToken);
+                return previous;
+            }
+        }
         var proposed = agent with { Id = previous.Id, Revision = previous.Revision + 1 };
         var validated = AgentDirectoryRules.Validate(current.Select(item => item.Id == previous.Id ? proposed : item));
         proposed = validated.Single(item => item.Id == previous.Id);

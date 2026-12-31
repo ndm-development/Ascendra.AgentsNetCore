@@ -16,7 +16,7 @@ public interface IAgentDirectoryRepository
         CancellationToken cancellationToken = default);
     // Implementations must check actor permissions and expected revision in the write transaction.
     Task<AgentDirectoryRecord> SaveAsync(AgentDirectoryRecord agent, string editorId,
-        long expectedRevision, CancellationToken cancellationToken = default);
+        long expectedRevision, AgentAppearance? appearance = null, CancellationToken cancellationToken = default);
 }
 
 public sealed class AgentDirectoryService(IAgentDirectoryRepository repository)
@@ -57,10 +57,10 @@ public sealed class AgentDirectoryService(IAgentDirectoryRepository repository)
     }
 
     public Task<AgentDirectoryRecord> SaveAsync(AgentDirectoryRecord agent, string editorId,
-        long expectedRevision, CancellationToken cancellationToken = default)
+        long expectedRevision, AgentAppearance? appearance = null, CancellationToken cancellationToken = default)
     {
         if (expectedRevision < 0) throw new InvalidOperationException("Recarga el padrón antes de editar.");
         var validated = AgentDirectoryRules.Validate([agent]).Single();
-        return repository.SaveAsync(validated, IdentityNormalization.AgentId(editorId), expectedRevision, cancellationToken);
+        return repository.SaveAsync(validated, IdentityNormalization.AgentId(editorId), expectedRevision, appearance, cancellationToken);
     }
 }

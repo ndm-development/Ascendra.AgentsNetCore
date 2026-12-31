@@ -961,5 +961,15 @@ public static class DatabaseMigrations
                 ON call_dispositions
                     (lower(btrim(agent_id)), recorded_at, upper(btrim(client_id)));
             """),
+        new("2026-12-31-01-agent-appearance", """
+            CREATE TABLE IF NOT EXISTS crm_agent_appearance (
+                agent_id varchar(20) PRIMARY KEY REFERENCES crm_agent_directory(id) ON DELETE CASCADE,
+                appearance text NOT NULL CHECK (appearance IN
+                    ('Light', 'Dark', 'Pink', 'Sierra', 'Aurora', 'Oceano', 'Ambar', 'Kintsugi')),
+                revision bigint NOT NULL DEFAULT 1 CHECK (revision > 0),
+                updated_by varchar(20) NOT NULL,
+                updated_at timestamptz NOT NULL DEFAULT now()
+            );
+            """),
     ];
 }
