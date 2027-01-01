@@ -23,10 +23,10 @@
                     @IdIcon Cliente único
                 </button>
             </div>
-            <input class="lookup-search-input" @bind="Query" @bind:event="oninput" inputmode="@(ByPhone ? "numeric" : "text")" placeholder="@(ByPhone ? "Escribe un número telefónico" : "Escribe un cliente único")" aria-label="Consulta" />
-            <button type="submit" class="primary-button">
+            <input class="lookup-search-input" @bind="Query" @bind:event="oninput" inputmode="@(ByPhone ? "tel" : "text")" placeholder="@(ByPhone ? "Número de teléfono" : "Escribe un cliente único")" aria-label="@(ByPhone ? "Número de teléfono" : "Cliente único")" />
+            <button type="submit" class="primary-button" disabled="@(IsSearching || IsSavingDisposition)">
                 <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
-                Consultar
+                @(IsSearching ? "Consultando…" : "Consultar")
             </button>
             <button type="button" class="secondary-button" @onclick="Clear">Limpiar</button>
         </form>
@@ -34,61 +34,51 @@
 
     @if (ShowDispositionPanel)
     {
+        var candidates = PhoneCandidates;
         var selectedHistory = HistoryFor(SelectedDispositionClientId);
-        <section class="call-disposition glass-card" aria-label="Tipificación de llamada">
-            <div class="call-disposition__heading">
-                <div>
-                    <p class="eyebrow">TIPIFICACIÓN</p>
-                    <h2>Registra el resultado de @SearchedPhone</h2>
-                    @if (PhoneCandidates.Count > 1)
-                    {
-                        <p>Este número está asociado a más de un cliente. Elige a quién corresponde la gestión antes de registrarla.</p>
-                    }
-                </div>
-                <div class="call-disposition__highest">
-                    <span>Disposición de mayor peso</span>
-                    @if (selectedHistory.HighestWeight is { } highest)
-                    {
-                        <strong>@highest.Category</strong>
-                        <p>@highest.Result</p>
-                    }
-                    else if (PhoneCandidates.Count > 1 && string.IsNullOrWhiteSpace(SelectedDispositionClientId))
-                    {
-                        <strong>Selecciona un cliente</strong>
-                        <p>Mostraremos su disposición más relevante.</p>
-                    }
-                    else
-                    {
-                        <strong>Sin tipificaciones</strong>
-                        <p>Este cliente aún no tiene gestión registrada.</p>
-                    }
-                </div>
-            </div>
-
-            <div class="call-disposition__controls">
-                @if (PhoneCandidates.Count > 1)
+        <section class="disposition-panel glass-card" aria-label="Tipificación de llamada">
+            <header class="disposition-header">
+                <h2><span class="phone-icon">@PhoneIcon</span>@SearchedPhone</h2>
+                @if (candidates.Count > 1)
                 {
-                    <div class="field call-disposition__client">
-                        <label for="disposition-client">Cliente único a tipificar</label>
-                        <select id="disposition-client" @bind="SelectedDispositionClientId" @bind:after="OnDispositionClientChangedAsync">
-                            <option value="">Selecciona un cliente</option>
-                            @foreach (var candidate in PhoneCandidates)
+                    <div class="field client-choice-field">
+                        <label for="disposition-client">@candidates.Count clientes asociados</label>
+                        <select id="disposition-client" @bind="SelectedDispositionClientId" @bind:after="OnDispositionClientChangedAsync" disabled="@IsSavingDisposition">
+                            <option value="">Selecciona el cliente a tipificar</option>
+                            @foreach (var candidate in candidates)
                             {
-                                <option value="@candidate.ClientId">@candidate.ClientId · @candidate.ClientName</option>
+                                <option value="@candidate.ClientId">@candidate.ClientId · @DisplayLabel(candidate.ClientName)</option>
                             }
                         </select>
                     </div>
                 }
                 else
                 {
-                    <div class="call-disposition__client call-disposition__client--locked">
-                        <span>Cliente único</span>
-                        <strong>@SelectedDispositionClientId</strong>
+                    <div class="disposition-client">
+                        <strong>@DisplayLabel(candidates[0].ClientName)</strong>
+                        <span>@IdIcon Cliente único <b>@SelectedDispositionClientId</b></span>
                     </div>
                 }
+                @if (CanChooseDisposition)
+                {
+                    <div class="prior-outcome" aria-live="polite">
+                        @if (selectedHistory.HighestWeight is { } highest)
+                        {
+                            <span>Tipificación de mayor peso</span>
+                            <div><strong>@highest.Category</strong> · @highest.Result</div>
+                        }
+                        else
+                        {
+                            <span>Sin tipificaciones previas</span>
+                        }
+                    </div>
+                }
+            </header>
+
+            <div class="disposition-fields">
                 <div class="field">
                     <label for="disposition-channel">Canal</label>
-                    <select id="disposition-channel" @bind="SelectedChannel" @bind:after="OnDispositionChannelChanged" disabled="@(!CanChooseDisposition)">
+                    <select id="disposition-channel" @bind="SelectedChannel" @bind:after="OnDispositionChannelChanged" disabled="@(!CanChooseDisposition || IsSavingDisposition)">
                         <option value="">Selecciona un canal</option>
                         @foreach (var channel in Dispositions.Channels)
                         {
@@ -96,9 +86,9 @@
                         }
                     </select>
                 </div>
-                <div class="field call-disposition__outcome">
+                <div class="field">
                     <label for="disposition-outcome">Tipificación</label>
-                    <select id="disposition-outcome" @bind="SelectedOutcome" @bind:after="OnDispositionOutcomeChanged" disabled="@string.IsNullOrWhiteSpace(SelectedChannel)">
+                    <select id="disposition-outcome" @bind="SelectedOutcome" @bind:after="OnDispositionOutcomeChanged" disabled="@(!CanChooseDisposition || string.IsNullOrWhiteSpace(SelectedChannel) || IsSavingDisposition)">
                         <option value="">Selecciona una tipificación</option>
                         @foreach (var category in Dispositions.CategoriesFor(SelectedChannel))
                         {
@@ -111,31 +101,34 @@
                         }
                     </select>
                 </div>
-                <button type="button" class="primary-button call-disposition__save" @onclick="SaveDispositionAsync" disabled="@(!CanSaveDisposition || IsSavingDisposition)">
+                <div class="field disposition-comment">
+                    <label for="disposition-comment">Comentario <span id="disposition-comment-limit">@CommentWordCount/100 palabras</span></label>
+                    <textarea id="disposition-comment" rows="1" @bind="DispositionComment" @bind:event="oninput" placeholder="Opcional" aria-describedby="disposition-comment-limit" aria-invalid="@(CommentWordCount > 100 ? "true" : "false")" disabled="@IsSavingDisposition"></textarea>
+                </div>
+                <button type="button" class="primary-button" @onclick="SaveDispositionAsync" disabled="@(!CanSaveDisposition || IsSavingDisposition)">
                     @(IsSavingDisposition ? "Guardando…" : "Registrar tipificación")
                 </button>
             </div>
 
-            <div class="call-disposition__comment field">
-                <label for="disposition-comment">Comentario opcional <span>@CommentWordCount/100 palabras</span></label>
-                <textarea id="disposition-comment" rows="2" @bind="DispositionComment" @bind:event="oninput" placeholder="Agrega un contexto breve, si hace falta." aria-describedby="disposition-comment-limit"></textarea>
-                <small id="disposition-comment-limit">Solo se mostrará junto con esta gestión.</small>
-            </div>
-
-            @if (!string.IsNullOrWhiteSpace(DispositionMessage))
+            @if (CommentWordCount > 100)
+            {
+                <p class="lookup-notice lookup-notice--error" role="alert">Reduce el comentario a 100 palabras para registrar la gestión.</p>
+            }
+            else if (!string.IsNullOrWhiteSpace(DispositionMessage))
             {
                 <p class="lookup-notice @(DispositionSucceeded ? "lookup-notice--success" : "lookup-notice--error")" role="status">@DispositionMessage</p>
             }
         </section>
     }
 
-    @if (Searched && Results.Count == 0)
+    @if (ShowResults && Results.Count == 0)
     {
-        <section class="empty-state glass-card"><h2>Sin coincidencias</h2><p>Verifica el dato y confirma que el CRM generado corresponda al corte actual.</p></section>
+        <section class="empty-state glass-card"><h2>Sin coincidencias</h2><p>@(ByPhone ? "Revisa el número de teléfono e intenta de nuevo." : "Revisa el cliente único e intenta de nuevo.")</p></section>
     }
-    else if (Results.Count > 0)
+    else if (ShowResults)
     {
-        @foreach (var group in ClientGroups)
+        @foreach (var group in ClientGroups.OrderByDescending(group =>
+            string.Equals(group.Key, SelectedDispositionClientId, StringComparison.OrdinalIgnoreCase)))
         {
             var first = group.First();
             var contact = first.Contact;
@@ -214,9 +207,10 @@
                                 <tbody>
                                     @foreach (var row in phones)
                                     {
-                                        <tr>
+                                        var matched = ByPhone && row.Phone == SearchedPhone;
+                                        <tr class="@(matched ? "matched-phone" : null)">
                                             <td class="phone-cell">
-                                                <a class="phone-cell__link" href="@PhoneLookupUrl(row.Phone)" title="Tipificar este teléfono">@PhoneIcon @row.Phone</a>
+                                                <a class="phone-cell__link" href="@PhoneLookupUrl(row.Phone)" aria-current="@(matched ? "true" : null)" title="Tipificar este teléfono">@PhoneIcon @row.Phone</a>
                                             </td>
                                             <td class="@(string.IsNullOrWhiteSpace(row.ReferenceName) ? "blank" : "")">
                                                 @DisplayLabel(row.ReferenceName)
@@ -357,7 +351,10 @@
 
     private bool ByPhone { get; set; } = true;
     private string Query { get; set; } = string.Empty;
-    private bool Searched { get; set; }
+    private bool IsSearching { get; set; }
+    private int searchVersion;
+    private string? CompletedQuery { get; set; }
+    private bool ShowResults => CompletedQuery is not null && CompletedQuery == Query;
     private IReadOnlyList<ReferenceLookupResult> Results { get; set; } = [];
     private IReadOnlyDictionary<string, ClientDispositionHistory> Histories { get; set; } = new Dictionary<string, ClientDispositionHistory>(StringComparer.OrdinalIgnoreCase);
     private string? SelectedDispositionClientId { get; set; }
@@ -399,8 +396,8 @@
         })
         .ToArray();
 
-    private string SearchedPhone => OperationalProcessingRules.Phone(Query);
-    private bool ShowDispositionPanel => ByPhone && Searched && PhoneCandidates.Count > 0 && SearchedPhone.Length > 0;
+    private string SearchedPhone { get; set; } = string.Empty;
+    private bool ShowDispositionPanel => ByPhone && ShowResults && Results.Count > 0 && SearchedPhone.Length > 0;
     private bool CanChooseDisposition => !string.IsNullOrWhiteSpace(SelectedDispositionClientId);
     private bool CanSaveDisposition => CanChooseDisposition
         && !string.IsNullOrWhiteSpace(SelectedCategory)
@@ -413,23 +410,39 @@
 
     private async Task SearchAsync()
     {
-        Results = Queries.FindContacts(Query, ByPhone);
-        if (ByPhone)
+        var version = ++searchVersion;
+        IsSearching = true;
+        CompletedQuery = null;
+        try
         {
-            var persistedContacts = await ReferenceContacts.FindPersistedByPhoneAsync(Query);
+            await LoadContactsAsync(Query, ByPhone, version);
+        }
+        finally
+        {
+            if (version == searchVersion) IsSearching = false;
+        }
+    }
+
+    private async Task LoadContactsAsync(string query, bool byPhone, int version)
+    {
+        var results = Queries.FindContacts(query, byPhone);
+        if (byPhone)
+        {
+            var persistedContacts = await ReferenceContacts.FindPersistedByPhoneAsync(query);
+            if (version != searchVersion) return;
             if (persistedContacts.Count > 0)
             {
-                var existingKeys = Results
+                var existingKeys = results
                     .Select(result => ContactKey(result.Contact))
                     .ToHashSet(StringComparer.OrdinalIgnoreCase);
-                Results = Results
+                results = results
                     .Concat(persistedContacts
                         .Where(contact => existingKeys.Add(ContactKey(contact)))
                         .Select(contact => new ReferenceLookupResult(contact, string.Empty, string.Empty)))
                     .ToArray();
             }
         }
-        Searched = true;
+        Results = results;
         ResetDispositionOutcome();
         SelectedChannel = null;
         DispositionComment = string.Empty;
@@ -440,7 +453,7 @@
         AdditionalAddedPhone = null;
         AdditionalSucceeded = false;
 
-        var ownersTask = !ByPhone && Results.Count > 0
+        var ownersTask = !byPhone && Results.Count > 0
             ? AssignmentService.GetOwnersForClientsAsync(Results.Select(result => result.Contact.ClientId))
             : Task.FromResult<IReadOnlyDictionary<string, AssignmentOwner>>(
                 new Dictionary<string, AssignmentOwner>(StringComparer.OrdinalIgnoreCase));
@@ -449,10 +462,12 @@
         foreach (var clientId in ClientGroups.Select(group => group.Key))
         {
             histories[clientId] = await Dispositions.GetHistoryAsync(clientId);
+            if (version != searchVersion) break;
         }
-        Histories = histories;
 
         var owners = await ownersTask;
+        if (version != searchVersion) return;
+        Histories = histories;
         if (owners.Count > 0)
         {
             Results = Results
@@ -462,9 +477,9 @@
                 .ToArray();
         }
 
-        SelectedDispositionClientId = ByPhone && PhoneCandidates.Count == 1
-            ? PhoneCandidates[0].ClientId
-            : null;
+        SelectedDispositionClientId = byPhone && histories.Count == 1 ? histories.Keys.Single() : null;
+        SearchedPhone = byPhone ? OperationalProcessingRules.Phone(query) : string.Empty;
+        CompletedQuery = query;
     }
 
     private async Task ApplyNavigationQueryAsync(string location)
@@ -483,7 +498,8 @@
             if (string.IsNullOrWhiteSpace(value)) return;
 
             var signature = $"{name}:{value}";
-            if (string.Equals(LastNavigationSearch, signature, StringComparison.Ordinal)) return;
+            if (string.Equals(LastNavigationSearch, signature, StringComparison.Ordinal)
+                && Query == value && ByPhone == name.Equals("telefono", StringComparison.OrdinalIgnoreCase)) return;
             LastNavigationSearch = signature;
             ByPhone = name.Equals("telefono", StringComparison.OrdinalIgnoreCase);
             Query = value;
@@ -515,7 +531,10 @@
         Query = string.Empty;
         Results = [];
         Histories = new Dictionary<string, ClientDispositionHistory>(StringComparer.OrdinalIgnoreCase);
-        Searched = false;
+        searchVersion++;
+        CompletedQuery = null;
+        LastNavigationSearch = null;
+        IsSearching = false;
         SelectedDispositionClientId = null;
         ResetDispositionOutcome();
         SelectedChannel = null;
@@ -645,7 +664,15 @@
 
     private async Task SaveDispositionAsync()
     {
-        if (!CanSaveDisposition || IsSavingDisposition) return;
+        if (!ShowDispositionPanel || !CanSaveDisposition || IsSavingDisposition) return;
+
+        var version = searchVersion;
+        var clientId = SelectedDispositionClientId!;
+        var phone = SearchedPhone;
+        var category = SelectedCategory;
+        var result = SelectedResult;
+        var channel = SelectedChannel;
+        var comment = DispositionComment;
 
         IsSavingDisposition = true;
         DispositionMessage = null;
@@ -659,17 +686,18 @@
                 ?? principal.Identity?.Name
                 ?? string.Empty;
             var history = await Dispositions.RecordAsync(
-                SelectedDispositionClientId,
-                SearchedPhone,
-                SelectedCategory,
-                SelectedResult,
-                SelectedChannel,
-                DispositionComment,
+                clientId,
+                phone,
+                category,
+                result,
+                channel,
+                comment,
                 agentId,
                 agentName);
+            if (version != searchVersion) return;
             var refreshed = new Dictionary<string, ClientDispositionHistory>(Histories, StringComparer.OrdinalIgnoreCase)
             {
-                [SelectedDispositionClientId!] = history,
+                [clientId] = history,
             };
             Histories = refreshed;
             DispositionMessage = "Tipificación registrada correctamente.";
@@ -680,6 +708,7 @@
         }
         catch (InvalidOperationException exception)
         {
+            if (version != searchVersion) return;
             DispositionMessage = exception.Message;
             DispositionSucceeded = false;
         }

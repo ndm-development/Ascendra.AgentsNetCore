@@ -320,21 +320,129 @@
     padding-left: 8px;
 }
 
-.clients .call-disposition {
-    padding: 15px var(--pad);
-    background: linear-gradient(130deg, var(--glass-top), var(--glass-bottom));
+.disposition-panel {
+    padding: 15px var(--pad) 17px;
+    container-type: inline-size;
 }
-.clients .call-disposition__controls select { min-width: 0; max-width: 100%; }
-.clients .call-disposition__heading h2 { font-size: 21px; }
-.clients .call-disposition__highest { background: var(--tray); border-color: var(--line); }
-.clients .call-disposition__comment { max-width: none; }
-.clients .call-disposition__controls .field label, .clients .call-disposition__comment label {
-    letter-spacing: 0;
-    text-transform: none;
-    font-size: 12px;
+.disposition-header {
+    display: flex;
+    align-items: center;
+    gap: 12px 22px;
+    padding-bottom: 13px;
+    margin-bottom: 13px;
+    border-bottom: 1px solid var(--line);
+}
+.disposition-header h2 {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 23px;
+    letter-spacing: -.025em;
+    font-variant-numeric: tabular-nums;
+    margin: 0;
+}
+.phone-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 42px;
+    height: 42px;
+    color: var(--action);
+    background: var(--accent-soft);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+}
+.phone-icon .ic { width: 21px; height: 21px; }
+.disposition-client {
+    padding-left: 22px;
+    border-left: 1px solid var(--line);
+    font-size: 15px;
+}
+.disposition-client span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     color: var(--sub);
+    margin-top: 4px;
+    font-size: 12px;
 }
-.clients .call-disposition__save { min-height: 43px; font-size: 14px; }
+.disposition-client b { color: var(--ink); }
+.disposition-client .ic { width: 15px; color: var(--action); }
+.prior-outcome {
+    margin-left: auto;
+    max-width: 40%;
+    text-align: right;
+    font-size: 13px;
+    line-height: 1.5;
+}
+.prior-outcome span { color: var(--sub); font-size: 12px; font-weight: 600; }
+.prior-outcome strong { color: var(--action); }
+.client-choice-field { flex: 1; max-width: 480px; }
+.disposition-fields {
+    display: grid;
+    grid-template-columns: minmax(160px, .75fr) minmax(216px, 1.1fr) minmax(240px, 1.55fr) auto;
+    align-items: end;
+    gap: 12px;
+}
+.disposition-panel .field { min-width: 0; }
+.disposition-panel .field label {
+    display: flex;
+    justify-content: space-between;
+    gap: 4px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+    font-size: 13px;
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--ink);
+    font-weight: 650;
+}
+.disposition-comment label span { font-size: 12px; color: var(--sub); font-weight: 500; }
+.disposition-panel :is(select, textarea, button) {
+    min-height: 42px;
+    height: 42px;
+    border-radius: 12px;
+    font-size: 14px;
+    min-width: 0;
+}
+.disposition-panel :is(select, textarea) {
+    width: 100%;
+    background: var(--glass-control);
+    border: 1px solid var(--line);
+    color: var(--ink);
+    padding: 0 12px;
+}
+.disposition-panel textarea {
+    display: block;
+    font-family: inherit;
+    resize: vertical;
+    line-height: 20px;
+    padding-block: 10px;
+}
+.disposition-panel :is(select, textarea):focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.disposition-panel select:disabled { color: var(--sub); cursor: not-allowed; }
+.disposition-panel textarea[aria-invalid="true"] { border-color: #db6268; }
+.disposition-panel .lookup-notice { margin: 12px 0 0; font-size: 13px; }
+.clients .contacts tbody tr.matched-phone { background: var(--accent-soft); }
+.matched-phone .phone-cell { box-shadow: inset 3px 0 var(--accent); }
+
+@container (max-width: 870px) {
+    .disposition-header { flex-wrap: wrap; gap: 10px 16px; }
+    .prior-outcome { text-align: left; max-width: none; width: 100%; margin: 0; }
+    .prior-outcome div { display: inline; margin-left: 6px; }
+    .disposition-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
+}
+@container (max-width: 570px) {
+    .disposition-header { align-items: start; flex-direction: column; }
+    .disposition-client { border: 0; padding: 0; }
+    .client-choice-field { width: 100%; max-width: none; }
+    .prior-outcome div { display: block; margin-left: 0; }
+    .disposition-fields { grid-template-columns: minmax(0, 1fr); }
+}
 
 .history-grid th:nth-child(1) { width: 15%; }
 .history-grid th:nth-child(2) { width: 21%; }
@@ -388,11 +496,6 @@ tr:first-child > .date:after { background: var(--accent); box-shadow: 0 0 0 4px 
     .clients :is(td, th) { padding-inline: 9px; }
 }
 
-@media (min-width: 641px) and (max-width: 1100px) {
-    .clients .call-disposition__controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .clients .call-disposition__save { grid-column: auto; }
-}
-
 @media (max-width: 1040px) {
 
     .clients .lookup-shell { display: grid; grid-template-columns: 1fr; gap: 9px; }
@@ -427,10 +530,6 @@ tr:first-child > .date:after { background: var(--accent); box-shadow: 0 0 0 4px 
 }
 
 @media (max-width: 650px) {
-    .clients .call-disposition__heading, .clients .call-disposition__controls {
-        grid-template-columns: minmax(0, 1fr);
-    }
-    .clients .call-disposition__save { grid-column: auto; }
     .clients { --pad: 14px; }
 
     .identity { display: grid; grid-template-columns: auto 1fr; gap: 10px; padding-top: 15px; padding-bottom: 12px; }
@@ -481,7 +580,6 @@ tr:first-child > .date:after { background: var(--accent); box-shadow: 0 0 0 4px 
     .clients .history-grid tr { grid-template-columns: 1fr 1.2fr; gap: 9px 10px; }
     .history-grid td:nth-child(2), .history-grid .phone-cell { text-align: right; }
     .clients .history-grid .channel, .clients .history-grid .phone-cell { font-size: 12px; }
-    .clients .call-disposition__comment label { flex-wrap: wrap; }
 }
 
 @media (max-width: 440px) {
