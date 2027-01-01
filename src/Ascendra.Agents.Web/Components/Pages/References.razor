@@ -17,10 +17,10 @@
         <form class="lookup-controls" @onsubmit="SearchAsync" @onsubmit:preventDefault="true">
             <div class="segmented-control" role="group" aria-label="Tipo de búsqueda">
                 <button type="button" class="@(!ByPhone ? "" : "selected")" @onclick="() => SelectSearchMode(true)" aria-pressed="@(ByPhone ? "true" : "false")">
-                    @PhoneIcon Teléfono
+                    Teléfono
                 </button>
                 <button type="button" class="@(ByPhone ? "" : "selected")" @onclick="() => SelectSearchMode(false)" aria-pressed="@(ByPhone ? "false" : "true")">
-                    @IdIcon Cliente único
+                    Cliente único
                 </button>
             </div>
             <input class="lookup-search-input" @bind="Query" @bind:event="oninput" inputmode="@(ByPhone ? "tel" : "text")" placeholder="@(ByPhone ? "Número de teléfono" : "Escribe un cliente único")" aria-label="@(ByPhone ? "Número de teléfono" : "Cliente único")" />
@@ -38,7 +38,7 @@
         var selectedHistory = HistoryFor(SelectedDispositionClientId);
         <section class="disposition-panel glass-card" aria-label="Tipificación de llamada">
             <header class="disposition-header">
-                <h2><span class="phone-icon">@PhoneIcon</span>@SearchedPhone</h2>
+                <h2>@SearchedPhone</h2>
                 @if (candidates.Count > 1)
                 {
                     <div class="field client-choice-field">
@@ -56,7 +56,7 @@
                 {
                     <div class="disposition-client">
                         <strong>@DisplayLabel(candidates[0].ClientName)</strong>
-                        <span>@IdIcon Cliente único <b>@SelectedDispositionClientId</b></span>
+                        <span>Cliente único <b>@SelectedDispositionClientId</b></span>
                     </div>
                 }
                 @if (CanChooseDisposition)
@@ -148,7 +148,7 @@
                                     @(string.IsNullOrWhiteSpace(contact.Status) ? "Sin estatus" : contact.Status)
                                 </span>
                             </div>
-                            <div class="ref-key">@IdIcon Cliente único <b>@group.Key</b></div>
+                            <div class="ref-key">Cliente único <b>@group.Key</b></div>
                         </div>
                         <div class="balance">
                             <span>Saldo total</span>
@@ -192,7 +192,6 @@
 
                 <section class="phone-card glass-card">
                     <h3 class="block-title">
-                        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="2.8" width="15.5" height="18.4" rx="2.6"/><path d="M3 8h3M3 12h3M3 16h3M9 17a3.7 3.7 0 0 1 7 0"/><circle cx="12.5" cy="9.6" r="2.4"/></svg>
                         Teléfonos y referencias <span>@phones.Length</span>
                     </h3>
                     @if (phones.Length == 0)
@@ -210,7 +209,7 @@
                                         var matched = ByPhone && row.Phone == SearchedPhone;
                                         <tr class="@(matched ? "matched-phone" : null)">
                                             <td class="phone-cell">
-                                                <a class="phone-cell__link" href="@PhoneLookupUrl(row.Phone)" aria-current="@(matched ? "true" : null)" title="Tipificar este teléfono">@PhoneIcon @row.Phone</a>
+                                                <a class="phone-cell__link" href="@PhoneLookupUrl(row.Phone)" aria-current="@(matched ? "true" : null)" title="Tipificar este teléfono">@row.Phone</a>
                                             </td>
                                             <td class="@(string.IsNullOrWhiteSpace(row.ReferenceName) ? "blank" : "")">
                                                 @DisplayLabel(row.ReferenceName)
@@ -265,7 +264,6 @@
 
                 <section class="history-card glass-card" aria-label="Historial de tipificaciones de @group.Key">
                     <h3 class="block-title">
-                        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2.4 7.1M3 5.5v5.6h5.5"/><path d="M12 7.4V12l3.4 2"/></svg>
                         Gestiones del cliente
                         <span>@(history.TotalEntries == history.Entries.Count ? history.TotalEntries.ToString() : $"Últimos {history.Entries.Count} de {history.TotalEntries}")</span>
                     </h3>
@@ -331,7 +329,6 @@
 
 @code {
     private static readonly RenderFragment PhoneIcon = @<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h3l2 5-2 2a15 15 0 0 0 6 6l2-2 5 2v3c0 1.2-.8 2-2 2A18 18 0 0 1 3 5a2 2 0 0 1 2-2Z"/></svg>;
-    private static readonly RenderFragment IdIcon = @<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><circle cx="8.5" cy="10.1" r="2.2"/><path d="M5 16c.2-1.8 1.5-3 3.5-3s3.3 1.2 3.5 3m2-7h5m-5 4h3"/></svg>;
 
     private static string Initials(string? name)
     {

@@ -83,7 +83,6 @@
     height: 34px;
     padding-inline: 14px;
     font-size: 13px;
-    gap: 7px;
     border-radius: 10px;
     color: var(--sub);
 }
@@ -92,7 +91,6 @@
     background: color-mix(in srgb, var(--glass-control), var(--glass-top) 54%);
     border-color: var(--glass-border);
 }
-.clients .segmented-control .ic { width: 16px; height: 16px; }
 .clients .lookup-search-input {
     height: 42px;
     min-height: 42px;
@@ -103,30 +101,30 @@
 }
 .clients .file-card { padding: 0; overflow: hidden; }
 
-.identity { display: flex; align-items: center; gap: 15px; padding: 18px var(--pad) 16px; }
+.identity { display: flex; align-items: center; gap: 13px; padding: 15px var(--pad) 14px; }
 .monogram {
-    width: 55px;
-    height: 55px;
+    width: 44px;
+    height: 44px;
     flex: none;
     display: grid;
     place-items: center;
     border: 1px solid var(--glass-border);
-    border-radius: 18px;
+    border-radius: 14px;
     background: linear-gradient(140deg, var(--glass-top), var(--accent-soft)), color-mix(in srgb, var(--accent) 16%, transparent);
     box-shadow: inset 0 1px 0 #ffffff55, 0 3px 10px #0a1a3210;
     color: var(--action);
-    font-size: 20px;
-    font-weight: 800;
+    font-size: 16px;
+    font-weight: 750;
     letter-spacing: -.055em;
 }
 .identity-copy { min-width: 0; }
 .who { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; }
 .who h2 {
-    font-size: clamp(22px, 1.7vw, 28px);
-    font-weight: 750;
+    font-size: clamp(18px, 1.3vw, 21px);
+    font-weight: 700;
     line-height: 1.15;
     color: var(--ink);
-    letter-spacing: -.044em;
+    letter-spacing: -.03em;
     margin: 0;
 }
 .client-status, .promise-state {
@@ -180,8 +178,9 @@
 }
 .balance strong {
     display: block;
-    font-size: clamp(25px, 2.05vw, 34px);
-    letter-spacing: -.045em;
+    font-size: clamp(18px, 1.25vw, 20px);
+    font-weight: 650;
+    letter-spacing: -.025em;
     font-variant-numeric: tabular-nums;
     line-height: 1.09;
     margin-top: 4px;
@@ -231,7 +230,6 @@
     line-height: 1.25;
     padding: 14px var(--pad) 12px;
 }
-.block-title .ic { width: 20px; height: 20px; color: var(--action); }
 .block-title span {
     font-size: 12px;
     min-width: 23px;
@@ -271,7 +269,6 @@
 .contacts th:nth-child(2) { width: 41%; }
 .contacts th:nth-child(3) { width: 20%; }
 .clients .phone-cell { font-size: 14px; color: var(--action); font-weight: 700; letter-spacing: .018em; }
-.clients .phone-cell .ic { width: 15px; height: 15px; vertical-align: -2px; margin-right: 9px; opacity: .87; }
 .blank { opacity: .44; }
 .origin { font-size: 12.5px; display: inline-flex; align-items: center; color: var(--sub); font-weight: 600; gap: 8px; }
 .origin::before { content: ""; display: block; border-radius: 100%; width: 7px; height: 7px; background: var(--accent); }
@@ -333,26 +330,11 @@
     border-bottom: 1px solid var(--line);
 }
 .disposition-header h2 {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    font-size: 23px;
+    font-size: 19px;
     letter-spacing: -.025em;
     font-variant-numeric: tabular-nums;
     margin: 0;
 }
-.phone-icon {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 42px;
-    height: 42px;
-    color: var(--action);
-    background: var(--accent-soft);
-    border: 1px solid var(--line);
-    border-radius: 14px;
-}
-.phone-icon .ic { width: 21px; height: 21px; }
 .disposition-client {
     padding-left: 22px;
     border-left: 1px solid var(--line);
@@ -367,7 +349,6 @@
     font-size: 12px;
 }
 .disposition-client b { color: var(--ink); }
-.disposition-client .ic { width: 15px; color: var(--action); }
 .prior-outcome {
     margin-left: auto;
     max-width: 40%;
@@ -533,8 +514,7 @@ tr:first-child > .date:after { background: var(--accent); box-shadow: 0 0 0 4px 
     .clients { --pad: 14px; }
 
     .identity { display: grid; grid-template-columns: auto 1fr; gap: 10px; padding-top: 15px; padding-bottom: 12px; }
-    .monogram { height: 43px; width: 43px; font-size: 16px; border-radius: 14px; }
-    .who h2 { font-size: 19px; }
+    .monogram { height: 38px; width: 38px; font-size: 14px; border-radius: 12px; }
     .ref-key { font-size: 12px; gap: 4px; }
     .identity .balance {
         grid-column: 1/-1;
@@ -545,7 +525,7 @@ tr:first-child > .date:after { background: var(--accent); box-shadow: 0 0 0 4px 
         border-top: 1px solid var(--line);
         padding-top: 10px;
     }
-    .balance strong { font-size: 22px; margin-top: 0; }
+    .balance strong { margin-top: 0; }
 
     .attributes { display: flex; flex-direction: column; padding: 0; }
     .attributes > div { display: block; border-left: 0; padding: 9px 0; }
@@ -584,6 +564,6 @@ tr:first-child > .date:after { background: var(--accent); box-shadow: 0 0 0 4px 
 
 @media (max-width: 440px) {
     .clients .reference-additional__controls { grid-template-columns: 1fr; }
-    .clients .lookup-shell .segmented-control button { font-size: 12px; gap: 4px; padding: 0 4px; }
+    .clients .lookup-shell .segmented-control button { font-size: 12px; padding: 0 4px; }
     .clients .history-grid tr { grid-template-columns: 1fr 1.45fr; }
 }
