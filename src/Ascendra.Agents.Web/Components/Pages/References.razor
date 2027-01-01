@@ -11,24 +11,34 @@
 
 <div class="clients">
     <section class="lookup-shell glass-card">
-        <div class="lookup-heading">
+        <form class="lookup-controls" role="search" aria-label="Clientes" @onsubmit="SearchAsync" @onsubmit:preventDefault="true">
             <h1>Clientes</h1>
-        </div>
-        <form class="lookup-controls" @onsubmit="SearchAsync" @onsubmit:preventDefault="true">
             <div class="segmented-control" role="group" aria-label="Tipo de búsqueda">
-                <button type="button" class="@(!ByPhone ? "" : "selected")" @onclick="() => SelectSearchMode(true)" aria-pressed="@(ByPhone ? "true" : "false")">
+                <button type="button" @onclick="() => SelectSearchModeAsync(true)" aria-pressed="@(ByPhone ? "true" : "false")">
                     Teléfono
                 </button>
-                <button type="button" class="@(ByPhone ? "" : "selected")" @onclick="() => SelectSearchMode(false)" aria-pressed="@(ByPhone ? "false" : "true")">
+                <button type="button" @onclick="() => SelectSearchModeAsync(false)" aria-pressed="@(ByPhone ? "false" : "true")">
                     Cliente único
                 </button>
             </div>
-            <input class="lookup-search-input" @bind="Query" @bind:event="oninput" inputmode="@(ByPhone ? "tel" : "text")" placeholder="@(ByPhone ? "Número de teléfono" : "Escribe un cliente único")" aria-label="@(ByPhone ? "Número de teléfono" : "Cliente único")" />
-            <button type="submit" class="primary-button" disabled="@(IsSearching || IsSavingDisposition)">
+            <div class="lookup-entry">
+                <input class="lookup-search-input" @ref="SearchInput" @bind="Query" @bind:event="oninput"
+                       inputmode="@(ByPhone ? "tel" : "text")" autocomplete="off" spellcheck="false"
+                       placeholder="@(ByPhone ? "Número de teléfono" : "Ej. 1-2-3456-78901")"
+                       aria-label="@(ByPhone ? "Número de teléfono" : "Cliente único")" />
+                @if (Query.Length > 0)
+                {
+                    <button type="button" class="clear-query" @onclick="ClearSearchAsync" title="Limpiar búsqueda" aria-label="Limpiar búsqueda">
+                        <span>Limpiar</span>
+                        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+                    </button>
+                }
+            </div>
+            <button type="submit" class="primary-button" disabled="@(IsSearching || IsSavingDisposition || string.IsNullOrWhiteSpace(Query))"
+                    aria-label="@(IsSearching ? "Consultando…" : "Consultar")">
                 <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
-                @(IsSearching ? "Consultando…" : "Consultar")
+                <span>@(IsSearching ? "Consultando…" : "Consultar")</span>
             </button>
-            <button type="button" class="secondary-button" @onclick="Clear">Limpiar</button>
         </form>
     </section>
 
@@ -36,9 +46,8 @@
     {
         var candidates = PhoneCandidates;
         var selectedHistory = HistoryFor(SelectedDispositionClientId);
-        <section class="disposition-panel glass-card" aria-label="Tipificación de llamada">
+        <section class="disposition-panel glass-card" aria-label="@($"Tipificación de llamada a {SearchedPhone}")">
             <header class="disposition-header">
-                <h2>@SearchedPhone</h2>
                 @if (candidates.Count > 1)
                 {
                     <div class="field client-choice-field">
@@ -128,8 +137,10 @@
             var history = HistoryFor(group.Key);
             var phones = group.Select(row => row.Contact)
                 .Where(row => !string.IsNullOrWhiteSpace(row.Phone))
-                .OrderBy(row => row.Phone).ThenBy(row => row.ReferenceName).ToArray();
+                .OrderByDescending(row => ByPhone && row.Phone == SearchedPhone)
+                .ThenBy(row => row.Phone).ThenBy(row => row.ReferenceName).ToArray();
             var status = DashboardQueries.PromiseStatusLabel(first.LatestPromiseStatus);
+            var addingPhone = string.Equals(ReferenceEditorClientId, group.Key, StringComparison.OrdinalIgnoreCase);
             <article class="client-group" aria-label="Cliente @group.Key" @key="group.Key">
                 <section class="file-card glass-card">
                     <header class="identity">
@@ -184,9 +195,52 @@
                 </section>
 
                 <section class="phone-card glass-card">
-                    <h3 class="block-title">
-                        Teléfonos y referencias <span>@phones.Length</span>
-                    </h3>
+                    <header class="phone-heading">
+                        <h3 class="block-title">Teléfonos y referencias <span>@phones.Length</span></h3>
+                        <button type="button" class="reference-toggle" aria-expanded="@(addingPhone ? "true" : "false")"
+                                @onclick="() => ToggleReferenceEditor(group.Key)" disabled="@IsAddingReference">
+                            @if (!addingPhone)
+                            {
+                                <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                            }
+                            @(addingPhone ? "Cancelar" : "Anexar número")
+                        </button>
+                    </header>
+                    @if (addingPhone)
+                    {
+                        <section class="reference-additional" aria-label="Anexar número adicional">
+                            <div class="reference-additional__controls">
+                                <div class="field">
+                                    <label for="@AdditionalPhoneId(group.Key)">Número telefónico</label>
+                                    <input id="@AdditionalPhoneId(group.Key)" @bind="AdditionalPhone" @bind:event="oninput" inputmode="numeric" maxlength="10" placeholder="10 dígitos" />
+                                </div>
+                                <div class="field">
+                                    <label for="@AdditionalRelationshipId(group.Key)">Parentesco</label>
+                                    <select id="@AdditionalRelationshipId(group.Key)" @bind="AdditionalRelationship">
+                                        <option value="">Selecciona un parentesco</option>
+                                        @foreach (var relationship in ReferenceContactService.Relationships)
+                                        {
+                                            <option value="@relationship">@relationship</option>
+                                        }
+                                    </select>
+                                </div>
+                                <button type="button" class="primary-button" @onclick="() => AddReferenceAsync(group.Key)" disabled="@(IsAddingReference)">
+                                    @(IsAddingReference ? "Guardando…" : "Guardar número")
+                                </button>
+                            </div>
+                        </section>
+                    }
+                    @if (string.Equals(AdditionalMessageClientId, group.Key, StringComparison.OrdinalIgnoreCase)
+                        && !string.IsNullOrWhiteSpace(AdditionalMessage))
+                    {
+                        <p class="reference-additional__message @(AdditionalSucceeded ? "reference-additional__message--success" : "reference-additional__message--error")" role="status">@AdditionalMessage</p>
+                        @if (AdditionalSucceeded && !string.IsNullOrWhiteSpace(AdditionalAddedPhone))
+                        {
+                            <button type="button" class="secondary-button reference-additional__tipify" @onclick="TipifyAddedContact">
+                                Tipificar contacto
+                            </button>
+                        }
+                    }
                     @if (phones.Length == 0)
                     {
                         <p class="empty-message">Este cliente aún no tiene teléfonos registrados.</p>
@@ -219,40 +273,6 @@
                             </table>
                         </div>
                     }
-
-                    <section class="reference-additional" aria-label="Anexar número adicional">
-                        <div class="reference-additional__controls">
-                            <div class="field">
-                                <label for="@AdditionalPhoneId(group.Key)">Número telefónico</label>
-                                <input id="@AdditionalPhoneId(group.Key)" @bind="AdditionalPhone" @bind:event="oninput" inputmode="numeric" maxlength="10" placeholder="10 dígitos" />
-                            </div>
-                            <div class="field">
-                                <label for="@AdditionalRelationshipId(group.Key)">Parentesco</label>
-                                <select id="@AdditionalRelationshipId(group.Key)" @bind="AdditionalRelationship">
-                                    <option value="">Selecciona un parentesco</option>
-                                    @foreach (var relationship in ReferenceContactService.Relationships)
-                                    {
-                                        <option value="@relationship">@relationship</option>
-                                    }
-                                </select>
-                            </div>
-                            <button type="button" class="secondary-button" @onclick="() => AddReferenceAsync(group.Key)" disabled="@(IsAddingReference)">
-                                <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-                                @(IsAddingReference ? "Guardando…" : "Anexar número")
-                            </button>
-                        </div>
-                        @if (string.Equals(AdditionalMessageClientId, group.Key, StringComparison.OrdinalIgnoreCase)
-                            && !string.IsNullOrWhiteSpace(AdditionalMessage))
-                        {
-                            <p class="reference-additional__message @(AdditionalSucceeded ? "reference-additional__message--success" : "reference-additional__message--error")" role="status">@AdditionalMessage</p>
-                            @if (AdditionalSucceeded && !string.IsNullOrWhiteSpace(AdditionalAddedPhone))
-                            {
-                                <button type="button" class="secondary-button reference-additional__tipify" @onclick="TipifyAddedContact">
-                                    Tipificar contacto
-                                </button>
-                            }
-                        }
-                    </section>
                 </section>
 
                 <section class="history-card glass-card" aria-label="Historial de tipificaciones de @group.Key">
@@ -339,6 +359,7 @@
         return culture.TextInfo.ToTitleCase(text.ToLower(culture));
     }
 
+    private ElementReference SearchInput;
     private bool ByPhone { get; set; } = true;
     private string Query { get; set; } = string.Empty;
     private bool IsSearching { get; set; }
@@ -357,6 +378,7 @@
     private bool DispositionSucceeded { get; set; }
     private bool IsSavingDisposition { get; set; }
     private string? LastNavigationSearch { get; set; }
+    private string? ReferenceEditorClientId { get; set; }
     private string AdditionalPhone { get; set; } = string.Empty;
     private string AdditionalRelationship { get; set; } = string.Empty;
     private string? AdditionalMessage { get; set; }
@@ -438,10 +460,7 @@
         DispositionComment = string.Empty;
         DispositionMessage = null;
         DispositionSucceeded = false;
-        AdditionalMessage = null;
-        AdditionalMessageClientId = null;
-        AdditionalAddedPhone = null;
-        AdditionalSucceeded = false;
+        ResetReferenceEditor();
 
         var ownersTask = !byPhone && Results.Count > 0
             ? AssignmentService.GetOwnersForClientsAsync(Results.Select(result => result.Contact.ClientId))
@@ -509,14 +528,19 @@
 
     public void Dispose() => Navigation.LocationChanged -= HandleLocationChanged;
 
-    private void SelectSearchMode(bool byPhone)
+    private async Task SelectSearchModeAsync(bool byPhone)
     {
-        if (ByPhone == byPhone) return;
+        if (ByPhone == byPhone)
+        {
+            await SearchInput.FocusAsync();
+            return;
+        }
+
         ByPhone = byPhone;
-        Clear();
+        await ClearSearchAsync();
     }
 
-    private void Clear()
+    private async Task ClearSearchAsync()
     {
         Query = string.Empty;
         Results = [];
@@ -531,12 +555,27 @@
         DispositionComment = string.Empty;
         DispositionMessage = null;
         DispositionSucceeded = false;
+        ResetReferenceEditor();
+        await SearchInput.FocusAsync();
+    }
+
+    private void ResetReferenceEditor()
+    {
+        ReferenceEditorClientId = null;
         AdditionalPhone = string.Empty;
         AdditionalRelationship = string.Empty;
         AdditionalMessage = null;
         AdditionalMessageClientId = null;
         AdditionalAddedPhone = null;
         AdditionalSucceeded = false;
+    }
+
+    private void ToggleReferenceEditor(string clientId)
+    {
+        if (IsAddingReference) return;
+        var close = string.Equals(ReferenceEditorClientId, clientId, StringComparison.OrdinalIgnoreCase);
+        ResetReferenceEditor();
+        if (!close) ReferenceEditorClientId = clientId;
     }
 
     private async Task OnDispositionClientChangedAsync()
@@ -605,8 +644,11 @@
 
     private async Task AddReferenceAsync(string clientId)
     {
-        if (IsAddingReference) return;
+        if (IsAddingReference || !ShowResults || ReferenceEditorClientId != clientId) return;
 
+        var version = searchVersion;
+        var phone = AdditionalPhone;
+        var relationship = AdditionalRelationship;
         AdditionalMessageClientId = clientId;
         AdditionalMessage = null;
         AdditionalSucceeded = false;
@@ -617,13 +659,12 @@
             var agentId = principal.FindFirst(AgentClaimTypes.AgentId)?.Value
                 ?? principal.FindFirst(ClaimTypes.NameIdentifier)?.Value
                 ?? string.Empty;
-            var normalizedPhone = TextNormalization.Phone(AdditionalPhone);
-            await ReferenceContacts.AddAsync(clientId, AdditionalPhone, AdditionalRelationship, agentId);
-            AdditionalPhone = string.Empty;
-            AdditionalRelationship = string.Empty;
+            await ReferenceContacts.AddAsync(clientId, phone, relationship, agentId);
+            if (version != searchVersion || !ShowResults) return;
             await SearchAsync();
+            if (searchVersion != version + 1 || !ShowResults) return;
             AdditionalMessageClientId = clientId;
-            AdditionalAddedPhone = normalizedPhone;
+            AdditionalAddedPhone = TextNormalization.Phone(phone);
             AdditionalMessage = "Número adicional anexado correctamente.";
             AdditionalSucceeded = true;
         }
