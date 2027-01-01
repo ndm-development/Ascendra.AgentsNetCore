@@ -9,217 +9,352 @@
 @inject AuthenticationStateProvider AuthenticationStateProvider
 @inject NavigationManager Navigation
 
-<section class="lookup-shell glass-card">
-    <div class="lookup-heading">
-        <h1>Clientes</h1>
-    </div>
-    <form class="lookup-controls" @onsubmit="SearchAsync" @onsubmit:preventDefault="true">
-        <div class="segmented-control" role="group" aria-label="Tipo de búsqueda">
-            <button type="button" class="@(!ByPhone ? "" : "selected")" @onclick="() => SelectSearchMode(true)">Teléfono</button>
-            <button type="button" class="@(ByPhone ? "" : "selected")" @onclick="() => SelectSearchMode(false)">CLIENTE_UNICO</button>
+<div class="clients">
+    <section class="lookup-shell glass-card">
+        <div class="lookup-heading">
+            <h1>Clientes</h1>
         </div>
-        <input class="lookup-search-input" @bind="Query" @bind:event="oninput" inputmode="@(ByPhone ? "numeric" : "text")" placeholder="@(ByPhone ? "Escribe un número telefónico" : "Escribe un CLIENTE_UNICO")" aria-label="Consulta" />
-        <button type="submit" class="primary-button">Consultar</button>
-        <button type="button" class="secondary-button" @onclick="Clear">Limpiar</button>
-    </form>
-</section>
+        <form class="lookup-controls" @onsubmit="SearchAsync" @onsubmit:preventDefault="true">
+            <div class="segmented-control" role="group" aria-label="Tipo de búsqueda">
+                <button type="button" class="@(!ByPhone ? "" : "selected")" @onclick="() => SelectSearchMode(true)" aria-pressed="@(ByPhone ? "true" : "false")">
+                    @PhoneIcon Teléfono
+                </button>
+                <button type="button" class="@(ByPhone ? "" : "selected")" @onclick="() => SelectSearchMode(false)" aria-pressed="@(ByPhone ? "false" : "true")">
+                    @IdIcon Cliente único
+                </button>
+            </div>
+            <input class="lookup-search-input" @bind="Query" @bind:event="oninput" inputmode="@(ByPhone ? "numeric" : "text")" placeholder="@(ByPhone ? "Escribe un número telefónico" : "Escribe un cliente único")" aria-label="Consulta" />
+            <button type="submit" class="primary-button">
+                <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+                Consultar
+            </button>
+            <button type="button" class="secondary-button" @onclick="Clear">Limpiar</button>
+        </form>
+    </section>
 
-@if (ShowDispositionPanel)
-{
-    var selectedHistory = HistoryFor(SelectedDispositionClientId);
-    <section class="call-disposition glass-card" aria-label="Tipificación de llamada">
-        <div class="call-disposition__heading">
-            <div>
-                <p class="eyebrow">DISPOSICIÓN DE LLAMADA</p>
-                <h2>Registra el resultado de @SearchedPhone</h2>
+    @if (ShowDispositionPanel)
+    {
+        var selectedHistory = HistoryFor(SelectedDispositionClientId);
+        <section class="call-disposition glass-card" aria-label="Tipificación de llamada">
+            <div class="call-disposition__heading">
+                <div>
+                    <p class="eyebrow">TIPIFICACIÓN</p>
+                    <h2>Registra el resultado de @SearchedPhone</h2>
+                    @if (PhoneCandidates.Count > 1)
+                    {
+                        <p>Este número está asociado a más de un cliente. Elige a quién corresponde la gestión antes de registrarla.</p>
+                    }
+                </div>
+                <div class="call-disposition__highest">
+                    <span>Disposición de mayor peso</span>
+                    @if (selectedHistory.HighestWeight is { } highest)
+                    {
+                        <strong>@highest.Category</strong>
+                        <p>@highest.Result</p>
+                    }
+                    else if (PhoneCandidates.Count > 1 && string.IsNullOrWhiteSpace(SelectedDispositionClientId))
+                    {
+                        <strong>Selecciona un cliente</strong>
+                        <p>Mostraremos su disposición más relevante.</p>
+                    }
+                    else
+                    {
+                        <strong>Sin tipificaciones</strong>
+                        <p>Este cliente aún no tiene gestión registrada.</p>
+                    }
+                </div>
+            </div>
+
+            <div class="call-disposition__controls">
                 @if (PhoneCandidates.Count > 1)
                 {
-                    <p>Este número está asociado a más de un cliente. Elige a quién corresponde la gestión antes de registrarla.</p>
-                }
-            </div>
-            <div class="call-disposition__highest">
-                <span>Disposición de mayor peso</span>
-                @if (selectedHistory.HighestWeight is { } highest)
-                {
-                    <strong>@highest.Category</strong>
-                    <p>@highest.Result</p>
-                }
-                else if (PhoneCandidates.Count > 1 && string.IsNullOrWhiteSpace(SelectedDispositionClientId))
-                {
-                    <strong>Selecciona un cliente</strong>
-                    <p>Mostraremos su disposición más relevante.</p>
-                }
-                else
-                {
-                    <strong>Sin tipificaciones</strong>
-                    <p>Este cliente aún no tiene gestión registrada.</p>
-                }
-            </div>
-        </div>
-
-        <div class="call-disposition__controls">
-            @if (PhoneCandidates.Count > 1)
-            {
-                <div class="field call-disposition__client">
-                    <label for="disposition-client">CLIENTE_UNICO a tipificar</label>
-                    <select id="disposition-client" @bind="SelectedDispositionClientId" @bind:after="OnDispositionClientChangedAsync">
-                        <option value="">Selecciona un cliente</option>
-                        @foreach (var candidate in PhoneCandidates)
-                        {
-                            <option value="@candidate.ClientId">@candidate.ClientId · @candidate.ClientName</option>
-                        }
-                    </select>
-                </div>
-            }
-            else
-            {
-                <div class="call-disposition__client call-disposition__client--locked">
-                    <span>CLIENTE_UNICO</span>
-                    <strong>@SelectedDispositionClientId</strong>
-                </div>
-            }
-            <div class="field">
-                <label for="disposition-channel">Canal</label>
-                <select id="disposition-channel" @bind="SelectedChannel" @bind:after="OnDispositionChannelChanged" disabled="@(!CanChooseDisposition)">
-                    <option value="">Selecciona un canal</option>
-                    @foreach (var channel in Dispositions.Channels)
-                    {
-                        <option value="@channel">@channel</option>
-                    }
-                </select>
-            </div>
-            <div class="field call-disposition__outcome">
-                <label for="disposition-outcome">Tipificación</label>
-                <select id="disposition-outcome" @bind="SelectedOutcome" @bind:after="OnDispositionOutcomeChanged" disabled="@string.IsNullOrWhiteSpace(SelectedChannel)">
-                    <option value="">Selecciona una tipificación</option>
-                    @foreach (var category in Dispositions.CategoriesFor(SelectedChannel))
-                    {
-                        <optgroup label="@category.Name">
-                            @foreach (var result in category.Results)
+                    <div class="field call-disposition__client">
+                        <label for="disposition-client">Cliente único a tipificar</label>
+                        <select id="disposition-client" @bind="SelectedDispositionClientId" @bind:after="OnDispositionClientChangedAsync">
+                            <option value="">Selecciona un cliente</option>
+                            @foreach (var candidate in PhoneCandidates)
                             {
-                                <option value="@OutcomeValue(category.Name, result)">@result</option>
-                            }
-                        </optgroup>
-                    }
-                </select>
-            </div>
-            <button type="button" class="primary-button call-disposition__save" @onclick="SaveDispositionAsync" disabled="@(!CanSaveDisposition || IsSavingDisposition)">
-                @(IsSavingDisposition ? "Guardando…" : "Registrar tipificación")
-            </button>
-        </div>
-
-        <div class="call-disposition__comment field">
-            <label for="disposition-comment">Comentario opcional <span>@CommentWordCount/100 palabras</span></label>
-            <textarea id="disposition-comment" rows="2" @bind="DispositionComment" @bind:event="oninput" placeholder="Agrega un contexto breve, si hace falta." aria-describedby="disposition-comment-limit"></textarea>
-            <small id="disposition-comment-limit">Solo se mostrará junto con esta gestión.</small>
-        </div>
-
-        @if (!string.IsNullOrWhiteSpace(DispositionMessage))
-        {
-            <p class="lookup-notice @(DispositionSucceeded ? "lookup-notice--success" : "lookup-notice--error")" role="status">@DispositionMessage</p>
-        }
-    </section>
-}
-
-@if (Searched && Results.Count == 0)
-{
-    <section class="empty-state glass-card"><h2>Sin coincidencias</h2><p>Verifica el dato y confirma que el CRM generado corresponda al corte actual.</p></section>
-}
-else if (Results.Count > 0)
-{
-    @foreach (var group in ClientGroups)
-    {
-        var first = group.First();
-        var contact = first.Contact;
-        var history = HistoryFor(group.Key);
-        <section class="reference-result glass-card">
-            <div class="result-heading">
-                <div><p class="eyebrow">CLIENTE_UNICO</p><h2>@group.Key</h2></div>
-                <span class="status-badge @(contact.Status.Equals("Activo", StringComparison.OrdinalIgnoreCase) ? "status-active" : "")">@(string.IsNullOrWhiteSpace(contact.Status) ? "Sin estatus" : contact.Status)</span>
-            </div>
-            <dl class="client-facts">
-                <div><dt>Nombre</dt><dd>@(string.IsNullOrWhiteSpace(contact.ClientName) ? "No disponible en cartera vigente" : contact.ClientName)</dd></div>
-                <div><dt>Producto</dt><dd>@(string.IsNullOrWhiteSpace(contact.Product) ? "No disponible en cartera vigente" : contact.Product)</dd></div>
-                <div><dt>Saldo total</dt><dd>@(contact.TotalBalance is null ? "No disponible" : DashboardQueries.Currency(contact.TotalBalance.Value))</dd></div>
-                <div><dt>Última promesa · Agente</dt><dd>@(string.IsNullOrWhiteSpace(first.LatestPromiseAgent) ? "Sin promesa registrada" : first.LatestPromiseAgent)</dd></div>
-                <div><dt>Última promesa · Estatus</dt><dd>@(string.IsNullOrWhiteSpace(first.LatestPromiseStatus) ? "—" : DashboardQueries.PromiseStatusLabel(first.LatestPromiseStatus))</dd></div>
-                <div><dt>Agente asignado</dt><dd>@(string.IsNullOrWhiteSpace(first.AssignedAgent) ? "Sin asignar" : first.AssignedAgent)</dd></div>
-            </dl>
-            @if (string.IsNullOrWhiteSpace(contact.Phone))
-            {
-                <p>Este cliente aún no tiene teléfonos registrados.</p>
-            }
-            else
-            {
-                <div class="table-wrap"><table><thead><tr><th>Teléfono</th><th>Referencia</th><th>Parentesco</th><th>Origen</th></tr></thead><tbody>
-                    @foreach (var row in group.OrderBy(x => x.Contact.Phone).ThenBy(x => x.Contact.ReferenceName))
-                    { <tr><td class="phone-cell"><a class="phone-cell__link" href="@PhoneLookupUrl(row.Contact.Phone)" title="Tipificar este teléfono">@row.Contact.Phone</a></td><td>@(string.IsNullOrWhiteSpace(row.Contact.ReferenceName) ? "—" : row.Contact.ReferenceName)</td><td>@(string.IsNullOrWhiteSpace(row.Contact.Relationship) ? "—" : row.Contact.Relationship)</td><td>@row.Contact.Source</td></tr> }
-                </tbody></table></div>
-            }
-
-            <section class="reference-additional" aria-label="Anexar número adicional">
-                <div class="reference-additional__heading">
-                    <div><p class="eyebrow">REFERENCIAS</p><h3>Anexar número adicional</h3></div>
-                </div>
-                <div class="reference-additional__controls">
-                    <div class="field">
-                        <label for="@AdditionalPhoneId(group.Key)">Número telefónico</label>
-                        <input id="@AdditionalPhoneId(group.Key)" @bind="AdditionalPhone" @bind:event="oninput" inputmode="numeric" maxlength="10" placeholder="10 dígitos" />
-                    </div>
-                    <div class="field">
-                        <label for="@AdditionalRelationshipId(group.Key)">Parentesco</label>
-                        <select id="@AdditionalRelationshipId(group.Key)" @bind="AdditionalRelationship">
-                            <option value="">Selecciona un parentesco</option>
-                            @foreach (var relationship in ReferenceContactService.Relationships)
-                            {
-                                <option value="@relationship">@relationship</option>
+                                <option value="@candidate.ClientId">@candidate.ClientId · @candidate.ClientName</option>
                             }
                         </select>
                     </div>
-                    <button type="button" class="primary-button" @onclick="() => AddReferenceAsync(group.Key)" disabled="@(IsAddingReference)">
-                        @(IsAddingReference ? "Guardando…" : "Anexar número")
-                    </button>
-                </div>
-                @if (string.Equals(AdditionalMessageClientId, group.Key, StringComparison.OrdinalIgnoreCase)
-                    && !string.IsNullOrWhiteSpace(AdditionalMessage))
-                {
-                    <p class="reference-additional__message @(AdditionalSucceeded ? "reference-additional__message--success" : "reference-additional__message--error")" role="status">@AdditionalMessage</p>
-                    @if (AdditionalSucceeded && !string.IsNullOrWhiteSpace(AdditionalAddedPhone))
-                    {
-                        <button type="button" class="secondary-button reference-additional__tipify" @onclick="TipifyAddedContact">
-                            Tipificar contacto
-                        </button>
-                    }
-                }
-            </section>
-
-            <section class="disposition-history" aria-label="Historial de tipificaciones de @group.Key">
-                <div class="disposition-history__heading">
-                    <div><p class="eyebrow">HISTORIAL DE TIPIFICACIONES</p><h3>Gestiones del cliente</h3></div>
-                    @if (history.TotalEntries > 0)
-                    {
-                        <span>@(history.TotalEntries == history.Entries.Count ? $"{history.TotalEntries} registro{(history.TotalEntries == 1 ? string.Empty : "s")}" : $"Últimos {history.Entries.Count} de {history.TotalEntries}")</span>
-                    }
-                </div>
-                @if (history.Entries.Count == 0)
-                {
-                    <p class="disposition-history__empty">Aún no hay tipificaciones para este cliente.</p>
                 }
                 else
                 {
-                    <div class="table-wrap disposition-history__table"><table><thead><tr><th>Fecha</th><th>ID agente</th><th>Agente</th><th>Tipificación</th><th>Canal</th><th>Teléfono</th></tr></thead><tbody>
-                        @foreach (var entry in history.Entries)
-                        {
-                            <tr><td>@OperationalClock.Format(entry.RecordedAt, "dd/MM/yyyy · HH:mm")</td><td>@entry.AgentId</td><td>@entry.AgentName</td><td><strong>@entry.Category</strong><span class="disposition-history__result">@entry.Result</span>@if (!string.IsNullOrWhiteSpace(entry.Comment)) { <span class="disposition-history__comment">@entry.Comment</span> }</td><td class="disposition-history__channel">@entry.Channel</td><td class="phone-cell"><a class="phone-cell__link" href="@PhoneLookupUrl(entry.Phone)" title="Tipificar este teléfono">@entry.Phone</a></td></tr>
-                        }
-                    </tbody></table></div>
+                    <div class="call-disposition__client call-disposition__client--locked">
+                        <span>Cliente único</span>
+                        <strong>@SelectedDispositionClientId</strong>
+                    </div>
                 }
-            </section>
+                <div class="field">
+                    <label for="disposition-channel">Canal</label>
+                    <select id="disposition-channel" @bind="SelectedChannel" @bind:after="OnDispositionChannelChanged" disabled="@(!CanChooseDisposition)">
+                        <option value="">Selecciona un canal</option>
+                        @foreach (var channel in Dispositions.Channels)
+                        {
+                            <option value="@channel">@channel</option>
+                        }
+                    </select>
+                </div>
+                <div class="field call-disposition__outcome">
+                    <label for="disposition-outcome">Tipificación</label>
+                    <select id="disposition-outcome" @bind="SelectedOutcome" @bind:after="OnDispositionOutcomeChanged" disabled="@string.IsNullOrWhiteSpace(SelectedChannel)">
+                        <option value="">Selecciona una tipificación</option>
+                        @foreach (var category in Dispositions.CategoriesFor(SelectedChannel))
+                        {
+                            <optgroup label="@category.Name">
+                                @foreach (var result in category.Results)
+                                {
+                                    <option value="@OutcomeValue(category.Name, result)">@result</option>
+                                }
+                            </optgroup>
+                        }
+                    </select>
+                </div>
+                <button type="button" class="primary-button call-disposition__save" @onclick="SaveDispositionAsync" disabled="@(!CanSaveDisposition || IsSavingDisposition)">
+                    @(IsSavingDisposition ? "Guardando…" : "Registrar tipificación")
+                </button>
+            </div>
+
+            <div class="call-disposition__comment field">
+                <label for="disposition-comment">Comentario opcional <span>@CommentWordCount/100 palabras</span></label>
+                <textarea id="disposition-comment" rows="2" @bind="DispositionComment" @bind:event="oninput" placeholder="Agrega un contexto breve, si hace falta." aria-describedby="disposition-comment-limit"></textarea>
+                <small id="disposition-comment-limit">Solo se mostrará junto con esta gestión.</small>
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(DispositionMessage))
+            {
+                <p class="lookup-notice @(DispositionSucceeded ? "lookup-notice--success" : "lookup-notice--error")" role="status">@DispositionMessage</p>
+            }
         </section>
     }
-}
+
+    @if (Searched && Results.Count == 0)
+    {
+        <section class="empty-state glass-card"><h2>Sin coincidencias</h2><p>Verifica el dato y confirma que el CRM generado corresponda al corte actual.</p></section>
+    }
+    else if (Results.Count > 0)
+    {
+        @foreach (var group in ClientGroups)
+        {
+            var first = group.First();
+            var contact = first.Contact;
+            var history = HistoryFor(group.Key);
+            var phones = group.Select(row => row.Contact)
+                .Where(row => !string.IsNullOrWhiteSpace(row.Phone))
+                .OrderBy(row => row.Phone).ThenBy(row => row.ReferenceName).ToArray();
+            var status = DashboardQueries.PromiseStatusLabel(first.LatestPromiseStatus);
+            <article class="client-group" aria-label="Cliente @group.Key" @key="group.Key">
+                <section class="file-card glass-card">
+                    <header class="identity">
+                        <div class="monogram" aria-hidden="true">@Initials(contact.ClientName)</div>
+                        <div class="identity-copy">
+                            <div class="who">
+                                <h2>@(string.IsNullOrWhiteSpace(contact.ClientName) ? "Nombre no disponible en cartera vigente" : DisplayLabel(contact.ClientName))</h2>
+                                <span class="client-status @(string.Equals(contact.Status, "Activo", StringComparison.OrdinalIgnoreCase) ? "is-active" : "")">
+                                    @(string.IsNullOrWhiteSpace(contact.Status) ? "Sin estatus" : contact.Status)
+                                </span>
+                            </div>
+                            <div class="ref-key">@IdIcon Cliente único <b>@group.Key</b></div>
+                        </div>
+                        <div class="balance">
+                            <span>Saldo total</span>
+                            <strong>@(contact.TotalBalance is null ? "No disponible" : DashboardQueries.Currency(contact.TotalBalance.Value))</strong>
+                        </div>
+                    </header>
+                    <div class="attributes">
+                        <div>
+                            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7Zm0 20V12l9-5M3 7l9 5m-4.5-7.5 9 5"/></svg>
+                            <div>
+                                <span>Producto</span>
+                                <b>@(string.IsNullOrWhiteSpace(contact.Product) ? "No disponible en cartera vigente" : contact.Product)</b>
+                            </div>
+                        </div>
+                        <div>
+                            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12v-1a7 7 0 0 1 14 0v5q0 5-6 5h-1"/><rect x="3" y="11" width="4.5" height="6.7" rx="2"/><rect x="16.5" y="11" width="4.5" height="6.7" rx="2"/></svg>
+                            <div>
+                                <span>Agente asignado</span>
+                                <b>@(string.IsNullOrWhiteSpace(first.AssignedAgent) ? "Sin asignar" : DisplayLabel(first.AssignedAgent))</b>
+                            </div>
+                        </div>
+                        <div>
+                            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M3 9h18M8 2.5v4m8-4v4M9 15l2.2 2 4.2-4.4"/></svg>
+                            <div>
+                                <span>Agente de la última promesa</span>
+                                <b>@(string.IsNullOrWhiteSpace(first.LatestPromiseAgent) ? "Sin promesa registrada" : DisplayLabel(first.LatestPromiseAgent))</b>
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(first.LatestPromiseStatus))
+                            {
+                                <span class="promise-state" title="Estatus de la última promesa">
+                                    @if (status == "Esperando pago")
+                                    {
+                                        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.3"/><path d="M12 6.5v6l4 2"/></svg>
+                                    }
+                                    @status
+                                </span>
+                            }
+                        </div>
+                    </div>
+                </section>
+
+                <section class="phone-card glass-card">
+                    <h3 class="block-title">
+                        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="2.8" width="15.5" height="18.4" rx="2.6"/><path d="M3 8h3M3 12h3M3 16h3M9 17a3.7 3.7 0 0 1 7 0"/><circle cx="12.5" cy="9.6" r="2.4"/></svg>
+                        Teléfonos y referencias <span>@phones.Length</span>
+                    </h3>
+                    @if (phones.Length == 0)
+                    {
+                        <p class="empty-message">Este cliente aún no tiene teléfonos registrados.</p>
+                    }
+                    else
+                    {
+                        <div class="table-wrap contacts">
+                            <table aria-label="Teléfonos y referencias de @group.Key">
+                                <thead><tr><th>Teléfono</th><th>Referencia</th><th>Parentesco</th><th>Origen</th></tr></thead>
+                                <tbody>
+                                    @foreach (var row in phones)
+                                    {
+                                        <tr>
+                                            <td class="phone-cell">
+                                                <a class="phone-cell__link" href="@PhoneLookupUrl(row.Phone)" title="Tipificar este teléfono">@PhoneIcon @row.Phone</a>
+                                            </td>
+                                            <td class="@(string.IsNullOrWhiteSpace(row.ReferenceName) ? "blank" : "")">
+                                                @DisplayLabel(row.ReferenceName)
+                                            </td>
+                                            <td class="@(string.IsNullOrWhiteSpace(row.Relationship) ? "blank" : "")">
+                                                @DisplayLabel(row.Relationship)
+                                            </td>
+                                            <td>
+                                                <span class="origin @(row.Source == "Cartera" ? "direct" : "")">@row.Source</span>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+
+                    <section class="reference-additional" aria-label="Anexar número adicional">
+                        <div class="reference-additional__controls">
+                            <div class="field">
+                                <label for="@AdditionalPhoneId(group.Key)">Número telefónico</label>
+                                <input id="@AdditionalPhoneId(group.Key)" @bind="AdditionalPhone" @bind:event="oninput" inputmode="numeric" maxlength="10" placeholder="10 dígitos" />
+                            </div>
+                            <div class="field">
+                                <label for="@AdditionalRelationshipId(group.Key)">Parentesco</label>
+                                <select id="@AdditionalRelationshipId(group.Key)" @bind="AdditionalRelationship">
+                                    <option value="">Selecciona un parentesco</option>
+                                    @foreach (var relationship in ReferenceContactService.Relationships)
+                                    {
+                                        <option value="@relationship">@relationship</option>
+                                    }
+                                </select>
+                            </div>
+                            <button type="button" class="secondary-button" @onclick="() => AddReferenceAsync(group.Key)" disabled="@(IsAddingReference)">
+                                <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                                @(IsAddingReference ? "Guardando…" : "Anexar número")
+                            </button>
+                        </div>
+                        @if (string.Equals(AdditionalMessageClientId, group.Key, StringComparison.OrdinalIgnoreCase)
+                            && !string.IsNullOrWhiteSpace(AdditionalMessage))
+                        {
+                            <p class="reference-additional__message @(AdditionalSucceeded ? "reference-additional__message--success" : "reference-additional__message--error")" role="status">@AdditionalMessage</p>
+                            @if (AdditionalSucceeded && !string.IsNullOrWhiteSpace(AdditionalAddedPhone))
+                            {
+                                <button type="button" class="secondary-button reference-additional__tipify" @onclick="TipifyAddedContact">
+                                    Tipificar contacto
+                                </button>
+                            }
+                        }
+                    </section>
+                </section>
+
+                <section class="history-card glass-card" aria-label="Historial de tipificaciones de @group.Key">
+                    <h3 class="block-title">
+                        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2.4 7.1M3 5.5v5.6h5.5"/><path d="M12 7.4V12l3.4 2"/></svg>
+                        Gestiones del cliente
+                        <span>@(history.TotalEntries == history.Entries.Count ? history.TotalEntries.ToString() : $"Últimos {history.Entries.Count} de {history.TotalEntries}")</span>
+                    </h3>
+                    @if (history.Entries.Count == 0)
+                    {
+                        <p class="empty-message">Aún no hay tipificaciones para este cliente.</p>
+                    }
+                    else
+                    {
+                        <div class="table-wrap history-grid">
+                            <table aria-label="Gestiones de @group.Key">
+                                <thead><tr><th>Fecha</th><th>Agente</th><th>Tipificación</th><th>Canal</th><th>Teléfono</th></tr></thead>
+                                <tbody>
+                                    @foreach (var entry in history.Entries)
+                                    {
+                                        <tr>
+                                            <td class="date">
+                                                <b>@OperationalClock.Format(entry.RecordedAt, "dd/MM/yyyy")</b>
+                                                <small>@OperationalClock.Format(entry.RecordedAt, "HH:mm")</small>
+                                            </td>
+                                            <td>
+                                                <b>@DisplayLabel(entry.AgentName)</b>
+                                                <small>ID @entry.AgentId</small>
+                                            </td>
+                                            <td class="outcome">
+                                                <div>
+                                                    <strong>@entry.Category</strong>
+                                                    <span class="separator" aria-hidden="true">·</span>
+                                                    <span>@entry.Result</span>
+                                                </div>
+                                                @if (!string.IsNullOrWhiteSpace(entry.Comment))
+                                                {
+                                                    <p>@entry.Comment</p>
+                                                }
+                                            </td>
+                                            <td>
+                                                <span class="channel">
+                                                    @if (entry.Channel.Contains("WhatsApp", StringComparison.OrdinalIgnoreCase) || entry.Channel == "SMS")
+                                                    {
+                                                        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.6a9 9 0 0 1-13 8.2L3 21l1.3-5A9 9 0 1 1 21 11.6Z"/><path d="M8 11.9h.1m3.9 0h.1m3.9 0h.1" stroke-width="2.6"/></svg>
+                                                    }
+                                                    else if (entry.Channel is "Manual" or "Predictivo" or "Rebote llamada" or "Llamada")
+                                                    {
+                                                        @PhoneIcon
+                                                    }
+                                                    @entry.Channel
+                                                </span>
+                                            </td>
+                                            <td class="phone-cell">
+                                                <a class="phone-cell__link" href="@PhoneLookupUrl(entry.Phone)" title="Tipificar este teléfono">@entry.Phone</a>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </section>
+            </article>
+        }
+    }
+</div>
 
 @code {
+    private static readonly RenderFragment PhoneIcon = @<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h3l2 5-2 2a15 15 0 0 0 6 6l2-2 5 2v3c0 1.2-.8 2-2 2A18 18 0 0 1 3 5a2 2 0 0 1 2-2Z"/></svg>;
+    private static readonly RenderFragment IdIcon = @<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><circle cx="8.5" cy="10.1" r="2.2"/><path d="M5 16c.2-1.8 1.5-3 3.5-3s3.3 1.2 3.5 3m2-7h5m-5 4h3"/></svg>;
+
+    private static string Initials(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return "—";
+        var words = name.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        return string.Concat(words.Take(2).Select(word => StringInfo.GetNextTextElement(word))).ToUpperInvariant();
+    }
+
+    private static string DisplayLabel(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return "—";
+        var text = value.Trim();
+        if (text.Any(char.IsLower)) return text;
+        var culture = CultureInfo.GetCultureInfo("es-MX");
+        return culture.TextInfo.ToTitleCase(text.ToLower(culture));
+    }
+
     private bool ByPhone { get; set; } = true;
     private string Query { get; set; } = string.Empty;
     private bool Searched { get; set; }
