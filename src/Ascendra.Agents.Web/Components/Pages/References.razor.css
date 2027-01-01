@@ -335,20 +335,6 @@
     font-variant-numeric: tabular-nums;
     margin: 0;
 }
-.disposition-client {
-    padding-left: 22px;
-    border-left: 1px solid var(--line);
-    font-size: 15px;
-}
-.disposition-client span {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--sub);
-    margin-top: 4px;
-    font-size: 12px;
-}
-.disposition-client b { color: var(--ink); }
 .prior-outcome {
     margin-left: auto;
     max-width: 40%;
@@ -419,7 +405,6 @@
 }
 @container (max-width: 570px) {
     .disposition-header { align-items: start; flex-direction: column; }
-    .disposition-client { border: 0; padding: 0; }
     .client-choice-field { width: 100%; max-width: none; }
     .prior-outcome div { display: block; margin-left: 0; }
     .disposition-fields { grid-template-columns: minmax(0, 1fr); }

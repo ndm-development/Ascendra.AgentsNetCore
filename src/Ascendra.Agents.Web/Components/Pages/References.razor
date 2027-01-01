@@ -52,13 +52,6 @@
                         </select>
                     </div>
                 }
-                else
-                {
-                    <div class="disposition-client">
-                        <strong>@DisplayLabel(candidates[0].ClientName)</strong>
-                        <span>Cliente único <b>@SelectedDispositionClientId</b></span>
-                    </div>
-                }
                 @if (CanChooseDisposition)
                 {
                     <div class="prior-outcome" aria-live="polite">
